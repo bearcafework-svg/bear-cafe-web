@@ -1,11 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
@@ -13,6 +8,22 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  AdminPageSection,
+  AdminToolbar,
+  AdminSearch,
+  AdminFilterBar,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableRow,
+  AdminTableHead,
+  AdminTableCell,
+  AdminStatusBadge,
+  AdminEmptyState,
+  AdminSkeletonTable,
+} from '@/components/admin/ui';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth-context';
@@ -195,16 +206,22 @@ export function GiftClaimsManagement() {
       const now = new Date().toISOString();
       const adminId = user?.discord_id || user?.id || 'admin';
 
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from('gacha_coin_rolls')
         .update({
           is_claimed: true,
           claimed_at: now,
           claimed_by_admin_id: adminId
         })
-        .eq('id', confirmingRoll.id);
+        .eq('id', confirmingRoll.id)
+        .select('id, is_claimed');
 
       if (error) throw error;
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error(
+          'ไม่สามารถอัปเดตสถานะในฐานข้อมูลได้ (0 rows updated — อาจติดสิทธิ์ RLS หรือเข้าสู่ระบบแบบ Dev ที่ไม่มีสิทธิ์แก้ไข)'
+        );
+      }
 
       toast({
         title: 'ยืนยันการส่งมอบสำเร็จ ✨',
@@ -239,295 +256,336 @@ export function GiftClaimsManagement() {
     });
   }, [rolls, search]);
 
+  const hasGiftFilters = Boolean(search.trim() || filter !== 'pending');
+  const resetGiftFilters = () => {
+    setSearch('');
+    setFilter('pending');
+  };
+
   return (
     <div className="space-y-6">
       {/* ── Header ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-7 w-7 text-emerald-500 animate-pulse" />
-            <h1 className="text-2xl font-bold tracking-tight">ตรวจเช็กการรับของขวัญ (Gift Claims)</h1>
-          </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            ตรวจสอบประวัติการสุ่ม ค้นหา Discord ID สมาชิก และยืนยันการส่งมอบของขวัญแก่สมาชิกที่ติดต่อรับรางวัล
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={fetchRolls}
-            disabled={isLoading}
-            className="gap-2"
-          >
-            <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
-            รีเฟรชข้อมูล
-          </Button>
-        </div>
+      <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 shadow-sm">
+        <AdminToolbar
+          title={
+            <span className="flex items-center gap-2 text-lg sm:text-xl font-bold text-[var(--admin-text-heading)]">
+              <ShieldCheck className="h-6 w-6 text-[var(--admin-status-success)] shrink-0" />
+              ตรวจเช็กการรับของขวัญ (Gift Claims)
+            </span>
+          }
+          left={
+            <p className="text-xs sm:text-sm text-[var(--admin-text-muted)] w-full">
+              ตรวจสอบประวัติการสุ่ม ค้นหา Discord ID สมาชิก และยืนยันการส่งมอบของขวัญแก่สมาชิกที่ติดต่อรับรางวัล
+            </p>
+          }
+          actions={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchRolls}
+              disabled={isLoading}
+              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] gap-2"
+            >
+              <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
+              รีเฟรชข้อมูล
+            </Button>
+          }
+        />
       </div>
 
       {/* ── Summary Stats ─────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className={cn('transition-all', stats.pending > 0 ? 'border-amber-500/60 bg-amber-500/10' : 'bg-card/50')}>
+        <Card className={cn(
+          'rounded-[var(--admin-radius-card)] transition-all',
+          stats.pending > 0
+            ? 'border-[var(--admin-status-warning-border)] bg-[var(--admin-status-warning-bg)]'
+            : 'border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]'
+        )}>
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs text-muted-foreground font-medium">รอมอบของขวัญ (Pending Claims)</p>
-              <p className="text-2xl font-bold mt-1 text-amber-500">{stats.pending} รายการ</p>
+              <p className="text-xs text-[var(--admin-text-muted)] font-medium">รอมอบของขวัญ (Pending Claims)</p>
+              <p className="text-2xl font-bold mt-1 text-[var(--admin-status-warning)]">{stats.pending} รายการ</p>
             </div>
-            <Clock className="h-8 w-8 text-amber-500/40" />
+            <Clock className="h-8 w-8 text-[var(--admin-status-warning)] opacity-40" />
           </CardContent>
         </Card>
 
-        <Card className="bg-card/50">
+        <Card className="rounded-[var(--admin-radius-card)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs text-muted-foreground font-medium">ส่งมอบสำเร็จแล้ว (Claimed)</p>
-              <p className="text-2xl font-bold mt-1 text-emerald-500">{stats.claimed} รายการ</p>
+              <p className="text-xs text-[var(--admin-text-muted)] font-medium">ส่งมอบสำเร็จแล้ว (Claimed)</p>
+              <p className="text-2xl font-bold mt-1 text-[var(--admin-status-success)]">{stats.claimed} รายการ</p>
             </div>
-            <CheckCircle2 className="h-8 w-8 text-emerald-500/30" />
+            <CheckCircle2 className="h-8 w-8 text-[var(--admin-status-success)] opacity-35" />
           </CardContent>
         </Card>
 
-        <Card className="bg-card/50">
+        <Card className="rounded-[var(--admin-radius-card)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs text-muted-foreground font-medium">ของขวัญติดต่อรับทั้งหมด</p>
-              <p className="text-2xl font-bold mt-1 text-sky-500">{stats.total} รายการ</p>
+              <p className="text-xs text-[var(--admin-text-muted)] font-medium">ของขวัญติดต่อรับทั้งหมด</p>
+              <p className="text-2xl font-bold mt-1 text-[var(--admin-status-info)]">{stats.total} รายการ</p>
             </div>
-            <Gift className="h-8 w-8 text-sky-500/30" />
+            <Gift className="h-8 w-8 text-[var(--admin-status-info)] opacity-35" />
           </CardContent>
         </Card>
       </div>
 
-      {/* ── Claims Table Card ─────────────────────────────────────────────── */}
-      <Card>
-        <CardHeader className="p-4 pb-2">
-          <div className="flex flex-col md:flex-row gap-3 justify-between md:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="ค้นหา Discord ID หรือชื่อของรางวัล..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
-            </div>
+      {/* ── Claims Table Section ──────────────────────────────────────────── */}
+      <AdminPageSection
+        icon={Gift}
+        title="รายการขอรับของขวัญ"
+        badge={<AdminStatusBadge variant="neutral" size="sm">{filteredRolls.length} รายการ</AdminStatusBadge>}
+      >
+        <div className="space-y-4">
+          <AdminFilterBar
+            title="ค้นหาและกรองรายการรับของขวัญ"
+            hasActiveFilters={hasGiftFilters}
+            onReset={resetGiftFilters}
+          >
+            <div className="flex flex-col md:flex-row gap-3 justify-between md:items-center">
+              <div className="flex-1 max-w-sm">
+                <AdminSearch
+                  placeholder="ค้นหา Discord ID หรือชื่อของรางวัล..."
+                  value={search}
+                  onChange={setSearch}
+                />
+              </div>
 
-            <div className="flex items-center gap-2">
-              <Select value={filter} onValueChange={(v) => setFilter(v as 'pending' | 'claimed' | 'all')}>
-                <SelectTrigger className="w-[190px]">
-                  <SelectValue placeholder="สถานะการรับ" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="pending">⏳ รอมอบของ (Pending)</SelectItem>
-                  <SelectItem value="claimed">✅ ส่งมอบแล้ว (Claimed)</SelectItem>
-                  <SelectItem value="all">ทั้งหมด (All Gifts)</SelectItem>
-                </SelectContent>
-              </Select>
+              <div className="flex items-center gap-2">
+                <Select value={filter} onValueChange={(v) => setFilter(v as 'pending' | 'claimed' | 'all')}>
+                  <SelectTrigger className="w-[200px] h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-xs">
+                    <SelectValue placeholder="สถานะการรับ" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-[var(--admin-radius-card)]">
+                    <SelectItem value="pending">⏳ รอมอบของ (Pending)</SelectItem>
+                    <SelectItem value="claimed">✅ ส่งมอบแล้ว (Claimed)</SelectItem>
+                    <SelectItem value="all">ทั้งหมด (All Gifts)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-          </div>
-        </CardHeader>
+          </AdminFilterBar>
 
-        <CardContent className="p-0">
-          <div className="rounded-md border-t overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-[180px]">ผู้รับรางวัล (DiscordID)</TableHead>
-                  <TableHead className="w-[220px]">ของรางวัลที่ได้รับ</TableHead>
-                  <TableHead className="w-[140px]">วันเวลาที่สุ่มได้</TableHead>
-                  <TableHead className="w-[150px]">เวลาคงเหลือ / หมดเขต</TableHead>
-                  <TableHead className="w-[140px] text-center">สถานะการรับ</TableHead>
-                  <TableHead className="w-[200px]">วันเวลารับ & ผู้ดำเนินการ</TableHead>
-                  <TableHead className="w-[120px] text-right">ดำเนินการ</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={7} className="h-40 text-center text-muted-foreground">
-                      <RefreshCw className="h-6 w-6 animate-spin mx-auto mb-2 text-emerald-500" />
-                      กำลังโหลดข้อมูลประวัติการสุ่ม...
-                    </TableCell>
-                  </TableRow>
-                ) : filteredRolls.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
-                      ไม่พบรายการที่ตรงกับเงื่อนไขการค้นหา 🍃
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredRolls.map((roll) => {
+          {isLoading ? (
+            <AdminSkeletonTable rows={5} cols={7} />
+          ) : filteredRolls.length === 0 ? (
+            <AdminEmptyState
+              icon={Gift}
+              title="ไม่พบรายการที่ตรงกับเงื่อนไขการค้นหา"
+              description="ลองปรับคำค้นหาหรือเปลี่ยนตัวกรองสถานะการรับ"
+              action={
+                hasGiftFilters ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={resetGiftFilters}
+                    className="h-8 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+                  >
+                    ล้างตัวกรอง
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <AdminDataTable>
+              <AdminTable>
+                <AdminTableHeader>
+                  <AdminTableRow>
+                    <AdminTableHead className="w-[180px]">ผู้รับรางวัล (DiscordID)</AdminTableHead>
+                    <AdminTableHead className="w-[220px]">ของรางวัลที่ได้รับ</AdminTableHead>
+                    <AdminTableHead className="w-[140px]">วันเวลาที่สุ่มได้</AdminTableHead>
+                    <AdminTableHead className="w-[150px]">เวลาคงเหลือ / หมดเขต</AdminTableHead>
+                    <AdminTableHead className="w-[140px] text-center">สถานะการรับ</AdminTableHead>
+                    <AdminTableHead className="w-[200px]">วันเวลารับ & ผู้ดำเนินการ</AdminTableHead>
+                    <AdminTableHead className="w-[120px] text-right">ดำเนินการ</AdminTableHead>
+                  </AdminTableRow>
+                </AdminTableHeader>
+                <AdminTableBody>
+                  {filteredRolls.map((roll) => {
                     const tierBadge = TIER_BADGES[roll.tier] || TIER_BADGES.common;
                     const createdDate = new Date(roll.created_at);
                     const expiresDate = roll.expires_at ? new Date(roll.expires_at) : null;
                     const isExpired = expiresDate && expiresDate.getTime() < Date.now();
                     const adminProfile = roll.claimed_by_admin_id ? adminProfiles[roll.claimed_by_admin_id] : null;
+                    const tierVariant =
+                      roll.tier === 'god' ? 'warning' :
+                      roll.tier === 'common' ? 'success' : 'info';
 
                     return (
-                      <TableRow key={roll.id} className={cn(!roll.is_claimed && roll.reward_type === 'manual' && 'bg-amber-500/5')}>
+                      <AdminTableRow
+                        key={roll.id}
+                        className={cn(!roll.is_claimed && roll.reward_type === 'manual' && 'bg-[var(--admin-status-warning-bg)]/40')}
+                      >
                         {/* 1. Discord ID with Copy */}
-                        <TableCell>
+                        <AdminTableCell>
                           <div className="flex items-center gap-1.5 font-mono text-xs">
-                            <span className="font-semibold text-foreground">{roll.discord_id}</span>
+                            <span className="font-semibold text-[var(--admin-text-heading)]">{roll.discord_id}</span>
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                              className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]"
                               onClick={() => copyDiscordId(roll.discord_id)}
                               title="คัดลอก Discord ID"
                             >
                               {copiedId === roll.discord_id ? (
-                                <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                <Check className="h-3.5 w-3.5 text-[var(--admin-status-success)]" />
                               ) : (
                                 <Copy className="h-3.5 w-3.5" />
                               )}
                             </Button>
                           </div>
-                        </TableCell>
+                        </AdminTableCell>
 
                         {/* 2. ของรางวัล + Tier */}
-                        <TableCell>
+                        <AdminTableCell>
                           <div className="space-y-1">
                             <div className="font-medium text-sm flex items-center gap-1.5 flex-wrap">
-                              <Badge className={cn('text-[10px] px-1.5 py-0 border font-bold', tierBadge.badgeClass)}>
+                              <AdminStatusBadge variant={tierVariant} size="sm">
                                 {tierBadge.icon}
                                 {roll.tier.toUpperCase()}
-                              </Badge>
-                              <span>{roll.reward_name}</span>
+                              </AdminStatusBadge>
+                              <span className="text-[var(--admin-text-heading)]">{roll.reward_name}</span>
                             </div>
-                            <div className="text-[11px] text-muted-foreground">
-                              <span className="text-amber-500 font-medium">🎁 ติดต่อรับกับทีมงาน</span>
+                            <div className="text-xs text-[var(--admin-status-warning)] font-medium">
+                              🎁 ติดต่อรับกับทีมงาน
                             </div>
                           </div>
-                        </TableCell>
+                        </AdminTableCell>
 
                         {/* 3. วันเวลาที่สุ่มได้ */}
-                        <TableCell className="text-xs text-muted-foreground">
+                        <AdminTableCell className="text-xs text-[var(--admin-text-muted)]">
                           <div>{createdDate.toLocaleDateString('th-TH')}</div>
-                          <div className="text-[11px]">{createdDate.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.</div>
-                        </TableCell>
+                          <div className="text-xs">{createdDate.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.</div>
+                        </AdminTableCell>
 
                         {/* 4. เวลาคงเหลือ / หมดเขต */}
-                        <TableCell className="text-xs">
+                        <AdminTableCell className="text-xs">
                           {expiresDate ? (
-                            <div className={cn(isExpired && !roll.is_claimed ? 'text-destructive font-medium' : 'text-muted-foreground')}>
+                            <div className={cn(isExpired && !roll.is_claimed ? 'text-[var(--admin-status-danger)] font-medium' : 'text-[var(--admin-text-muted)]')}>
                               <div>{expiresDate.toLocaleDateString('th-TH')}</div>
                               {isExpired && !roll.is_claimed ? (
-                                <span className="text-[10px] font-bold">⚠️ หมดเขตแล้ว</span>
+                                <span className="text-xs font-bold">⚠️ หมดเขตแล้ว</span>
                               ) : (
-                                <span className="text-[10px]">มีเวลา 1 เดือน</span>
+                                <span className="text-xs">มีเวลา 1 เดือน</span>
                               )}
                             </div>
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-[var(--admin-text-muted)]">-</span>
                           )}
-                        </TableCell>
+                        </AdminTableCell>
 
                         {/* 5. สถานะการรับ */}
-                        <TableCell className="text-center">
+                        <AdminTableCell className="text-center">
                           {roll.is_claimed ? (
-                            <Badge variant="outline" className="bg-emerald-500/10 text-emerald-500 border-emerald-500/30 gap-1 text-xs">
-                              <CheckCircle2 className="h-3.5 w-3.5" /> รับแล้ว
-                            </Badge>
+                            <AdminStatusBadge variant="resolved" size="sm">
+                              รับแล้ว
+                            </AdminStatusBadge>
                           ) : (
-                            <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/30 gap-1 text-xs animate-pulse">
-                              <Clock className="h-3.5 w-3.5" /> รอรับ
-                            </Badge>
+                            <AdminStatusBadge variant="pending" size="sm">
+                              รอรับ
+                            </AdminStatusBadge>
                           )}
-                        </TableCell>
+                        </AdminTableCell>
 
                         {/* 6. วันเวลารับ & ผู้ดำเนินการ */}
-                        <TableCell>
+                        <AdminTableCell>
                           {roll.is_claimed && roll.claimed_at ? (
                             <div className="flex items-center gap-2">
-                              <Avatar className="h-7 w-7 border">
+                              <Avatar className="h-7 w-7 border border-[var(--admin-border-default)]">
                                 <AvatarImage src={adminProfile?.avatar_url || ''} />
-                                <AvatarFallback className="text-[10px]">
+                                <AvatarFallback className="text-xs bg-[var(--admin-surface-subtle)]">
                                   <User className="h-3.5 w-3.5" />
                                 </AvatarFallback>
                               </Avatar>
                               <div className="text-xs">
-                                <p className="font-medium truncate max-w-[120px]">
+                                <p className="font-medium truncate max-w-[120px] text-[var(--admin-text-heading)]">
                                   {adminProfile?.nickname || adminProfile?.discord_username || adminProfile?.username || roll.claimed_by_admin_id || 'Admin'}
                                 </p>
-                                <p className="text-[10px] text-muted-foreground">
+                                <p className="text-xs text-[var(--admin-text-muted)]">
                                   {new Date(roll.claimed_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}{' '}
                                   {new Date(roll.claimed_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.
                                 </p>
                               </div>
                             </div>
                           ) : (
-                            <span className="text-xs text-muted-foreground">-</span>
+                            <span className="text-xs text-[var(--admin-text-muted)]">-</span>
                           )}
-                        </TableCell>
+                        </AdminTableCell>
 
                         {/* 7. ปุ่มยืนยันการรับ */}
-                        <TableCell className="text-right">
+                        <AdminTableCell className="text-right">
                           {!roll.is_claimed ? (
                             <Button
                               size="sm"
-                              className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
+                              className="h-8 text-xs gap-1.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-success)] hover:opacity-90 text-white shadow-sm"
                               onClick={() => setConfirmingRoll(roll)}
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               ยืนยันแจกแล้ว
                             </Button>
                           ) : (
-                            <span className="text-xs text-emerald-500 font-medium inline-flex items-center gap-1">
+                            <span className="text-xs text-[var(--admin-status-success)] font-medium inline-flex items-center gap-1">
                               <CheckCircle2 className="h-3.5 w-3.5" /> ส่งมอบแล้ว
                             </span>
                           )}
-                        </TableCell>
-                      </TableRow>
+                        </AdminTableCell>
+                      </AdminTableRow>
                     );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+                  })}
+                </AdminTableBody>
+              </AdminTable>
+            </AdminDataTable>
+          )}
+        </div>
+      </AdminPageSection>
 
       {/* ── Dialog: Confirm Claim ─────────────────────────────────────────── */}
       <Dialog open={!!confirmingRoll} onOpenChange={(open) => !open && setConfirmingRoll(null)}>
-        <DialogContent className="sm:max-w-[420px]">
+        <DialogContent className="sm:max-w-[420px] rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-emerald-500">
+            <DialogTitle className="flex items-center gap-2 text-[var(--admin-status-success)]">
               <CheckCircle2 className="h-5 w-5" />
               ยืนยันการส่งมอบของขวัญ
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="text-[var(--admin-text-muted)]">
               คุณต้องการยืนยันว่าได้ส่งมอบของขวัญชิ้นนี้ให้แก่สมาชิกเรียบร้อยแล้วใช่หรือไม่?
             </DialogDescription>
           </DialogHeader>
 
           {confirmingRoll && (
-            <div className="p-3 bg-muted/40 rounded-lg space-y-2 text-sm border my-2">
+            <div className="p-3.5 bg-[var(--admin-surface-card)] rounded-[var(--admin-radius-card)] space-y-2 text-sm border border-[var(--admin-border-default)] my-2">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">สมาชิก:</span>
-                <span className="font-mono font-bold">{confirmingRoll.discord_id}</span>
+                <span className="text-[var(--admin-text-muted)]">สมาชิก:</span>
+                <span className="font-mono font-bold text-[var(--admin-text-heading)]">{confirmingRoll.discord_id}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">ของรางวัล:</span>
-                <span className="font-semibold text-foreground">{confirmingRoll.reward_name}</span>
+                <span className="text-[var(--admin-text-muted)]">ของรางวัล:</span>
+                <span className="font-semibold text-[var(--admin-text-heading)]">{confirmingRoll.reward_name}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">ระดับ:</span>
-                <Badge variant="outline" className="uppercase font-bold text-xs">
-                  {confirmingRoll.tier}
-                </Badge>
+              <div className="flex justify-between items-center">
+                <span className="text-[var(--admin-text-muted)]">ระดับ:</span>
+                <AdminStatusBadge
+                  variant={confirmingRoll.tier === 'god' ? 'warning' : confirmingRoll.tier === 'common' ? 'success' : 'info'}
+                  size="sm"
+                >
+                  {confirmingRoll.tier.toUpperCase()}
+                </AdminStatusBadge>
               </div>
             </div>
           )}
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmingRoll(null)} disabled={isClaiming}>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setConfirmingRoll(null)}
+              disabled={isClaiming}
+              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+            >
               ยกเลิก
             </Button>
             <Button
-              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-success)] hover:opacity-90 text-white"
               onClick={handleConfirmClaim}
               disabled={isClaiming}
             >
