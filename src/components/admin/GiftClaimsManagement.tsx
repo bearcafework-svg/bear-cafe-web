@@ -217,11 +217,22 @@ export function GiftClaimsManagement() {
         .select('id, is_claimed');
 
       if (error) throw error;
-      if (!updatedRows || updatedRows.length === 0) {
+      if (!updatedRows || updatedRows.length === 0 || !updatedRows[0].is_claimed) {
         throw new Error(
           'ไม่สามารถอัปเดตสถานะในฐานข้อมูลได้ (0 rows updated — อาจติดสิทธิ์ RLS หรือเข้าสู่ระบบแบบ Dev ที่ไม่มีสิทธิ์แก้ไข)'
         );
       }
+
+      const confirmedId = confirmingRoll.id;
+      setRolls((prev) =>
+        filter === 'pending'
+          ? prev.filter((r) => r.id !== confirmedId)
+          : prev.map((r) =>
+              r.id === confirmedId
+                ? { ...r, is_claimed: true, claimed_at: now, claimed_by_admin_id: adminId }
+                : r
+            )
+      );
 
       toast({
         title: 'ยืนยันการส่งมอบสำเร็จ ✨',
