@@ -256,11 +256,15 @@ export function CoinGachaManagement() {
         { tier: 'common', rate_percent: common, updated_at: new Date().toISOString() }
       ];
 
-      const { error } = await supabase
+      const { data: savedRates, error } = await supabase
         .from('gacha_coin_tier_rates')
-        .upsert(upserts, { onConflict: 'tier' });
+        .upsert(upserts, { onConflict: 'tier' })
+        .select('tier');
 
       if (error) throw error;
+      if (!savedRates || savedRates.length === 0) {
+        throw new Error('ไม่สามารถบันทึกอัตราการสุ่มได้ (อาจติดสิทธิ์ RLS หรือเข้าสู่ระบบแบบ Dev)');
+      }
 
       toast({
         title: 'บันทึกอัตราการสุ่มสำเร็จ ✨',
@@ -340,19 +344,27 @@ export function CoinGachaManagement() {
       };
 
       if (editingReward) {
-        const { error } = await supabase
+        const { data: updatedRows, error } = await supabase
           .from('gacha_coin_rewards')
           .update(payload)
-          .eq('id', editingReward.id);
+          .eq('id', editingReward.id)
+          .select('id');
 
         if (error) throw error;
+        if (!updatedRows || updatedRows.length === 0) {
+          throw new Error('ไม่สามารถแก้ไขของรางวัลได้ (0 rows updated — อาจติดสิทธิ์ RLS หรือเข้าสู่ระบบแบบ Dev)');
+        }
         toast({ title: 'บันทึกของรางวัลเรียบร้อยแล้ว' });
       } else {
-        const { error } = await supabase
+        const { data: insertedRows, error } = await supabase
           .from('gacha_coin_rewards')
-          .insert(payload);
+          .insert(payload)
+          .select('id');
 
         if (error) throw error;
+        if (!insertedRows || insertedRows.length === 0) {
+          throw new Error('ไม่สามารถเพิ่มของรางวัลได้ (อาจติดสิทธิ์ RLS หรือเข้าสู่ระบบแบบ Dev)');
+        }
         toast({ title: 'เพิ่มของรางวัลใหม่สำเร็จ' });
       }
 
@@ -367,12 +379,16 @@ export function CoinGachaManagement() {
   // ── Toggle Reward Active ───────────────────────────────────────────────────
   const handleToggleActive = async (reward: CoinReward, currentStatus: boolean) => {
     try {
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from('gacha_coin_rewards')
         .update({ is_active: !currentStatus, updated_at: new Date().toISOString() })
-        .eq('id', reward.id);
+        .eq('id', reward.id)
+        .select('id');
 
       if (error) throw error;
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error('ไม่สามารถอัปเดตสถานะได้ (0 rows updated — อาจติดสิทธิ์ RLS หรือเข้าสู่ระบบแบบ Dev)');
+      }
       setRewards((prev) =>
         prev.map((r) => (r.id === reward.id ? { ...r, is_active: !currentStatus } : r))
       );
@@ -387,12 +403,16 @@ export function CoinGachaManagement() {
     if (!deletingReward) return;
     setIsDeleting(true);
     try {
-      const { error } = await supabase
+      const { data: deletedRows, error } = await supabase
         .from('gacha_coin_rewards')
         .delete()
-        .eq('id', deletingReward.id);
+        .eq('id', deletingReward.id)
+        .select('id');
 
       if (error) throw error;
+      if (!deletedRows || deletedRows.length === 0) {
+        throw new Error('ไม่สามารถลบของรางวัลได้ (0 rows deleted — อาจติดสิทธิ์ RLS หรือเข้าสู่ระบบแบบ Dev)');
+      }
       toast({ title: 'ลบของรางวัลเรียบร้อยแล้ว' });
       setDeletingReward(null);
       fetchRewards();
