@@ -1,4 +1,4 @@
-import { fetchReviewServerMeta } from './_lib/review-data';
+import { fetchReviewServerMeta } from './_lib/review-data.js';
 
 export const config = {
   runtime: 'edge',
