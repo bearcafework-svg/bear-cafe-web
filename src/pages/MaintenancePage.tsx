@@ -25,12 +25,15 @@ export default function MaintenancePage({ message }: MaintenancePageProps) {
             stiffness: 260,
             damping: 20
           }}
-          className="relative mx-auto w-40 h-40 mb-6"
+          className="relative mx-auto w-40 h-40 mb-6 protect-img-wrap"
+          onContextMenu={(e) => e.preventDefault()}
+          onDragStart={(e) => e.preventDefault()}
         >
           <img
             src={bearMascot}
             alt={t('maintenance.mascotAlt')}
-            className="w-full h-full object-contain drop-shadow-lg"
+            draggable={false}
+            className="w-full h-full object-contain drop-shadow-lg protect-img"
           />
           {/* Wrench overlay */}
           <motion.div

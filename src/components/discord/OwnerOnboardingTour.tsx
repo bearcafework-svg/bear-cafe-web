@@ -1,21 +1,7 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import {
-  Sparkles,
-  UserCheck,
-  Flame,
-  Share2,
-  ChevronRight,
-  ChevronLeft,
-  X,
-  Clock,
-  RefreshCw,
-  Bell,
-  Headphones,
-  Bot,
-  MessageSquareHeart,
-} from 'lucide-react';
+import { Doodle, type DoodleName } from '@/components/ui/Doodle';
+import { ChevronRight, ChevronLeft, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { t } from '@/content';
 
@@ -34,14 +20,21 @@ interface OwnerOnboardingTourProps {
 
 interface TourStep {
   id: string;
-  badge: string;
   title: string;
   description: string;
-  highlights: { icon: React.ElementType; text: string }[];
+  extra?: string;
+  chips?: string[];
+  kumaDoodle: DoodleName;
+  propDoodle?: DoodleName;
   targetSelector?: string;
   requiresMyOnly?: boolean;
-  icon: React.ElementType;
 }
+
+const TITLE_ID = 'owner-tour-title';
+const SPOTLIGHT_PAD = 6;
+const BUBBLE_GAP = 12;
+const BUBBLE_MARGIN = 12;
+const TAIL_WIDTH = 22;
 
 export function OwnerOnboardingTour({
   open,
@@ -51,6 +44,11 @@ export function OwnerOnboardingTour({
 }: OwnerOnboardingTourProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
+  const [bubbleSize, setBubbleSize] = useState<{ width: number; height: number }>({
+    width: 312,
+    height: 132,
+  });
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
   const onEnableMyOnlyRef = useRef(onEnableMyOnly);
   onEnableMyOnlyRef.current = onEnableMyOnly;
 
@@ -64,106 +62,53 @@ export function OwnerOnboardingTour({
   const steps: TourStep[] = [
     {
       id: 'welcome',
-      badge: t('ownerTour.s0Badge'),
       title: t('ownerTour.s0Title'),
       description: t('ownerTour.s0Desc', { serverLabel }),
-      icon: Sparkles,
-      highlights: [
-        {
-          icon: UserCheck,
-          text: 'กรองและจัดการเซิร์ฟเวอร์ของคุณได้ทันทีผ่านสวิตช์ "ของฉัน"',
-        },
-        {
-          icon: Flame,
-          text: 'กดดันเซิร์ฟเวอร์ทุก 7 วันเพื่อขึ้นหน้าแรกและรักษาสิทธิ์ Carousel',
-        },
-        {
-          icon: Headphones,
-          text: 'เชื่อมบอทคุมะเพื่อโชว์คนลงห้องเสียงสดและรับแจ้งเตือนใน Discord',
-        },
-        {
-          icon: Bell,
-          text: 'แชร์ลิงก์รีวิว (?review=...) พร้อมรับแจ้งเตือนเมื่อมีคนให้ดาว',
-        },
+      kumaDoodle: 'kuma-happy',
+      chips: [
+        t('ownerTour.s0Chip1'),
+        t('ownerTour.s0Chip2'),
+        t('ownerTour.s0Chip3'),
+        t('ownerTour.s0Chip4'),
       ],
     },
     {
       id: 'my-servers',
-      badge: t('ownerTour.s1Badge'),
       title: t('ownerTour.s1Title'),
       description: t('ownerTour.s1Desc'),
-      icon: UserCheck,
+      kumaDoodle: 'kuma-point',
       targetSelector: '#owner-my-switch-wrapper',
-      highlights: [
-        {
-          icon: UserCheck,
-          text: 'รวมทุกเซิร์ฟเวอร์ของคุณไว้ในที่เดียว ทั้งแก้ไขข้อมูลและเช็กสถานะลิงก์',
-        },
-      ],
     },
     {
       id: 'bump-7-days',
-      badge: t('ownerTour.s2Badge'),
       title: t('ownerTour.s2Title'),
       description: t('ownerTour.s2Desc'),
-      icon: Flame,
+      extra: t('ownerTour.s2Extra'),
+      kumaDoodle: 'kuma-point',
       targetSelector: '[data-tour="owner-bump-btn"]',
       requiresMyOnly: true,
-      highlights: [
-        {
-          icon: Flame,
-          text: 'ดันขึ้นด้านบนสุดของหน้าแรก ให้คนเห็นเซิร์ฟเวอร์ของคุณก่อนใคร',
-        },
-        {
-          icon: Clock,
-          text: 'รักษาสิทธิ์ขึ้น Carousel อัตโนมัติ (หากเกิน 7 วันจะหลุดจาก Carousel)',
-        },
-        {
-          icon: RefreshCw,
-          text: 'ซิงค์จำนวนสมาชิก ชื่อ ไอคอน และแบนเนอร์ล่าสุดจาก Discord ให้อัตโนมัติ',
-        },
-      ],
     },
     {
       id: 'kuma-live-voice',
-      badge: t('ownerTour.s3Badge'),
       title: t('ownerTour.s3Title'),
       description: t('ownerTour.s3Desc'),
-      icon: Headphones,
-      highlights: [
-        {
-          icon: Headphones,
-          text: 'แสดงสถานะคนกำลังคุยในห้องเสียงแบบสดๆ ช่วยเพิ่มโอกาสคนกดเข้าร่วม',
-        },
-        {
-          icon: Bot,
-          text: 'ตั้งค่าห้องแจ้งเตือนสมาชิกเข้าเซิร์ฟและรีวิวได้บนเว็บไซต์ที่เมนู "จัดการ → ตั้งค่าแจ้งเตือนบอทคุมะ"',
-        },
-      ],
+      extra: t('ownerTour.s3Extra'),
+      kumaDoodle: 'kuma-smile',
+      propDoodle: 'prop-headphones',
     },
     {
       id: 'share-reviews',
-      badge: t('ownerTour.s4Badge'),
       title: t('ownerTour.s4Title'),
       description: t('ownerTour.s4Desc'),
-      icon: Share2,
-      highlights: [
-        {
-          icon: Share2,
-          text: 'ตั้งชื่อลิงก์เฉพาะ (?review=ชื่อของคุณ) ให้สมาชิกจำง่ายและแชร์ต่อสะดวก',
-        },
-        {
-          icon: MessageSquareHeart,
-          text: 'ทุกครั้งที่มีรีวิวใหม่ ระบบจะแจ้งเตือนที่กระดิ่งมุมขวาบนและทาง Discord',
-        },
-      ],
+      kumaDoodle: 'kuma-happy',
+      propDoodle: 'prop-link',
     },
   ];
 
   const currentStep = steps[stepIndex];
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === steps.length - 1;
-  const progressPercent = ((stepIndex + 1) / steps.length) * 100;
+  const isModeC = Boolean(currentStep?.targetSelector && targetRect);
 
   // Reset to step 0 when opened
   useEffect(() => {
@@ -207,20 +152,23 @@ export function OwnerOnboardingTour({
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
+    const getVisibleRect = (el: Element | null): DOMRect | null => {
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 ? rect : null;
+    };
+
     const updateRect = () => {
       if (cancelled) return;
       const el = document.querySelector(selector);
-      if (el) {
-        setTargetRect(el.getBoundingClientRect());
-      } else {
-        setTargetRect(null);
-      }
+      setTargetRect(getVisibleRect(el));
     };
 
     const locateAndScroll = () => {
       if (cancelled) return;
       const el = document.querySelector(selector);
-      if (!el) {
+      const rect = getVisibleRect(el);
+      if (!el || !rect) {
         // Retry briefly while React renders filtered owner cards
         if (retryCount < 6) {
           retryCount += 1;
@@ -231,7 +179,6 @@ export function OwnerOnboardingTour({
         return;
       }
 
-      const rect = el.getBoundingClientRect();
       const viewportH = window.innerHeight;
       const safeTop = 76; // Clears sticky navbar
       const upperBandLimit = viewportH * 0.42;
@@ -241,16 +188,25 @@ export function OwnerOnboardingTour({
         rect.top >= safeTop && rect.bottom <= upperBandLimit;
 
       if (!isAlreadyVisibleInUpperBand) {
+        const prefersReducedMotion =
+          typeof window !== 'undefined' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const prevOverflow = document.body.style.overflow;
         document.body.style.overflow = '';
         const targetScrollY = Math.max(0, window.scrollY + rect.top - (safeTop + 24));
-        window.scrollTo({ top: targetScrollY, behavior: 'smooth' });
-        settleTimer = setTimeout(() => {
-          if (!cancelled) {
-            document.body.style.overflow = prevOverflow || 'hidden';
-            updateRect();
-          }
-        }, 320);
+        window.scrollTo({
+          top: targetScrollY,
+          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        });
+        settleTimer = setTimeout(
+          () => {
+            if (!cancelled) {
+              document.body.style.overflow = prevOverflow || 'hidden';
+              updateRect();
+            }
+          },
+          prefersReducedMotion ? 50 : 320
+        );
       } else {
         setTargetRect(rect);
       }
@@ -268,6 +224,25 @@ export function OwnerOnboardingTour({
       window.removeEventListener('scroll', updateRect, true);
     };
   }, [open, stepIndex, currentStep?.targetSelector]);
+
+  // Measure Mode C compact bubble so above/below flip and tail centering are exact
+  useLayoutEffect(() => {
+    if (!open || !isModeC || !bubbleRef.current) return;
+    const measure = () => {
+      if (!bubbleRef.current) return;
+      const rect = bubbleRef.current.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setBubbleSize((prev) =>
+          Math.abs(prev.width - rect.width) > 1 || Math.abs(prev.height - rect.height) > 1
+            ? { width: rect.width, height: rect.height }
+            : prev
+        );
+      }
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [open, isModeC, stepIndex, targetRect]);
 
   const handleNext = useCallback(() => {
     if (isLast) {
@@ -301,180 +276,361 @@ export function OwnerOnboardingTour({
 
   if (!open || !currentStep) return null;
 
-  const StepIcon = currentStep.icon;
+  // Compute Spotlight box + Mode C bubble geometry
+  const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
 
-  // Smart positioning so the Tour Card never covers the highlighted target
-  const targetIsInLowerHalf =
-    targetRect &&
-    typeof window !== 'undefined' &&
-    targetRect.top + targetRect.height / 2 > window.innerHeight * 0.52;
+  const spotTop = targetRect ? Math.max(4, targetRect.top - SPOTLIGHT_PAD) : 0;
+  const spotLeft = targetRect ? Math.max(4, targetRect.left - SPOTLIGHT_PAD) : 0;
+  const spotWidth = targetRect ? targetRect.width + SPOTLIGHT_PAD * 2 : 0;
+  const spotHeight = targetRect ? targetRect.height + SPOTLIGHT_PAD * 2 : 0;
+  const spotBottom = spotTop + spotHeight;
+  const spotCenterX = spotLeft + spotWidth / 2;
 
-  const wrapperPositionClass = targetRect
-    ? targetIsInLowerHalf
-      ? 'items-start pt-16 sm:pt-20 px-3 sm:px-4'
-      : 'items-end pb-0 sm:pb-8 px-0 sm:px-4'
-    : 'items-end sm:items-center pb-0 sm:pb-4 px-0 sm:px-4';
+  let bubblePlacement: 'below' | 'above' = 'below';
+  let bubbleTop = 0;
+  let bubbleLeft = BUBBLE_MARGIN;
+  let tailLeft = 24;
+  let showDesktopPointerArrow = false;
+  let arrowPos = { top: 0, left: 0 };
 
-  const cardShapeClass = targetRect && targetIsInLowerHalf
-    ? 'rounded-3xl'
-    : 'rounded-t-3xl sm:rounded-3xl';
+  if (isModeC && targetRect) {
+    const effectiveBubbleW = Math.min(320, viewportW - BUBBLE_MARGIN * 2);
+    const effectiveBubbleH = bubbleSize.height;
+    const spaceBelow = viewportH - spotBottom - BUBBLE_GAP;
+    const spaceAbove = spotTop - BUBBLE_GAP;
+
+    if (spaceBelow >= effectiveBubbleH + BUBBLE_MARGIN || spaceBelow >= spaceAbove) {
+      bubblePlacement = 'below';
+      bubbleTop = Math.min(
+        viewportH - effectiveBubbleH - BUBBLE_MARGIN,
+        spotBottom + BUBBLE_GAP
+      );
+      // Ensure bubble never overlaps the spotlight target from below
+      if (bubbleTop < spotBottom + 8 && spaceAbove >= effectiveBubbleH + 8) {
+        bubblePlacement = 'above';
+        bubbleTop = Math.max(BUBBLE_MARGIN, spotTop - BUBBLE_GAP - effectiveBubbleH);
+      }
+    } else {
+      bubblePlacement = 'above';
+      bubbleTop = Math.max(BUBBLE_MARGIN, spotTop - BUBBLE_GAP - effectiveBubbleH);
+    }
+
+    bubbleLeft = Math.max(
+      BUBBLE_MARGIN,
+      Math.min(viewportW - effectiveBubbleW - BUBBLE_MARGIN, spotCenterX - effectiveBubbleW / 2)
+    );
+
+    tailLeft = Math.max(
+      18,
+      Math.min(effectiveBubbleW - 18 - TAIL_WIDTH, spotCenterX - bubbleLeft - TAIL_WIDTH / 2)
+    );
+
+    // P2: Desktop-only pointer-arrow when bubble is > 80px away from target edge
+    const verticalGap =
+      bubblePlacement === 'below'
+        ? bubbleTop - spotBottom
+        : spotTop - (bubbleTop + effectiveBubbleH);
+    if (viewportW >= 1024 && verticalGap > 80) {
+      showDesktopPointerArrow = true;
+      arrowPos = {
+        top:
+          bubblePlacement === 'below'
+            ? spotBottom + verticalGap / 2 - 20
+            : bubbleTop + effectiveBubbleH + verticalGap / 2 - 20,
+        left: Math.max(12, Math.min(viewportW - 52, spotCenterX - 20)),
+      };
+    }
+  }
 
   return (
     <div
       className={cn(
-        'fixed inset-0 z-50 flex justify-center transition-all duration-200',
-        wrapperPositionClass
+        'fixed inset-0 z-50 transition-all duration-200 motion-reduce:transition-none',
+        !isModeC && 'flex justify-center items-end sm:items-center pb-0 sm:pb-4 px-0 sm:px-4'
       )}
       role="dialog"
       aria-modal="true"
-      aria-label={t('ownerTour.dialogAria')}
+      aria-labelledby={TITLE_ID}
     >
       {/* Dimmed backdrop (when no spotlight hole is active) */}
       <div
         className={cn(
-          'fixed inset-0 transition-opacity',
+          'fixed inset-0 transition-opacity motion-reduce:transition-none',
           targetRect ? 'bg-transparent' : 'bg-black/60 backdrop-blur-[2px]'
         )}
         onClick={() => onClose(true)}
       />
 
-      {/* Spotlight ring around target element when visible */}
+      {/* Spotlight cutout + inline spotlight-ring.svg (NO transform/backdrop-filter on parents!) */}
       {targetRect && (
         <div
-          className="fixed z-50 pointer-events-none rounded-2xl border-2 border-amber-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.62)] transition-all duration-300"
+          className="fixed z-50 pointer-events-none rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.62)] transition-all duration-300 motion-reduce:transition-none"
           style={{
-            top: Math.max(4, targetRect.top - 6),
-            left: Math.max(4, targetRect.left - 6),
-            width: targetRect.width + 12,
-            height: targetRect.height + 12,
+            top: spotTop,
+            left: spotLeft,
+            width: spotWidth,
+            height: spotHeight,
           }}
+        >
+          <Doodle
+            name="spotlight-ring"
+            className="w-full h-full text-foreground pointer-events-none"
+          />
+        </div>
+      )}
+
+      {/* P2: Desktop-only pointer-arrow when Mode C bubble is > 80px from target */}
+      {isModeC && showDesktopPointerArrow && (
+        <Doodle
+          name="pointer-arrow"
+          className={cn(
+            'fixed z-[51] w-10 h-10 text-amber-400 pointer-events-none',
+            bubblePlacement === 'above' && 'rotate-180'
+          )}
+          style={{ top: arrowPos.top, left: arrowPos.left }}
         />
       )}
 
-      {/* Tour Card (Mobile Bottom Sheet / Smart-docked Desktop Card) */}
-      <div
-        className={cn(
-          'relative z-[51] w-full sm:max-w-md max-h-[72dvh] sm:max-h-[85dvh]',
-          'flex flex-col overflow-hidden',
-          'border-[1.5px] border-[hsl(var(--cafe-ink-soft))] bg-[hsl(var(--cafe-paper-card))] text-foreground shadow-[5px_5px_0_0_var(--cafe-shadow-ink)] transition-all',
-          cardShapeClass
-        )}
-      >
-        {/* Top Progress Bar */}
-        <div className="h-1 w-full bg-muted/70 shrink-0">
-          <div
-            className="h-full bg-primary transition-all duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-
-        {/* Sticky Header */}
-        <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Badge
-              variant="outline"
-              className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 truncate"
-            >
-              {currentStep.badge}
-            </Badge>
-            <span className="text-[11px] font-mono text-muted-foreground shrink-0">
-              {stepIndex + 1}/{steps.length}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onClose(true)}
-            className="h-9 w-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors cursor-pointer shrink-0"
-            title={t('ownerTour.closeTitle')}
-            aria-label={t('ownerTour.closeTitle')}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Scrollable Content */}
-        <div className="px-5 py-2 space-y-3.5 overflow-y-auto flex-1">
-          {/* Icon + Title */}
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-primary/15 border border-primary/25 text-primary flex items-center justify-center shrink-0">
-              <StepIcon className="w-5 h-5" />
-            </div>
-            <div className="space-y-1 min-w-0">
-              <h3 className="text-sm sm:text-base font-bold leading-snug text-foreground">
-                {currentStep.title}
-              </h3>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                {currentStep.description}
-              </p>
-            </div>
-          </div>
-
-          {/* Highlights list */}
-          <div className="space-y-2 rounded-2xl bg-muted/40 border border-border/60 p-3.5">
-            {currentStep.highlights.map((item, idx) => {
-              const ItemIcon = item.icon;
-              return (
-                <div key={idx} className="flex items-start gap-2.5 text-xs">
-                  <ItemIcon className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                  <span className="text-foreground/90 leading-relaxed">
-                    {item.text}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Pinned Footer with Step Dots & Spacious Touch Buttons */}
+      {/* Mode C: Compact Speech Bubble (Steps 1, 2 with active Spotlight) */}
+      {isModeC ? (
         <div
-          className="px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-border/60 bg-muted/20 space-y-3 shrink-0"
+          ref={bubbleRef}
+          className={cn(
+            'fixed z-[51] w-[min(320px,calc(100vw-24px))] max-h-[148px]',
+            'rounded-2xl border-2 border-[hsl(var(--cafe-ink)/0.85)] dark:border-[hsl(var(--cafe-ink)/0.4)]',
+            'bg-[hsl(var(--cafe-paper-card))] text-foreground shadow-[4px_4px_0_0_var(--cafe-shadow-ink)]',
+            'px-3 py-2.5 transition-all duration-200 motion-reduce:transition-none'
+          )}
+          style={{
+            top: bubbleTop,
+            left: bubbleLeft,
+          }}
         >
-          {/* Step Dots */}
-          <div className="flex items-center justify-center gap-1.5">
-            {steps.map((s, idx) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setStepIndex(idx)}
-                className={cn(
-                  'h-2 rounded-full transition-all cursor-pointer',
-                  idx === stepIndex
-                    ? 'w-7 bg-primary'
-                    : 'w-2 bg-border hover:bg-primary/40'
-                )}
-                aria-label={`ไปยังขั้นตอนที่ ${idx + 1}: ${s.title}`}
-              />
-            ))}
+          {/* Speech Bubble Tail aligned to target center */}
+          <Doodle
+            name="bubble-tail"
+            className={cn(
+              'absolute w-[22px] h-[15px] text-foreground pointer-events-none',
+              bubblePlacement === 'below' ? '-top-[13px]' : '-bottom-[13px] rotate-180'
+            )}
+            style={
+              {
+                left: tailLeft,
+                '--doodle-paper': 'hsl(var(--cafe-paper-card))',
+              } as React.CSSProperties
+            }
+          />
+
+          {/* Row 1: kuma-point 30px + Title + Close (X) */}
+          <div className="flex items-center gap-2">
+            <Doodle
+              name="kuma-point"
+              className="w-[30px] h-[30px] text-foreground shrink-0"
+            />
+            <h3
+              id={TITLE_ID}
+              className="flex-1 min-w-0 text-[13px] font-bold leading-tight text-foreground truncate"
+            >
+              {currentStep.title}
+            </h3>
+            <button
+              type="button"
+              onClick={() => onClose(true)}
+              className="h-7 w-7 -mr-1 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors motion-reduce:transition-none cursor-pointer shrink-0"
+              title={t('ownerTour.closeTitle')}
+              aria-label={t('ownerTour.closeTitle')}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2">
-            {!isFirst && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handlePrev}
-                className="flex-1 h-10 rounded-xl text-xs font-medium gap-1"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                {t('ownerTour.back')}
-              </Button>
-            )}
+          {/* Row 2: 1-sentence description (+ optional 1-line extra) */}
+          <p className="mt-1 text-[12px] text-muted-foreground leading-snug">
+            {currentStep.description}
+          </p>
+          {currentStep.extra && (
+            <p className="mt-1 text-[11px] text-foreground/80 leading-snug">
+              {currentStep.extra}
+            </p>
+          )}
+
+          {/* Row 3: Counter "n/5" + 5 clickable dots (left) & Compact Next button (right) */}
+          <div className="mt-2 pt-1.5 border-t border-border/60 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[11px] font-mono font-medium text-muted-foreground shrink-0">
+                {stepIndex + 1}/{steps.length}
+              </span>
+              <div className="flex items-center gap-1">
+                {steps.map((s, idx) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setStepIndex(idx)}
+                    className={cn(
+                      'h-1.5 rounded-full transition-all motion-reduce:transition-none cursor-pointer',
+                      idx === stepIndex
+                        ? 'w-4 bg-primary'
+                        : 'w-1.5 bg-border hover:bg-primary/40'
+                    )}
+                    aria-label={t('ownerTour.dotAria', { step: idx + 1, title: s.title })}
+                    aria-current={idx === stepIndex ? 'step' : undefined}
+                  />
+                ))}
+              </div>
+            </div>
 
             <Button
               type="button"
               size="sm"
               onClick={handleNext}
-              className="flex-1 h-10 rounded-xl text-xs gap-1 cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+              className="h-7 px-2.5 rounded-lg text-[11px] gap-0.5 cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shrink-0"
             >
               {isLast ? t('ownerTour.finish') : t('ownerTour.next')}
-              {!isLast && <ChevronRight className="w-4 h-4" />}
+              {!isLast && <ChevronRight className="w-3.5 h-3.5" />}
             </Button>
           </div>
         </div>
-      </div>
+      ) : (
+        /* Mode A: Bottom Sheet on Mobile (<= 60dvh) / Centered Card on Desktop (Steps 0, 3, 4) */
+        <div
+          className={cn(
+            'relative z-[51] w-full sm:max-w-[440px] max-h-[60dvh] sm:max-h-[85dvh]',
+            'flex flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl',
+            'border-2 border-[hsl(var(--cafe-ink)/0.8)] dark:border-[hsl(var(--cafe-ink)/0.35)]',
+            'bg-[hsl(var(--cafe-paper-card))] text-foreground shadow-[5px_5px_0_0_var(--cafe-shadow-ink)]',
+            'transition-all motion-reduce:transition-none'
+          )}
+        >
+          {/* Close (X) button pinned cleanly at top-right */}
+          <button
+            type="button"
+            onClick={() => onClose(true)}
+            className="absolute top-2.5 right-2.5 z-10 h-8 w-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors motion-reduce:transition-none cursor-pointer"
+            title={t('ownerTour.closeTitle')}
+            aria-label={t('ownerTour.closeTitle')}
+          >
+            <X className="w-4 h-4" />
+          </button>
+
+          {/* Main Content: Left Kuma + Right Speech Bubble */}
+          <div className="px-4 sm:px-5 pt-4 pb-3 overflow-y-auto flex-1">
+            <div className="flex items-start gap-3 pr-7">
+              {/* Kuma Bear (40px mobile / 44px desktop — NEVER hidden) */}
+              <div className="shrink-0 pt-0.5">
+                <Doodle
+                  name={currentStep.kumaDoodle}
+                  className="w-10 h-10 sm:w-11 sm:h-11 text-foreground"
+                />
+              </div>
+
+              {/* Speech Bubble */}
+              <div className="relative flex-1 min-w-0 rounded-2xl border-[1.5px] border-[hsl(var(--cafe-ink-soft))] bg-[hsl(var(--cafe-paper))] px-3.5 py-2.5">
+                {/* Top-right decorative prop (28px, hidden on tight 375px screens before hiding Kuma) */}
+                {currentStep.propDoodle && (
+                  <Doodle
+                    name={currentStep.propDoodle}
+                    className="hidden min-[400px]:inline-flex absolute -top-2.5 -right-2 w-7 h-7 text-foreground pointer-events-none"
+                  />
+                )}
+
+                <h3
+                  id={TITLE_ID}
+                  className={cn(
+                    'text-sm sm:text-[15px] font-bold leading-snug text-foreground',
+                    currentStep.propDoodle && 'min-[400px]:pr-5'
+                  )}
+                >
+                  {currentStep.title}
+                </h3>
+                <p className="mt-1 text-xs sm:text-[13px] text-muted-foreground leading-relaxed">
+                  {currentStep.description}
+                </p>
+
+                {/* Step 0: 4 small pill chips */}
+                {currentStep.chips && currentStep.chips.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {currentStep.chips.map((chip, idx) => (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center rounded-full border border-[hsl(var(--cafe-ink-soft))] bg-[hsl(var(--cafe-paper-card))] px-2.5 py-0.5 text-[11px] font-medium text-foreground/90"
+                      >
+                        {chip}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Optional single supplementary line (max 1 line for non-chip steps) */}
+                {currentStep.extra && (
+                  <p className="mt-2 pt-1.5 border-t border-dashed border-[hsl(var(--cafe-ink-soft))] text-[11px] text-foreground/80 leading-snug">
+                    {currentStep.extra}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Pinned Footer: 5 Clickable Dots + Outline/Solid Buttons + Skip Link */}
+          <div className="px-4 sm:px-5 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-border/60 bg-muted/20 space-y-2.5 shrink-0">
+            {/* Step Dots (5 dots, clickable to jump) */}
+            <div className="flex items-center justify-center gap-1.5">
+              {steps.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setStepIndex(idx)}
+                  className={cn(
+                    'h-2 rounded-full transition-all motion-reduce:transition-none cursor-pointer',
+                    idx === stepIndex
+                      ? 'w-7 bg-primary'
+                      : 'w-2 bg-border hover:bg-primary/40'
+                  )}
+                  aria-label={t('ownerTour.dotAria', { step: idx + 1, title: s.title })}
+                  aria-current={idx === stepIndex ? 'step' : undefined}
+                />
+              ))}
+            </div>
+
+            {/* Primary Action Buttons */}
+            <div className="flex items-center gap-2">
+              {!isFirst && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handlePrev}
+                  className="flex-1 h-9 sm:h-10 rounded-xl text-xs font-medium gap-1"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  {t('ownerTour.back')}
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleNext}
+                className="flex-1 h-9 sm:h-10 rounded-xl text-xs gap-1 cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+              >
+                {isLast ? t('ownerTour.finish') : t('ownerTour.next')}
+                {!isLast && <ChevronRight className="w-4 h-4" />}
+              </Button>
+            </div>
+
+            {/* Skip Link Button */}
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => onClose(true)}
+                className="text-[11px] font-medium text-muted-foreground hover:text-foreground underline-offset-4 hover:underline transition-colors motion-reduce:transition-none cursor-pointer py-0.5"
+              >
+                {t('ownerTour.skip')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -776,11 +776,16 @@ export default function TermsPage() {
                     rel="noopener noreferrer"
                     className="px-4 py-3 rounded-2xl border border-border/70 bg-card hover:bg-secondary/40 hover:border-honey transition-all flex items-center gap-3.5 group shadow-xs cursor-pointer"
                   >
-                    <div className="w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
+                    <div
+                      className="w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center shrink-0 protect-img-wrap"
+                      onContextMenu={(e) => e.preventDefault()}
+                      onDragStart={(e) => e.preventDefault()}
+                    >
                       <img
                         src="/icons/bearcafe-mascot.png"
                         alt="Bear Cafe Server Mascot"
-                        className="w-9 h-9 object-contain rounded-full shadow-xs group-hover:scale-110 transition-transform"
+                        draggable={false}
+                        className="w-9 h-9 object-contain rounded-full shadow-xs group-hover:scale-110 transition-transform protect-img"
                       />
                     </div>
                     <div className="min-w-0 flex-1">

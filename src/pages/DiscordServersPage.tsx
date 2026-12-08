@@ -50,7 +50,6 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { DropdownMenu } from '@/components/ui/dropdown-menu';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { t, useDocumentMeta } from '@/content';
 import {
@@ -2567,7 +2566,16 @@ export default function DiscordServersPage() {
   }, [searchQuery, selectedCategory, userId, filteredServers.length]);
 
   // ── Render ────────────────────────────────────────────────────────────────────
-  const isMobile = useIsMobile();
+  const [isLgDesktop, setIsLgDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
+  );
+  useEffect(() => {
+    const mql = window.matchMedia('(min-width: 1024px)');
+    const onChange = () => setIsLgDesktop(mql.matches);
+    mql.addEventListener('change', onChange);
+    setIsLgDesktop(mql.matches);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
   const isChristmas = useChristmasTheme();
 
   const visibleServers = useMemo(
@@ -2908,7 +2916,7 @@ export default function DiscordServersPage() {
               {user && (
                 <div className="pt-3 border-t border-dashed border-[hsl(var(--cafe-ink-soft))] space-y-2">
                   <label
-                    id={!isMobile ? 'owner-my-switch-wrapper' : undefined}
+                    id={isLgDesktop ? 'owner-my-switch-wrapper' : undefined}
                     htmlFor="show-my-switch-desktop"
                     className={cn(
                       'w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 border transition-all cursor-pointer select-none',
@@ -3133,7 +3141,7 @@ export default function DiscordServersPage() {
               {user && (
                 <div className="flex lg:hidden items-center gap-1.5 shrink-0">
                   <label
-                    id={isMobile ? 'owner-my-switch-wrapper' : undefined}
+                    id={!isLgDesktop ? 'owner-my-switch-wrapper' : undefined}
                     htmlFor="show-my-switch"
                     className={cn(
                       "flex items-center gap-2 shrink-0 rounded-xl px-3 h-10 border transition-all cursor-pointer select-none",

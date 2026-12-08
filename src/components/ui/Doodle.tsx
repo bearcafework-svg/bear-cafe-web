@@ -10,6 +10,7 @@ export const DOODLE_NAMES = [
   'bgm-volume-high',
   'bgm-volume-low',
   'bgm-volume-mute',
+  'bubble-tail',
   'check-double',
   'check-mark',
   'chevron-down',
@@ -20,6 +21,7 @@ export const DOODLE_NAMES = [
   'close-x',
   'coffee-cup-small',
   'crown-vip',
+  'decor-sparkles',
   'flame-popular',
   'gamepad-bot',
   'gear-settings',
@@ -27,6 +29,10 @@ export const DOODLE_NAMES = [
   'handshake-partner',
   'headphones-voice',
   'heart-save',
+  'kuma-gamepad',
+  'kuma-happy',
+  'kuma-point',
+  'kuma-smile',
   'link-invite',
   'loading-spinner',
   'login-door',
@@ -34,16 +40,23 @@ export const DOODLE_NAMES = [
   'music-note',
   'notification-bell',
   'plus-add',
+  'pointer-arrow',
+  'prop-bump',
+  'prop-headphones',
+  'prop-link',
+  'prop-toggle',
   'refresh-sync',
   'rocket-bump',
   'search-magnifier',
   'sort-up-down',
   'sparkles-magic',
+  'spotlight-ring',
   'star-rating',
   'status-error-circle',
   'status-info-circle',
   'status-rejected-circle',
   'status-success-circle',
+  'sticker-burst',
   'theme-moon',
   'theme-sun',
   'trash-bin',
@@ -54,11 +67,18 @@ export const DOODLE_NAMES = [
 
 export type DoodleName = (typeof DOODLE_NAMES)[number];
 
-const rawSvgModules = import.meta.glob<string>('../../assets/doodles/*.svg', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-});
+const rawSvgModules = import.meta.glob<string>(
+  [
+    '../../assets/doodles/*.svg',
+    '../../assets/doodles/tour/*.svg',
+    '../../assets/doodles/minigame/*.svg',
+  ],
+  {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }
+);
 
 const DOODLE_SVGS: Record<DoodleName, string> = Object.entries(rawSvgModules).reduce(
   (acc, [filePath, svgMarkup]) => {
