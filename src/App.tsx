@@ -1,17 +1,18 @@
-import { Toaster } from "@/components/ui/toaster";
+import { useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Outlet } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
+import { trackSitePageView } from "@/lib/site-analytics";
+import { isChristmasThemeActive } from "@/lib/seasonal-theme";
 import { ThemeProvider } from "next-themes";
 import { LoadingPage } from "@/components/bear-cafe/LoadingBear";
 import { CozyAppShell } from "@/components/bear-cafe/CozyAppShell";
 import { HomePageSkeleton } from "@/components/bear-cafe/HomePageSkeleton";
-import { GachaPageSkeleton, PointsPageSkeleton, FullCheckInCalendarSkeleton, DiscordServersSkeleton } from "@/components/bear-cafe/PageSkeletons";
+import { DiscordServersSkeleton } from "@/components/bear-cafe/PageSkeletons";
 import { useMaintenanceMode } from "@/hooks/useMaintenanceMode";
 import LandingPage from "./pages/LandingPage";
-import Index from "./pages/Index";
 import LoginPage from "./pages/LoginPage";
 import AuthCallbackPage from "./pages/AuthCallbackPage";
 import AdminPage from "./pages/AdminPage";
@@ -19,13 +20,7 @@ import BannedPage from "./pages/BannedPage";
 import RoleBannedPage from "./pages/RoleBannedPage";
 import MaintenancePage from "./pages/MaintenancePage";
 import NotFound from "./pages/NotFound";
-import PointsPage from "./pages/PointsPage";
 import DiscordServersPage from "./pages/DiscordServersPage";
-import SpinPrizePage from "./pages/SpinPrizePage";
-import FullCheckInCalendar from "./pages/FullCheckInCalendar";
-import InventoryPage from "./pages/InventoryPage";
-import GachaPage from "./pages/GachaPage";
-import LeaderboardPage from "./pages/LeaderboardPage";
 import TermsPage from "./pages/TermsPage";
 import PrivacyPage from "./pages/PrivacyPage";
 import PrivacyPermissionsPage from "./pages/PrivacyPermissionsPage";
@@ -75,9 +70,6 @@ function OwnerRoute({ children }: { children: React.ReactNode }) {
 // CozyAppShell. Every other pathname keeps the generic LoadingPage.
 const GATE_CONTENT_SKELETONS: Record<string, () => JSX.Element> = {
   '/': DiscordServersSkeleton,
-  '/gacha': GachaPageSkeleton,
-  '/points': PointsPageSkeleton,
-  '/full-checkin-calendar': FullCheckInCalendarSkeleton,
 };
 
 /**
@@ -92,7 +84,7 @@ function CozyGateLayout() {
   return (
     <CozyAppShell
       contentClassName={
-        location.pathname === '/' || location.pathname === '/full-checkin-calendar'
+        location.pathname === '/'
           ? 'min-h-screen'
           : undefined
       }
@@ -102,37 +94,39 @@ function CozyGateLayout() {
   );
 }
 
-/**
- * Protected /points with a stable shell: auth/maintenance loading swaps only
- * the content skeleton; ban/login/maintenance exits replace the whole tree
- * (outside the shell) so they stay full-page.
- */
-function PointsGateRoute() {
-  const { user, isAuthenticated, isLoading } = useAuth();
-  const { enabledUsers, enabledStaff, maintenanceMessage, loading: maintenanceLoading } =
-    useMaintenanceMode();
+function SeasonalThemeController() {
+  const location = useLocation();
+  const isChristmas = isChristmasThemeActive();
 
-  const booting = isLoading || maintenanceLoading;
+  useEffect(() => {
+    const root = document.documentElement;
+    const isAdminPath = location.pathname.startsWith('/admin');
 
-  if (!booting) {
-    if (!isAuthenticated) return <Navigate to="/login" replace />;
-    if (user?.is_banned) {
-      return <BannedPage reason={user.ban_reason} isBannedRole={false} />;
+    if (isChristmas && !isAdminPath) {
+      import('@/styles/doodle-christmas.css');
+      root.classList.add('theme-christmas');
+    } else {
+      root.classList.remove('theme-christmas');
     }
-    if (enabledUsers) {
-      const isOwner = user?.is_owner;
-      const hasStaffAccess = (user?.allowed_pages?.length ?? 0) > 0;
-      if (!isOwner && (enabledStaff || !hasStaffAccess)) {
-        return <MaintenancePage message={maintenanceMessage} />;
-      }
-    }
-  }
 
-  return (
-    <CozyAppShell>
-      {booting ? <PointsPageSkeleton /> : <PointsPage />}
-    </CozyAppShell>
-  );
+    return () => {
+      root.classList.remove('theme-christmas');
+    };
+  }, [isChristmas, location.pathname]);
+
+  return null;
+}
+
+function SiteTrafficTracker() {
+  const { user, isLoading } = useAuth();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (isLoading) return;
+    trackSitePageView(location.pathname, user);
+  }, [isLoading, location.pathname, user?.discord_id, user?.is_admin, user?.is_owner]);
+
+  return null;
 }
 
 export function AppRoutes() {
@@ -171,16 +165,9 @@ export function AppRoutes() {
 
       <Route element={<CozyGateLayout />}>
         <Route path="/" element={<DiscordServersPage />} />
-        <Route path="/gacha" element={<GachaPage />} />
-        <Route path="/full-checkin-calendar" element={<FullCheckInCalendar />} />
       </Route>
-      <Route path="/points" element={<PointsGateRoute />} />
-
-      <Route path="/inventory" element={<ProtectedRoute><InventoryPage /></ProtectedRoute>} />
       <Route path="/discord-servers" element={<Navigate to="/" replace />} />
       <Route path="/discord-server" element={<Navigate to="/" replace />} />
-      <Route path="/spin-prize" element={<SpinPrizePage />} />
-      <Route path="/leaderboard" element={<LeaderboardPage />} />
       <Route path="/admin" element={<ProtectedRoute><Navigate to="/admin/overview" replace /></ProtectedRoute>} />
       <Route path="/admin/:section" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
       <Route path="/tarot" element={<OwnerRoute><TarotPage /></OwnerRoute>} />
@@ -199,11 +186,17 @@ function App() {
         storageKey="bear-cafe-theme"
         enableSystem={false}
       >
-        <BrowserRouter>
+        <BrowserRouter
+          future={{
+            v7_startTransition: true,
+            v7_relativeSplatPath: true,
+          }}
+        >
           <AuthProvider>
             <TooltipProvider>
-              <Toaster />
               <Sonner />
+              <SeasonalThemeController />
+              <SiteTrafficTracker />
               <AppRoutes />
             </TooltipProvider>
           </AuthProvider>

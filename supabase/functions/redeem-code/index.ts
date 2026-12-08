@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.7.1'
+import { checkRateLimit, getClientIp } from '../_shared/rate-limit.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -7,8 +8,8 @@ const corsHeaders = {
   'Content-Type': 'application/json',
 }
 
-function json(body: Record<string, unknown>, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: corsHeaders })
+function json(body: Record<string, unknown>, status = 200, extraHeaders?: Record<string, string>) {
+  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, ...extraHeaders } })
 }
 
 serve(async (req) => {
@@ -17,16 +18,51 @@ serve(async (req) => {
   }
 
   try {
-    const { userId, code } = await req.json()
-    if (!userId || !code) return json({ ok: false, error: 'missing_code' }, 400)
+    const authHeader = req.headers.get('Authorization') ?? ''
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+    if (!token) {
+      return json({ ok: false, error: 'unauthorized' }, 401)
+    }
 
     const sb = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     )
 
+    const { data: { user }, error: authError } = await sb.auth.getUser(token)
+    if (authError || !user) {
+      return json({ ok: false, error: 'unauthorized' }, 401)
+    }
+
+    const clientIp = getClientIp(req)
+    const rateCheck = checkRateLimit(`redeem-code:${user.id}:${clientIp}`, 10, 60_000)
+    if (!rateCheck.allowed) {
+      return json(
+        { ok: false, error: 'rate_limited', retryAfterSeconds: rateCheck.retryAfterSeconds },
+        429,
+        { 'Retry-After': String(rateCheck.retryAfterSeconds ?? 60) },
+      )
+    }
+
+    const { data: profile, error: profileError } = await sb
+      .from('profiles')
+      .select('discord_id')
+      .eq('id', user.id)
+      .maybeSingle()
+
+    const userId = profile?.discord_id ?? null
+    if (profileError || !userId) {
+      return json({ ok: false, error: 'profile_not_found' }, 403)
+    }
+
+    const body = await req.json().catch(() => ({}))
+    const code = typeof body?.code === 'string' ? body.code : ''
+    const trimmedCode = code.trim().toUpperCase()
+    if (!trimmedCode || trimmedCode.length > 64) {
+      return json({ ok: false, error: 'missing_code' }, 400)
+    }
+
     // Find code (case-insensitive)
-    const trimmedCode = String(code).trim().toUpperCase()
     const { data: codeData } = await sb
       .from('redeem_codes')
       .select('*')

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth-context';
 import { PolicyNavTabs } from '@/components/bear-cafe/PolicyNavTabs';
 import { CozyPageFooter } from '@/components/bear-cafe/CozyPageFooter';
+import { t } from '@/content';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -45,50 +46,50 @@ interface TocItem {
 const TOC_SECTIONS: TocItem[] = [
   {
     id: 'intro',
-    title: 'บทนำและหลักการคุ้มครองข้อมูล (PDPA)',
-    shortTitle: 'บทนำ',
+    title: t('legal.kumaPrivacy.toc0'),
+    shortTitle: t('legal.kumaPrivacy.toc0Short'),
     icon: ShieldCheck,
   },
   {
     id: 'section-1',
-    title: '1. ข้อมูลที่เราเก็บรวบรวม (Guild & User Data)',
-    shortTitle: '1. ข้อมูลที่จัดเก็บ',
+    title: t('legal.kumaPrivacy.toc1'),
+    shortTitle: t('legal.kumaPrivacy.toc1Short'),
     icon: Database,
   },
   {
     id: 'section-2',
-    title: '2. ข้อมูลที่เราไม่เก็บรวบรวม (Zero Voice & No Chat Logs)',
-    shortTitle: '2. ข้อมูลที่ไม่เก็บ',
+    title: t('legal.kumaPrivacy.toc2'),
+    shortTitle: t('legal.kumaPrivacy.toc2Short'),
     icon: VolumeX,
   },
   {
     id: 'section-3',
-    title: '3. วัตถุประสงค์ในการใช้ข้อมูล',
-    shortTitle: '3. วัตถุประสงค์การใช้',
+    title: t('legal.kumaPrivacy.toc3'),
+    shortTitle: t('legal.kumaPrivacy.toc3Short'),
     icon: Layers,
   },
   {
     id: 'section-4',
-    title: '4. ผู้ให้บริการภายนอกและการเปิดเผยข้อมูล (Discord, Supabase, TTS)',
-    shortTitle: '4. ผู้ให้บริการภายนอก',
+    title: t('legal.kumaPrivacy.toc4'),
+    shortTitle: t('legal.kumaPrivacy.toc4Short'),
     icon: Server,
   },
   {
     id: 'section-5',
-    title: '5. ระยะเวลาในการเก็บรักษาข้อมูล (Data Retention)',
-    shortTitle: '5. ระยะเวลาเก็บรักษา',
+    title: t('legal.kumaPrivacy.toc5'),
+    shortTitle: t('legal.kumaPrivacy.toc5Short'),
     icon: Trash2,
   },
   {
     id: 'section-6',
-    title: '6. สิทธิของเจ้าของข้อมูลส่วนบุคคล (PDPA Rights)',
-    shortTitle: '6. สิทธิของเจ้าของข้อมูล',
+    title: t('legal.kumaPrivacy.toc6'),
+    shortTitle: t('legal.kumaPrivacy.toc6Short'),
     icon: UserCheck,
   },
   {
     id: 'section-7',
-    title: '7. มาตรการรักษาความปลอดภัย',
-    shortTitle: '7. ความปลอดภัยข้อมูล',
+    title: t('legal.kumaPrivacy.toc7'),
+    shortTitle: t('legal.kumaPrivacy.toc7Short'),
     icon: Lock,
   },
   {
@@ -169,9 +170,9 @@ export default function KumaPrivacyPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors selection:bg-amber-500/30 selection:text-foreground flex flex-col font-sans">
-      {/* Top Header */}
-      <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-card/85 border-b border-border shadow-xs">
+    <div className="min-h-screen cafe-paper-bg text-foreground transition-colors selection:bg-amber-500/30 selection:text-foreground flex flex-col font-sans">
+      {/* Top Header - Cozy Café Paper Bar */}
+      <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[hsl(var(--cafe-paper-card))]/92 border-b border-dashed border-[hsl(var(--cafe-ink-soft))]">
         <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div
             onClick={() => navigate('/')}
@@ -181,11 +182,11 @@ export default function KumaPrivacyPage() {
               <BearLogo size="sm" noFloat />
             </div>
             <div>
-              <span className="font-semibold text-base sm:text-lg text-foreground tracking-tight flex items-center gap-1.5">
+              <span className="font-semibold text-base sm:text-lg text-foreground tracking-tight flex items-center gap-2">
                 Bear Café
-                <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-honey/15 text-bear-brown dark:text-honey border border-honey/25 inline-flex items-center gap-1">
-                  <Bot className="w-3 h-3 text-honey" />
-                  Kuma Bot
+                <span className="cafe-receipt-label font-semibold px-2.5 py-0.5 rounded-full cafe-kraft-surface text-foreground/80 inline-flex items-center gap-1">
+                  <Bot className="w-3 h-3 text-primary" />
+                  KUMA BOT
                 </span>
               </span>
             </div>
@@ -197,10 +198,10 @@ export default function KumaPrivacyPage() {
               variant="outline"
               size="sm"
               onClick={() => navigate(isAuthenticated ? '/' : '/login')}
-              className="rounded-xl border-border hover:bg-secondary text-xs sm:text-sm font-medium bg-card"
+              className="rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))] text-foreground text-xs sm:text-sm font-medium px-3.5"
             >
               <ArrowLeft className="w-4 h-4 mr-1.5" />
-              {isAuthenticated ? 'กลับหน้าหลัก' : 'เข้าสู่ระบบ'}
+              {isAuthenticated ? t('legal.common.backHome') : t('legal.common.login')}
             </Button>
           </div>
         </div>
@@ -213,7 +214,7 @@ export default function KumaPrivacyPage() {
           initial={{ opacity: 0.92, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="relative h-[200px] sm:h-[230px] lg:h-[250px] overflow-hidden rounded-2xl bg-cover bg-center bg-no-repeat sm:rounded-3xl shadow-sm"
+          className="relative h-[200px] sm:h-[230px] lg:h-[250px] overflow-hidden rounded-2xl bg-cover bg-center bg-no-repeat sm:rounded-3xl border-[1.5px] border-[hsl(var(--cafe-ink-soft))] shadow-[4px_4px_0_0_var(--cafe-shadow-ink)]"
           style={{
             backgroundImage:
               "linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.65) 50%, rgba(0,0,0,0.45) 100%), url('/banner/welcome_banner.jpg')",

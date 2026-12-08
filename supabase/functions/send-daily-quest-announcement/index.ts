@@ -8,10 +8,8 @@ const corsHeaders = {
 };
 
 const DEFAULT_CHANNEL_ID = "1529885509260673034";
-const BANNER_IMAGE_URL =
-  "https://cdn.discordapp.com/attachments/1524704267015819274/1550771948592701500/ChatGPT_Image_19_.._2569_13_54_04.png?ex=6ab380ec&is=6ab22f6c&hm=aa882b8c0feaf2104b4d078998ab385af499e9a24803e3a0d7b70f4541c55f1a&";
-const SPECIAL_REWARD_ICON_URL =
-  "https://cdn.discordapp.com/attachments/1524704267015819274/1551949346981806090/06b20e483bfac611d837c1db30d5fbad.png?ex=6ab3d4f6&is=6ab28376&hm=c9873c872cb823c9a7c41ff041eb4ff0ba44b8287f3a588acbeecda8c973551b&";
+const BANNER_IMAGE_URL = (Deno.env.get("DAILY_QUEST_BANNER_URL") ?? "").trim();
+const SPECIAL_REWARD_ICON_URL = (Deno.env.get("DAILY_QUEST_REWARD_ICON_URL") ?? "").trim();
 const POINT_ICON_STR = "<:strawberryv2:1520439075100688614>";
 const FULL_COMPLETION_BONUS_POINTS = 50;
 const CUSTOM_ID_PROGRESS = "daily_quest_progress";
@@ -72,64 +70,68 @@ export function buildAnnouncementPayload(
     });
   }
 
+  const containerComponents: Record<string, unknown>[] = [];
+  if (BANNER_IMAGE_URL) {
+    containerComponents.push({
+      type: 12,
+      items: [{ media: { url: BANNER_IMAGE_URL } }],
+    });
+  }
+  containerComponents.push(
+    {
+      type: 9,
+      components: [
+        {
+          type: 10,
+          content:
+            `## <:bee20000:1256669436350562355>︲__\` เควสประจำวันที่ ${thaiDate} 𓂃 \`__\n` +
+            `> (<a:7596clock:1160230591892029510>)⠀รีเซ็ตเควสในอีก: <t:${nextResetTs}:R>`,
+        },
+      ],
+      accessory: {
+        style: 3,
+        type: 2,
+        flow: {
+          actions: [],
+        },
+        custom_id: CUSTOM_ID_PROGRESS,
+        label: "ดูความคืบหน้าเควส",
+      },
+    },
+    {
+      type: 14,
+      spacing: 1,
+      divider: false,
+    },
+    ...questComponents,
+    SPECIAL_REWARD_ICON_URL
+      ? {
+          type: 9,
+          components: [
+            {
+              type: 10,
+              content: `# > รับข้อความพิเศษเมื่อทำเควสครบทั้งหมด ${POINT_ICON_STR} +${FULL_COMPLETION_BONUS_POINTS}`,
+            },
+          ],
+          accessory: {
+            type: 11,
+            media: {
+              url: SPECIAL_REWARD_ICON_URL,
+            },
+          },
+        }
+      : {
+          type: 10,
+          content: `# > รับข้อความพิเศษเมื่อทำเควสครบทั้งหมด ${POINT_ICON_STR} +${FULL_COMPLETION_BONUS_POINTS}`,
+        },
+  );
+
   return {
     flags: 32768, // Component V2
     components: [
       {
         type: 17,
-        components: [
-          {
-            type: 12,
-            items: [
-              {
-                media: {
-                  url: BANNER_IMAGE_URL,
-                },
-              },
-            ],
-          },
-          {
-            type: 9,
-            components: [
-              {
-                type: 10,
-                content:
-                  `## <:bee20000:1256669436350562355>︲__\` เควสประจำวันที่ ${thaiDate} 𓂃 \`__\n` +
-                  `> (<a:7596clock:1160230591892029510>)⠀รีเซ็ตเควสในอีก: <t:${nextResetTs}:R>`,
-              },
-            ],
-            accessory: {
-              style: 3,
-              type: 2,
-              flow: {
-                actions: [],
-              },
-              custom_id: CUSTOM_ID_PROGRESS,
-              label: "ดูความคืบหน้าเควส",
-            },
-          },
-          {
-            type: 14,
-            spacing: 1,
-            divider: false,
-          },
-          ...questComponents,
-          {
-            type: 9,
-            components: [
-              {
-                type: 10,
-                content: `# > รับข้อความพิเศษเมื่อทำเควสครบทั้งหมด ${POINT_ICON_STR} +${FULL_COMPLETION_BONUS_POINTS}`,
-              },
-            ],
-            accessory: {
-              type: 11,
-              media: {
-                url: SPECIAL_REWARD_ICON_URL,
-              },
-            },
-          },
-        ],
+        components: containerComponents,
       },
     ],
   };

@@ -189,7 +189,7 @@ export function ShopShowcaseDialog({
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground line-clamp-1">
-                    {server.description || 'ยินดีต้อนรับสู่ร้านค้าของเราบน Discord'}
+                    {server.description || 'แวะชมสินค้าและบริการของร้านเราได้เลย 🛍️'}
                   </p>
                 </div>
               </div>

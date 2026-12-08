@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -14,7 +12,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import { RichSelect, type RichSelectItem } from '@/components/ui/rich-select';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -30,13 +27,29 @@ import type { TablesInsert } from '@/integrations/supabase/types';
 import {
   RefreshCw, Ban, AlertTriangle, Clock, User, Shield, Hash,
   MessageSquare, Gavel, X, ChevronLeft, ChevronRight,
-  EyeOff, Eye, Loader2, Plus, UploadCloud, Upload, Trash2,
+  EyeOff, Eye, Loader2, Plus, UploadCloud, Trash2,
   Bell, BellOff, Mail, Pencil, Check, ImagePlus, Send, Search,
-  LayoutGrid, List, Menu, History, ImageIcon,
+  History, ImageIcon,
 } from 'lucide-react';
 import imageCompression from 'browser-image-compression';
 import { cn, getOptimizedImageUrl } from '@/lib/utils';
 import { DatePicker } from '@/components/ui/date-picker';
+import {
+  AdminToolbar,
+  AdminFilterBar,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableRow,
+  AdminTableHead,
+  AdminTableCell,
+  AdminStatusBadge,
+  AdminPagination,
+  AdminConfirmDialog,
+  AdminSkeletonCards,
+  AdminEmptyState,
+} from '@/components/admin/ui';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -1041,30 +1054,21 @@ export function TagWarnLogsManagement() {
   if (loading && records.length === 0) {
     return (
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold">ประวัติแท็กเตือน</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Card key={i}>
-              <CardContent className="p-4 space-y-3">
-                <Skeleton className="h-4 w-3/4" />
-                <Skeleton className="h-3 w-1/2" />
-                <Skeleton className="h-3 w-full" />
-                <Skeleton className="h-8 w-24" />
-              </CardContent>
-            </Card>
-          ))}
+        <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 sm:p-6">
+          <h2 className="text-lg font-semibold text-[var(--admin-text-primary)]">ประวัติแท็กเตือน</h2>
         </div>
+        <AdminSkeletonCards count={6} />
       </div>
     );
   }
 
   if (error && records.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-4 py-16 text-center">
-        <AlertTriangle className="h-12 w-12 text-destructive" />
-        <p className="text-lg font-medium">ไม่สามารถโหลดข้อมูลได้</p>
-        <p className="text-sm text-muted-foreground">{error}</p>
-        <Button onClick={fetchData} variant="outline" className="gap-2">
+      <div className="flex flex-col items-center gap-4 py-16 text-center rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
+        <AlertTriangle className="h-12 w-12 text-[var(--admin-status-danger-text)]" />
+        <p className="text-lg font-medium text-[var(--admin-text-primary)]">ไม่สามารถโหลดข้อมูลได้</p>
+        <p className="text-sm text-[var(--admin-text-muted)]">{error}</p>
+        <Button onClick={fetchData} variant="outline" className="h-9 rounded-[var(--admin-radius-control)] gap-2">
           <RefreshCw className="h-4 w-4" /> ลองใหม่
         </Button>
       </div>
@@ -1076,402 +1080,394 @@ export function TagWarnLogsManagement() {
     <div className="space-y-4">
 
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-semibold text-[#8C6239] dark:text-[#EAD8C8]">ประวัติแท็กเตือน</h2>
-          <p className="text-xs text-muted-foreground">
-            {filteredRecords.length}/{records.length} รายการ • หน้า {currentPage}/{totalPages}
-          </p>
-        </div>
-        <div className="flex items-center flex-wrap gap-2">
+      <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 sm:p-6 shadow-sm">
+        <AdminToolbar
+          title="ประวัติแท็กเตือน"
+          actions={
+            <div className="flex items-center flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 gap-1.5 border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)]"
+                onClick={() => { setIsTemplateManagerOpen(true); fetchTemplates(); }}
+              >
+                <MessageSquare className="h-4 w-4 text-[var(--admin-accent-primary)]" />
+                จัดการข้อความ
+              </Button>
 
-          <Button
-            size="sm"
-            variant="outline"
-            className="gap-1 border-latte/40 hover:bg-cream/10 rounded-xl"
-            onClick={() => { setIsTemplateManagerOpen(true); fetchTemplates(); }}
-          >
-            <MessageSquare className="h-4 w-4 text-[#8C6239] dark:text-[#EAD8C8]" />
-            จัดการข้อความ
-          </Button>
+              {user?.is_owner && (
+                <div className="flex items-center gap-2 mr-1 border-r border-[var(--admin-border-subtle)] pr-3">
+                  <Switch checked={webhookEnabled} onCheckedChange={toggleWebhook} id="webhook-toggle" />
+                  <Label htmlFor="webhook-toggle" className="text-xs flex items-center gap-1 cursor-pointer select-none">
+                    {webhookEnabled ? <Bell className="h-3.5 w-3.5 text-[var(--admin-status-success-text)]" /> : <BellOff className="h-3.5 w-3.5 text-[var(--admin-text-muted)]" />}
+                    แจ้งเตือน Discord
+                  </Label>
+                </div>
+              )}
 
-          {user?.is_owner && (
-            <div className="flex items-center gap-2 mr-2 border-r border-latte/20 pr-4">
-              <Switch checked={webhookEnabled} onCheckedChange={toggleWebhook} id="webhook-toggle" />
-              <Label htmlFor="webhook-toggle" className="text-xs flex items-center gap-1 cursor-pointer select-none">
-                {webhookEnabled ? <Bell className="h-3 w-3 text-green-500" /> : <BellOff className="h-3 w-3 text-muted-foreground" />}
-                แจ้งเตือน Discord
-              </Label>
-            </div>
-          )}
-          <Badge variant="outline" className="text-xs text-muted-foreground gap-1.5 border-latte/40 rounded-xl">
-            <RefreshCw className={cn('h-3 w-3', loading && 'animate-spin')} />
-            อัปเดตอัตโนมัติ
-          </Badge>
+              <AdminStatusBadge variant="neutral" icon={<RefreshCw className={cn('h-3 w-3', loading && 'animate-spin')} />}>
+                อัปเดตอัตโนมัติ
+              </AdminStatusBadge>
 
-          {/* Add Warn Dialog */}
-          <Dialog
-            open={isAddDialogOpen}
-            onOpenChange={(o) => {
-              setIsAddDialogOpen(o);
-              if (!o) {
-                setSelectedFiles([]);
-                setSpoilerFlags([false, false]);
-                setSpoilerAll(false);
-                setIsDragging(false);
-              }
-            }}
-          >
-            <DialogTrigger asChild>
-              <Button size="sm" className="gap-1 bg-green-600 hover:bg-green-700">
+              <Button
+                size="sm"
+                onClick={() => setIsAddDialogOpen(true)}
+                className="h-9 gap-1.5 rounded-[var(--admin-radius-control)]"
+              >
                 <Plus className="h-4 w-4" /> เพิ่มแท็กเตือน
               </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl">
-              <DialogHeader>
-                <DialogTitle>{addWarnTab === 'warn' ? 'เพิ่มประวัติแท็กเตือน' : 'แท็กแจ้งเตือนตั๋ว (บาริสต้า)'}</DialogTitle>
-                <DialogDescription>กรอกข้อมูลให้ครบถ้วน — กดปุ่ม 📬 บน card เพื่อส่งแจ้งเตือน Discord ภายหลัง</DialogDescription>
-              </DialogHeader>
-              <Tabs value={addWarnTab} onValueChange={(v: any) => setAddWarnTab(v)} className="w-full">
-                <TabsList className="grid w-full grid-cols-2 mb-3">
-                  <TabsTrigger value="warn" className="gap-2 text-xs">
-                    <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0" /> แท็กเตือนความผิด
-                  </TabsTrigger>
-                  <TabsTrigger value="ticket" className="gap-2 text-xs">
-                    <Send className="h-3.5 w-3.5 text-blue-500 shrink-0" /> แท็กแจ้งเตือนตั๋ว
-                  </TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="warn" className="space-y-4 py-1 mt-0">
-                  <div className="space-y-2">
-                    <Label htmlFor="memberId">Member ID</Label>
-                    <Input id="memberId" value={newWarn.memberId} onChange={(e) => setNewWarn({ ...newWarn, memberId: e.target.value })} placeholder="ไอดีสมาชิกที่ถูกเตือน" />
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <Label htmlFor="warnMsg">ข้อความเตือน</Label>
-                      {templates.length > 0 && (
-                        <div className="w-[190px]">
-                          <RichSelect
-                            data={templateRichOptions}
-                            value=""
-                            onValueChange={(v) => handleSelectTemplate(v, 'add')}
-                            placeholder="เลือกจากเทมเพลต"
-                            triggerClassName="h-7 text-xs rounded-lg bg-primary/5 border-primary/20 text-primary font-semibold"
-                            contentClassName="w-[340px]"
-                            align="end"
-                          />
-                        </div>
-                      )}
-                    </div>
-                    <Textarea id="warnMsg" value={newWarn.message} onChange={(e) => setNewWarn({ ...newWarn, message: e.target.value })} placeholder="ระบุรายละเอียดการเตือน..." className="min-h-[80px]" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>บทลงโทษ</Label>
-                    <RichSelect
-                      data={PUNISH_RICH_OPTIONS}
-                      value={newWarn.punish}
-                      onValueChange={(v) => setNewWarn({ ...newWarn, punish: v })}
-                      placeholder="เลือกบทลงโทษ..."
-                      triggerClassName="h-10 rounded-xl"
-                    />
-                  </div>
-
-                  {/* ── Evidence Images (Dropzone & Cards) ── */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Label className="text-xs font-semibold text-foreground">
-                          รูปภาพหลักฐาน
-                        </Label>
-                        <Badge
-                          variant="secondary"
-                          className={cn(
-                            'text-[10px] px-2 py-0.5 rounded-full font-normal',
-                            selectedFiles.length > 0
-                              ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
-                              : 'bg-muted text-muted-foreground'
-                          )}
-                        >
-                          {selectedFiles.length}/2 รูป
-                        </Badge>
-                      </div>
-
-                      {selectedFiles.length > 0 && (
-                        <div className="flex items-center gap-1.5">
-                          <Checkbox
-                            id="spoiler-all"
-                            checked={spoilerAll}
-                            onCheckedChange={(v) => {
-                              const b = !!v;
-                              setSpoilerAll(b);
-                              setSpoilerFlags(selectedFiles.map(() => b));
-                            }}
-                            className="h-3.5 w-3.5 rounded"
-                          />
-                          <Label htmlFor="spoiler-all" className="text-xs cursor-pointer text-muted-foreground hover:text-foreground">
-                            ซ่อนภาพทั้งหมด (Spoiler)
-                          </Label>
-                        </div>
-                      )}
-                    </div>
-
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      multiple
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      onChange={handleFileChange}
-                      className="hidden"
-                    />
-
-                    {/* Empty state: Cozy Drag & Drop Zone */}
-                    {selectedFiles.length === 0 ? (
-                      <div
-                        onClick={() => fileInputRef.current?.click()}
-                        onDragOver={handleDragOver}
-                        onDragEnter={handleDragEnter}
-                        onDragLeave={handleDragLeave}
-                        onDrop={handleDrop}
-                        className={cn(
-                          'group relative flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed p-6 transition-all duration-200',
-                          'border-border/60 bg-muted/20 hover:border-amber-500/50 hover:bg-amber-500/[0.04]',
-                          isDragging && 'border-amber-500 bg-amber-500/10 scale-[0.99]'
-                        )}
-                      >
-                        <div className="rounded-full bg-background p-3.5 shadow-sm border border-border/50 transition-transform duration-200 group-hover:scale-110">
-                          <ImagePlus className="h-6 w-6 text-amber-500" />
-                        </div>
-                        <div className="text-center space-y-1">
-                          <p className="text-xs font-medium text-foreground group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                            คลิกเพื่อเลือกรูปภาพ หรือลากไฟล์ภาพมาวางที่นี่
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            รองรับ JPG, PNG, WEBP (อย่างน้อย 1 รูป, สูงสุด 2 รูป)
-                          </p>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {/* Grid of preview cards */}
-                        <div className={cn(
-                          'grid gap-3',
-                          selectedFiles.length === 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
-                        )}>
-                          {selectedFiles.map((file, i) => (
-                            <div
-                              key={i}
-                              className="group relative flex flex-col rounded-2xl border border-border/60 bg-card/60 p-2 shadow-sm transition-all hover:border-border"
-                            >
-                              {/* Image Container with Hover Overlay */}
-                              <div className="relative h-36 w-full overflow-hidden rounded-xl bg-muted/40">
-                                <img
-                                  src={previewUrls[i]}
-                                  alt={file.name}
-                                  className={cn(
-                                    'h-full w-full object-cover transition-all duration-300 group-hover:scale-105',
-                                    spoilerFlags[i] && 'blur-md'
-                                  )}
-                                />
-
-                                {/* Spoiler Active Indicator Tag */}
-                                {spoilerFlags[i] && (
-                                  <div className="absolute top-2 left-2 flex items-center gap-1 rounded-md bg-black/70 px-2 py-0.5 text-[10px] font-medium text-amber-300 backdrop-blur-sm">
-                                    <EyeOff className="h-3 w-3" />
-                                    <span>ซ่อนภาพ</span>
-                                  </div>
-                                )}
-
-                                {/* Dark Overlay with Action Buttons */}
-                                <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/60 opacity-0 backdrop-blur-[2px] transition-opacity duration-200 group-hover:opacity-100">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="secondary"
-                                    onClick={() => toggleSpoilerFlag(i)}
-                                    className="h-8 gap-1.5 rounded-xl bg-white/95 px-3 text-xs font-medium text-stone-900 shadow-md hover:bg-white active:scale-95"
-                                    title={spoilerFlags[i] ? 'ยกเลิกการซ่อนภาพ' : 'ซ่อนภาพนี้ (Spoiler)'}
-                                  >
-                                    {spoilerFlags[i] ? (
-                                      <>
-                                        <Eye className="h-3.5 w-3.5" />
-                                        <span>แสดงภาพ</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <EyeOff className="h-3.5 w-3.5" />
-                                        <span>ซ่อนภาพ</span>
-                                      </>
-                                    )}
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="destructive"
-                                    onClick={() => removeFile(i)}
-                                    className="h-8 gap-1 rounded-xl bg-rose-600 px-3 text-xs font-medium text-white shadow-md hover:bg-rose-700 active:scale-95"
-                                    title="ลบรูปนี้"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                    <span>ลบ</span>
-                                  </Button>
-                                </div>
-                              </div>
-
-                              {/* File Info & Bottom Actions */}
-                              <div className="mt-2 flex items-center justify-between gap-2 px-1 text-xs">
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-xs font-medium text-foreground" title={file.name}>
-                                    {file.name}
-                                  </p>
-                                  <p className="text-[10px] text-muted-foreground">
-                                    {formatFileSize(file.size)}
-                                  </p>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <Checkbox
-                                    id={`spoiler-file-${i}`}
-                                    checked={spoilerFlags[i]}
-                                    onCheckedChange={() => toggleSpoilerFlag(i)}
-                                    className="h-3.5 w-3.5 rounded"
-                                  />
-                                  <Label
-                                    htmlFor={`spoiler-file-${i}`}
-                                    className="text-[11px] cursor-pointer text-muted-foreground"
-                                  >
-                                    ซ่อนภาพ
-                                  </Label>
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-
-                          {/* If 1 file selected, show an 'Add 2nd photo' button slot */}
-                          {selectedFiles.length === 1 && (
-                            <div
-                              onClick={() => fileInputRef.current?.click()}
-                              onDragOver={handleDragOver}
-                              onDragEnter={handleDragEnter}
-                              onDragLeave={handleDragLeave}
-                              onDrop={handleDrop}
-                              className={cn(
-                                'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-4 transition-all duration-200',
-                                'border-border/60 bg-muted/10 hover:border-amber-500/50 hover:bg-amber-500/[0.03]',
-                                isDragging && 'border-amber-500 bg-amber-500/10'
-                              )}
-                            >
-                              <div className="rounded-full bg-background p-2.5 shadow-sm border border-border/50 group-hover:scale-105 transition-transform">
-                                <Plus className="h-4 w-4 text-amber-500" />
-                              </div>
-                              <div className="text-center">
-                                <p className="text-xs font-medium text-foreground group-hover:text-amber-500 transition-colors">
-                                  เพิ่มอีก 1 รูปภาพ
-                                </p>
-                                <p className="text-[10px] text-muted-foreground">หรือลากไฟล์มาวางที่นี่</p>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </TabsContent>
-
-                <TabsContent value="ticket" className="space-y-4 py-1 mt-0">
-                  <div className="space-y-2">
-                    <Label htmlFor="ticketMemberId">Member ID (ไอดีสมาชิก) *</Label>
-                    <Input
-                      id="ticketMemberId"
-                      value={ticketNotice.memberId}
-                      onChange={(e) => setTicketNotice(prev => ({ ...prev, memberId: e.target.value }))}
-                      placeholder="ไอดีสมาชิกที่เปิดตั๋ว (Discord ID)"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="ticketChannelId">Channel ID (ห้องตั๋วสำหรับปุ่มลิงก์) *</Label>
-                    <Input
-                      id="ticketChannelId"
-                      value={ticketNotice.channelId}
-                      onChange={(e) => setTicketNotice(prev => ({ ...prev, channelId: e.target.value }))}
-                      placeholder="ไอดีหรือลิงก์ห้องตั๋ว (Discord Channel ID)"
-                    />
-                  </div>
-                  <div className="rounded-xl border border-border/50 bg-muted/30 p-3 space-y-2 text-xs">
-                    <p className="font-semibold text-foreground/90 flex items-center gap-1.5">
-                      <Send className="w-3.5 h-3.5 text-primary" /> ตัวอย่างข้อความที่จะส่ง (จากบาริสต้า):
-                    </p>
-                    <div className="bg-background/80 rounded-lg p-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground border border-border/40 space-y-1">
-                      <p className="text-[10px] text-muted-foreground/70">[🖼️ แบนเนอร์ Ticket Notice]</p>
-                      <p className="font-bold text-foreground">## &lt;a:bearg11:1396016056035840140&gt;︲__` 𝖭𝗈𝗍𝗂𝖼𝖾 ₊ จากบาริสต้า 𓂃 `__</p>
-                      <p className="text-[10px] text-muted-foreground">-# ตอนนี้สมาชิกทำการเปิดห้องตั๋วไว้ รบกวนทำรายการให้เรียบร้อยตามข้อมูลด้านล่างด้วยค่ะ &lt;:cuteplant:1152834055528783872&gt;</p>
-                      <div className="pt-1 text-foreground/80">
-                        <p>- **` 📌 รายละเอียด `** *!*</p>
-                        <p>&gt;&gt;&gt; (👤)︰&lt;@{ticketNotice.memberId || 'memberID'}&gt; — {ticketNotice.memberId || 'memberID'}</p>
-                        <p>(&lt;a:7596clock:1160230591892029510&gt;)︰&lt;t:อีก 24 ชม.:f&gt; (&lt;t:อีก 24 ชม.:R&gt;)</p>
-                        <p className="text-primary mt-1">🔘 [ ปุ่ม: ︲คลิกไปที่ห้อง ]</p>
-                      </div>
-                    </div>
-                  </div>
-                </TabsContent>
-              </Tabs>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsAddDialogOpen(false)} disabled={addLoading || isSendingTicketNotice}>ยกเลิก</Button>
-                {addWarnTab === 'warn' ? (
-                  <Button onClick={handleAddWarn} disabled={addLoading} className="gap-2">
-                    {addLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
-                    บันทึกข้อมูล
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={handleSendTicketNotice}
-                    disabled={isSendingTicketNotice}
-                    className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
-                  >
-                    {isSendingTicketNotice ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                    ส่งแจ้งเตือนตั๋ว
-                  </Button>
-                )}
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </div>
+            </div>
+          }
+        />
+        <p className="text-xs text-[var(--admin-text-muted)] mt-1.5">
+          {filteredRecords.length}/{records.length} รายการ • หน้า {currentPage}/{totalPages}
+        </p>
       </div>
 
+      {/* Add Warn Dialog */}
+      <Dialog
+        open={isAddDialogOpen}
+        onOpenChange={(o) => {
+          setIsAddDialogOpen(o);
+          if (!o) {
+            setSelectedFiles([]);
+            setSpoilerFlags([false, false]);
+            setSpoilerAll(false);
+            setIsDragging(false);
+          }
+        }}
+      >
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-primary)]">
+          <DialogHeader>
+            <DialogTitle>{addWarnTab === 'warn' ? 'เพิ่มประวัติแท็กเตือน' : 'แท็กแจ้งเตือนตั๋ว (บาริสต้า)'}</DialogTitle>
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">กรอกข้อมูลให้ครบถ้วน — กดปุ่ม 📬 บน card เพื่อส่งแจ้งเตือน Discord ภายหลัง</DialogDescription>
+          </DialogHeader>
+          <Tabs value={addWarnTab} onValueChange={(v: any) => setAddWarnTab(v)} className="w-full">
+            <TabsList className="grid w-full grid-cols-2 mb-3 rounded-[var(--admin-radius-control)]">
+              <TabsTrigger value="warn" className="gap-2 text-xs rounded-[var(--admin-radius-control)]">
+                <AlertTriangle className="h-3.5 w-3.5 text-[var(--admin-status-warning-text)] shrink-0" /> แท็กเตือนความผิด
+              </TabsTrigger>
+              <TabsTrigger value="ticket" className="gap-2 text-xs rounded-[var(--admin-radius-control)]">
+                <Send className="h-3.5 w-3.5 text-[var(--admin-status-info-text)] shrink-0" /> แท็กแจ้งเตือนตั๋ว
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="warn" className="space-y-4 py-1 mt-0">
+              <div className="space-y-2">
+                <Label htmlFor="memberId" className="text-xs">Member ID</Label>
+                <Input id="memberId" className="h-9 rounded-[var(--admin-radius-control)]" value={newWarn.memberId} onChange={(e) => setNewWarn({ ...newWarn, memberId: e.target.value })} placeholder="ไอดีสมาชิกที่ถูกเตือน" />
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="warnMsg" className="text-xs">ข้อความเตือน</Label>
+                  {templates.length > 0 && (
+                    <div className="w-[190px]">
+                      <RichSelect
+                        data={templateRichOptions}
+                        value=""
+                        onValueChange={(v) => handleSelectTemplate(v, 'add')}
+                        placeholder="เลือกจากเทมเพลต"
+                        triggerClassName="h-8 text-xs rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)]/10 border-[var(--admin-accent-primary)]/30 text-[var(--admin-accent-primary)] font-semibold"
+                        contentClassName="w-[340px]"
+                        align="end"
+                      />
+                    </div>
+                  )}
+                </div>
+                <Textarea id="warnMsg" value={newWarn.message} onChange={(e) => setNewWarn({ ...newWarn, message: e.target.value })} placeholder="ระบุรายละเอียดการเตือน..." className="min-h-[80px] rounded-[var(--admin-radius-control)]" />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs">บทลงโทษ</Label>
+                <RichSelect
+                  data={PUNISH_RICH_OPTIONS}
+                  value={newWarn.punish}
+                  onValueChange={(v) => setNewWarn({ ...newWarn, punish: v })}
+                  placeholder="เลือกบทลงโทษ..."
+                  triggerClassName="h-9 rounded-[var(--admin-radius-control)]"
+                />
+              </div>
+
+              {/* ── Evidence Images (Dropzone & Cards) ── */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Label className="text-xs font-semibold text-[var(--admin-text-primary)]">
+                      รูปภาพหลักฐาน
+                    </Label>
+                    <AdminStatusBadge variant={selectedFiles.length > 0 ? 'warning' : 'neutral'}>
+                      {selectedFiles.length}/2 รูป
+                    </AdminStatusBadge>
+                  </div>
+
+                  {selectedFiles.length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <Checkbox
+                        id="spoiler-all"
+                        checked={spoilerAll}
+                        onCheckedChange={(v) => {
+                          const b = !!v;
+                          setSpoilerAll(b);
+                          setSpoilerFlags(selectedFiles.map(() => b));
+                        }}
+                        className="h-3.5 w-3.5 rounded"
+                      />
+                      <Label htmlFor="spoiler-all" className="text-xs cursor-pointer text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]">
+                        ซ่อนภาพทั้งหมด (Spoiler)
+                      </Label>
+                    </div>
+                  )}
+                </div>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+
+                {/* Empty state: Cozy Drag & Drop Zone */}
+                {selectedFiles.length === 0 ? (
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    onDragOver={handleDragOver}
+                    onDragEnter={handleDragEnter}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    className={cn(
+                      'group relative flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-[var(--admin-radius-card)] border-2 border-dashed p-6 transition-all duration-200',
+                      'border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)] hover:border-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary)]/5',
+                      isDragging && 'border-[var(--admin-accent-primary)] bg-[var(--admin-accent-primary)]/10 scale-[0.99]'
+                    )}
+                  >
+                    <div className="rounded-full bg-[var(--admin-surface-card)] p-3.5 shadow-sm border border-[var(--admin-border-default)] transition-transform duration-200 group-hover:scale-110">
+                      <ImagePlus className="h-6 w-6 text-[var(--admin-accent-primary)]" />
+                    </div>
+                    <div className="text-center space-y-1">
+                      <p className="text-xs font-medium text-[var(--admin-text-primary)] group-hover:text-[var(--admin-accent-primary)] transition-colors">
+                        คลิกเพื่อเลือกรูปภาพ หรือลากไฟล์ภาพมาวางที่นี่
+                      </p>
+                      <p className="text-xs text-[var(--admin-text-muted)]">
+                        รองรับ JPG, PNG, WEBP (อย่างน้อย 1 รูป, สูงสุด 2 รูป)
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className={cn(
+                      'grid gap-3',
+                      selectedFiles.length === 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
+                    )}>
+                      {selectedFiles.map((file, i) => (
+                        <div
+                          key={i}
+                          className="group relative flex flex-col rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)] p-2 shadow-sm transition-all"
+                        >
+                          <div className="relative h-36 w-full overflow-hidden rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)]">
+                            <img
+                              src={previewUrls[i]}
+                              alt={file.name}
+                              className={cn(
+                                'h-full w-full object-cover transition-all duration-300 group-hover:scale-105',
+                                spoilerFlags[i] && 'blur-md'
+                              )}
+                            />
+
+                            {spoilerFlags[i] && (
+                              <div className="absolute top-2 left-2 flex items-center gap-1 rounded-md bg-black/70 px-2 py-0.5 text-xs font-medium text-amber-300 backdrop-blur-sm">
+                                <EyeOff className="h-3 w-3" />
+                                <span>ซ่อนภาพ</span>
+                              </div>
+                            )}
+
+                            <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/60 opacity-0 backdrop-blur-[2px] transition-opacity duration-200 group-hover:opacity-100">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => toggleSpoilerFlag(i)}
+                                className="h-8 gap-1.5 rounded-[var(--admin-radius-control)] bg-white/95 px-3 text-xs font-medium text-stone-900 shadow-md hover:bg-white active:scale-95"
+                                title={spoilerFlags[i] ? 'ยกเลิกการซ่อนภาพ' : 'ซ่อนภาพนี้ (Spoiler)'}
+                              >
+                                {spoilerFlags[i] ? (
+                                  <>
+                                    <Eye className="h-3.5 w-3.5" />
+                                    <span>แสดงภาพ</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <EyeOff className="h-3.5 w-3.5" />
+                                    <span>ซ่อนภาพ</span>
+                                  </>
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => removeFile(i)}
+                                className="h-8 gap-1 rounded-[var(--admin-radius-control)] px-3 text-xs font-medium shadow-md active:scale-95"
+                                title="ลบรูปนี้"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>ลบ</span>
+                              </Button>
+                            </div>
+                          </div>
+
+                          <div className="mt-2 flex items-center justify-between gap-2 px-1 text-xs">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-medium text-[var(--admin-text-primary)]" title={file.name}>
+                                {file.name}
+                              </p>
+                              <p className="text-xs text-[var(--admin-text-muted)]">
+                                {formatFileSize(file.size)}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <Checkbox
+                                id={`spoiler-file-${i}`}
+                                checked={spoilerFlags[i]}
+                                onCheckedChange={() => toggleSpoilerFlag(i)}
+                                className="h-3.5 w-3.5 rounded"
+                              />
+                              <Label
+                                htmlFor={`spoiler-file-${i}`}
+                                className="text-xs cursor-pointer text-[var(--admin-text-muted)]"
+                              >
+                                ซ่อนภาพ
+                              </Label>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+
+                      {selectedFiles.length === 1 && (
+                        <div
+                          onClick={() => fileInputRef.current?.click()}
+                          onDragOver={handleDragOver}
+                          onDragEnter={handleDragEnter}
+                          onDragLeave={handleDragLeave}
+                          onDrop={handleDrop}
+                          className={cn(
+                            'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[var(--admin-radius-card)] border-2 border-dashed p-4 transition-all duration-200',
+                            'border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)] hover:border-[var(--admin-accent-primary)]',
+                            isDragging && 'border-[var(--admin-accent-primary)] bg-[var(--admin-accent-primary)]/10'
+                          )}
+                        >
+                          <div className="rounded-full bg-[var(--admin-surface-card)] p-2.5 shadow-sm border border-[var(--admin-border-default)] group-hover:scale-105 transition-transform">
+                            <Plus className="h-4 w-4 text-[var(--admin-accent-primary)]" />
+                          </div>
+                          <div className="text-center">
+                            <p className="text-xs font-medium text-[var(--admin-text-primary)] group-hover:text-[var(--admin-accent-primary)] transition-colors">
+                              เพิ่มอีก 1 รูปภาพ
+                            </p>
+                            <p className="text-xs text-[var(--admin-text-muted)]">หรือลากไฟล์มาวางที่นี่</p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </TabsContent>
+
+            <TabsContent value="ticket" className="space-y-4 py-1 mt-0">
+              <div className="space-y-2">
+                <Label htmlFor="ticketMemberId" className="text-xs">Member ID (ไอดีสมาชิก) *</Label>
+                <Input
+                  id="ticketMemberId"
+                  className="h-9 rounded-[var(--admin-radius-control)]"
+                  value={ticketNotice.memberId}
+                  onChange={(e) => setTicketNotice(prev => ({ ...prev, memberId: e.target.value }))}
+                  placeholder="ไอดีสมาชิกที่เปิดตั๋ว (Discord ID)"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="ticketChannelId" className="text-xs">Channel ID (ห้องตั๋วสำหรับปุ่มลิงก์) *</Label>
+                <Input
+                  id="ticketChannelId"
+                  className="h-9 rounded-[var(--admin-radius-control)]"
+                  value={ticketNotice.channelId}
+                  onChange={(e) => setTicketNotice(prev => ({ ...prev, channelId: e.target.value }))}
+                  placeholder="ไอดีหรือลิงก์ห้องตั๋ว (Discord Channel ID)"
+                />
+              </div>
+              <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)] p-3 space-y-2 text-xs">
+                <p className="font-semibold text-[var(--admin-text-primary)] flex items-center gap-1.5">
+                  <Send className="w-3.5 h-3.5 text-[var(--admin-accent-primary)]" /> ตัวอย่างข้อความที่จะส่ง (จากบาริสต้า):
+                </p>
+                <div className="bg-[var(--admin-surface-card)] rounded-[var(--admin-radius-control)] p-2.5 font-mono text-xs leading-relaxed text-[var(--admin-text-muted)] border border-[var(--admin-border-subtle)] space-y-1">
+                  <p className="text-xs text-[var(--admin-text-muted)]">[🖼️ แบนเนอร์ Ticket Notice]</p>
+                  <p className="font-bold text-[var(--admin-text-primary)]">## &lt;a:bearg11:1396016056035840140&gt;︲__` 𝖭𝗈𝗍𝗂𝖼𝖾 ₊ จากบาริสต้า 𓂃 `__</p>
+                  <p className="text-xs text-[var(--admin-text-muted)]">-# ตอนนี้สมาชิกทำการเปิดห้องตั๋วไว้ รบกวนทำรายการให้เรียบร้อยตามข้อมูลด้านล่างด้วยค่ะ &lt;:cuteplant:1152834055528783872&gt;</p>
+                  <div className="pt-1 text-[var(--admin-text-primary)]">
+                    <p>- **` 📌 รายละเอียด `** *!*</p>
+                    <p>&gt;&gt;&gt; (👤)︰&lt;@{ticketNotice.memberId || 'memberID'}&gt; — {ticketNotice.memberId || 'memberID'}</p>
+                    <p>(&lt;a:7596clock:1160230591892029510&gt;)︰&lt;t:อีก 24 ชม.:f&gt; (&lt;t:อีก 24 ชม.:R&gt;)</p>
+                    <p className="text-[var(--admin-accent-primary)] mt-1">🔘 [ ปุ่ม: ︲คลิกไปที่ห้อง ]</p>
+                  </div>
+                </div>
+              </div>
+            </TabsContent>
+          </Tabs>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setIsAddDialogOpen(false)} disabled={addLoading || isSendingTicketNotice} className="h-9 rounded-[var(--admin-radius-control)]">ยกเลิก</Button>
+            {addWarnTab === 'warn' ? (
+              <Button onClick={handleAddWarn} disabled={addLoading} className="h-9 rounded-[var(--admin-radius-control)] gap-2">
+                {addLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
+                บันทึกข้อมูล
+              </Button>
+            ) : (
+              <Button
+                onClick={handleSendTicketNotice}
+                disabled={isSendingTicketNotice}
+                className="h-9 rounded-[var(--admin-radius-control)] gap-2 font-semibold"
+              >
+                {isSendingTicketNotice ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                ส่งแจ้งเตือนตั๋ว
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Search filters */}
-      <div className="p-4 rounded-2xl border border-border/40 bg-card/60 shadow-sm space-y-3">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-          <Search className="w-3.5 h-3.5 text-primary" /> ค้นหาและกรองประวัติ
+      <AdminFilterBar className="flex-col items-stretch gap-3 p-4">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--admin-text-muted)] uppercase tracking-wide">
+          <Search className="w-3.5 h-3.5 text-[var(--admin-accent-primary)]" /> ค้นหาและกรองประวัติ
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1">
-            <Label className="text-[10px] font-semibold text-muted-foreground">เลขเคส</Label>
+            <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">เลขเคส</Label>
             <Input
               value={caseQuery}
               onChange={(e) => { setCaseQuery(e.target.value); setCurrentPage(1); }}
               placeholder="ค้นหาเลขเคส..."
-              className="h-9 text-xs rounded-xl bg-background"
+              className="h-9 text-xs rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-input)]"
             />
           </div>
           <div className="space-y-1">
-            <Label className="text-[10px] font-semibold text-muted-foreground">Member ID (ผู้ถูกเตือน)</Label>
+            <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Member ID (ผู้ถูกเตือน)</Label>
             <Input
               value={memberQuery}
               onChange={(e) => { setMemberQuery(e.target.value); setCurrentPage(1); }}
               placeholder="ค้นหา Member ID..."
-              className="h-9 text-xs rounded-xl bg-background"
+              className="h-9 text-xs rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-input)]"
             />
           </div>
           <div className="space-y-1">
-            <Label className="text-[10px] font-semibold text-muted-foreground">Barista ID (ผู้เตือน)</Label>
+            <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Barista ID (ผู้เตือน)</Label>
             <Input
               value={baristaQuery}
               onChange={(e) => { setBaristaQuery(e.target.value); setCurrentPage(1); }}
               placeholder="ค้นหา Barista ID..."
-              className="h-9 text-xs rounded-xl bg-background"
+              className="h-9 text-xs rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-input)]"
             />
           </div>
           <div className="space-y-1">
-            <Label className="text-[10px] font-semibold text-muted-foreground">วันที่ทำรายการ</Label>
+            <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">วันที่ทำรายการ</Label>
             <div className="flex gap-2 items-center">
               <DatePicker
                 value={dateQuery}
@@ -1483,7 +1479,7 @@ export function TagWarnLogsManagement() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-9 w-9 hover:bg-transparent text-muted-foreground hover:text-foreground shrink-0"
+                  className="h-9 w-9 hover:bg-transparent text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)] shrink-0"
                   onClick={() => { setDateQuery(''); setCurrentPage(1); }}
                 >
                   <X className="h-4 w-4" />
@@ -1492,11 +1488,11 @@ export function TagWarnLogsManagement() {
             </div>
           </div>
         </div>
-      </div>
+      </AdminFilterBar>
 
-      {/* Records Layout Views - Card only */}
+      {/* Records Layout Views */}
       {filteredRecords.length === 0 ? (
-        <div className="py-16 text-center text-muted-foreground">ไม่พบรายการ</div>
+        <AdminEmptyState icon={AlertTriangle} title="ไม่พบรายการ" />
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -1510,32 +1506,32 @@ export function TagWarnLogsManagement() {
               const memberName = /^User-\d+$/i.test(member.name) ? (r.member_id ?? '-') : member.name;
 
               return (
-                <Card key={r.id} className="overflow-hidden transition-all relative">
-                  <CardContent className="p-0">
-                    <div className={cn('h-1.5', cancelled ? 'bg-muted-foreground/30' : pendingApproval ? 'bg-amber-500/60' : 'bg-destructive/80')} />
+                <div key={r.id} className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] overflow-hidden transition-all relative">
+                  <div>
+                    <div className={cn('h-1.5', cancelled ? 'bg-[var(--admin-text-muted)]/30' : pendingApproval ? 'bg-[var(--admin-status-warning-text)]/60' : 'bg-[var(--admin-status-danger-text)]/80')} />
 
                     {/* overlay — pending */}
                     {pendingApproval && showBlur && (
-                      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/80 backdrop-blur-sm rounded-lg p-4">
-                        <Loader2 className="h-6 w-6 animate-spin text-amber-500 mb-2" />
-                        <Badge variant="outline" className="mb-2 text-amber-600 border-amber-500/60">กำลังรอการอนุมัติ</Badge>
-                        <p className="text-xs text-muted-foreground text-center">คำขอยกเลิกถูกส่งไปหน้า "รายงาน" แล้ว</p>
-                        <Button variant="outline" size="sm" className="gap-1 text-xs mt-3" onClick={() => toggleBlur(r.id)}>
-                          <Eye className="h-3 w-3" /> ดูรายละเอียด
+                      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[var(--admin-surface-card)]/90 backdrop-blur-sm rounded-[var(--admin-radius-card)] p-4">
+                        <Loader2 className="h-6 w-6 animate-spin text-[var(--admin-status-warning-text)] mb-2" />
+                        <AdminStatusBadge variant="warning" className="mb-2">กำลังรอการอนุมัติ</AdminStatusBadge>
+                        <p className="text-xs text-[var(--admin-text-muted)] text-center">คำขอยกเลิกถูกส่งไปหน้า "รายงาน" แล้ว</p>
+                        <Button variant="outline" size="sm" className="h-8 rounded-[var(--admin-radius-control)] gap-1 text-xs mt-3" onClick={() => toggleBlur(r.id)}>
+                          <Eye className="h-3.5 w-3.5" /> ดูรายละเอียด
                         </Button>
                       </div>
                     )}
 
                     {/* overlay — cancelled */}
                     {cancelled && showBlur && (
-                      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/90 backdrop-blur-sm rounded-lg p-4 text-center">
-                        <Badge variant="destructive" className="mb-3 gap-1 text-sm"><X className="h-3.5 w-3.5" /> ยกเลิกเคสแล้ว</Badge>
-                        <div className="space-y-1.5 mb-4 text-xs text-muted-foreground">
-                          {r._requestedBy && <p className="flex items-center justify-center gap-1"><User className="h-3 w-3 text-orange-500" />ผู้ขอ: <span className="font-medium text-foreground">{r._requestedBy}</span></p>}
-                          {r._cancelledAt && <p className="flex items-center justify-center gap-1"><Clock className="h-3 w-3" />เมื่อ: {r._cancelledAt}</p>}
+                      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[var(--admin-surface-card)]/95 backdrop-blur-sm rounded-[var(--admin-radius-card)] p-4 text-center">
+                        <AdminStatusBadge variant="danger" icon={<X className="h-3.5 w-3.5" />} className="mb-3 text-sm">ยกเลิกเคสแล้ว</AdminStatusBadge>
+                        <div className="space-y-1.5 mb-4 text-xs text-[var(--admin-text-muted)]">
+                          {r._requestedBy && <p className="flex items-center justify-center gap-1"><User className="h-3.5 w-3.5 text-[var(--admin-status-warning-text)]" />ผู้ขอ: <span className="font-medium text-[var(--admin-text-primary)]">{r._requestedBy}</span></p>}
+                          {r._cancelledAt && <p className="flex items-center justify-center gap-1"><Clock className="h-3.5 w-3.5" />เมื่อ: {r._cancelledAt}</p>}
                         </div>
-                        <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={() => toggleBlur(r.id)}>
-                          <Eye className="h-3 w-3" /> ดูรายละเอียด
+                        <Button variant="outline" size="sm" className="h-8 rounded-[var(--admin-radius-control)] gap-1 text-xs" onClick={() => toggleBlur(r.id)}>
+                          <Eye className="h-3.5 w-3.5" /> ดูรายละเอียด
                         </Button>
                       </div>
                     )}
@@ -1547,12 +1543,12 @@ export function TagWarnLogsManagement() {
                           <Badge variant={cancelled ? 'outline' : 'secondary'} className="gap-1 text-xs font-mono">
                             <Hash className="h-3 w-3" />{r.sequence ?? idx + 1}
                           </Badge>
-                          {cancelled && !showBlur && <Badge variant="destructive" className="gap-1 text-xs"><X className="h-3 w-3" /> ยกเลิกแล้ว</Badge>}
-                          {pendingApproval && !showBlur && <Badge variant="outline" className="text-xs text-amber-600 border-amber-500/60">รออนุมัติ</Badge>}
+                          {cancelled && !showBlur && <AdminStatusBadge variant="danger" icon={<X className="h-3 w-3" />}>ยกเลิกแล้ว</AdminStatusBadge>}
+                          {pendingApproval && !showBlur && <AdminStatusBadge variant="warning">รออนุมัติ</AdminStatusBadge>}
                         </div>
                         <div className="flex items-center gap-1">
                           {webhookEnabled && (
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10" onClick={() => setSendTarget(r)} title="ส่งแจ้งเตือน Discord">
+                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-status-info-text)] hover:bg-[var(--admin-status-info-bg)]" onClick={() => setSendTarget(r)} title="ส่งแจ้งเตือน Discord">
                               <Mail className="h-3.5 w-3.5" />
                             </Button>
                           )}
@@ -1593,16 +1589,16 @@ export function TagWarnLogsManagement() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <div className="flex items-center gap-1.5 text-xs text-[var(--admin-text-muted)]">
                         <Clock className="h-3 w-3" />{formatTimestamp(r.log_timestamp || r.created_at)}
                       </div>
 
                       {/* barista & member */}
                       <div className="grid grid-cols-2 gap-2">
-                        <div className="flex items-center gap-2 rounded-md bg-muted/50 p-2">
+                        <div className="flex items-center gap-2 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] p-2">
                           <Avatar className="h-7 w-7 shrink-0">
                             {barista.avatar && <AvatarImage src={barista.avatar} />}
-                            <AvatarFallback className="text-xs bg-primary/10 text-primary"><Shield className="h-3.5 w-3.5" /></AvatarFallback>
+                            <AvatarFallback className="text-xs bg-[var(--admin-accent-primary)]/10 text-[var(--admin-accent-primary)]"><Shield className="h-3.5 w-3.5" /></AvatarFallback>
                           </Avatar>
                           <UserClickMenu
                             user={{
@@ -1614,17 +1610,17 @@ export function TagWarnLogsManagement() {
                             className="min-w-0 flex-1 hover:underline underline-offset-2 decoration-dotted"
                           >
                             <div className="min-w-0 text-left">
-                              <p className="text-[10px] text-muted-foreground leading-none mb-0.5">Barista</p>
+                              <p className="text-xs text-[var(--admin-text-muted)] leading-none mb-0.5">Barista</p>
                               {barista.discord_username
-                                ? <><p className="text-xs font-semibold truncate">{barista.discord_username}</p><p className="text-[10px] text-muted-foreground truncate">{barista.name}</p></>
+                                ? <><p className="text-xs font-semibold truncate">{barista.discord_username}</p><p className="text-xs text-[var(--admin-text-muted)] truncate">{barista.name}</p></>
                                 : <p className="text-xs font-medium truncate">{barista.name}</p>}
                             </div>
                           </UserClickMenu>
                         </div>
-                        <div className="flex items-center gap-2 rounded-md bg-muted/50 p-2">
+                        <div className="flex items-center gap-2 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] p-2">
                           <Avatar className="h-7 w-7 shrink-0">
                             {member.avatar && <AvatarImage src={member.avatar} />}
-                            <AvatarFallback className="text-xs bg-destructive/10 text-destructive"><User className="h-3.5 w-3.5" /></AvatarFallback>
+                            <AvatarFallback className="text-xs bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger-text)]"><User className="h-3.5 w-3.5" /></AvatarFallback>
                           </Avatar>
                           <UserClickMenu
                             user={{
@@ -1636,9 +1632,9 @@ export function TagWarnLogsManagement() {
                             className="min-w-0 flex-1 hover:underline underline-offset-2 decoration-dotted"
                           >
                             <div className="min-w-0 text-left">
-                              <p className="text-[10px] text-muted-foreground leading-none mb-0.5">Member</p>
+                              <p className="text-xs text-[var(--admin-text-muted)] leading-none mb-0.5">Member</p>
                               {member.discord_username
-                                ? <><p className="text-xs font-semibold truncate">{member.discord_username}</p><p className="text-[10px] text-muted-foreground truncate">{memberName}</p></>
+                                ? <><p className="text-xs font-semibold truncate">{member.discord_username}</p><p className="text-xs text-[var(--admin-text-muted)] truncate">{memberName}</p></>
                                 : <p className="text-xs font-medium break-all">{memberName}</p>}
                             </div>
                           </UserClickMenu>
@@ -1646,16 +1642,16 @@ export function TagWarnLogsManagement() {
                       </div>
 
                       {r.message && (
-                        <div className="flex gap-2 rounded-md bg-muted/30 p-2">
-                          <MessageSquare className="h-4 w-4 shrink-0 text-muted-foreground mt-0.5" />
+                        <div className="flex gap-2 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] p-2.5">
+                          <MessageSquare className="h-4 w-4 shrink-0 text-[var(--admin-text-muted)] mt-0.5" />
                           <p className="text-sm leading-snug max-h-24 overflow-y-auto pr-1 break-words">{r.message}</p>
                         </div>
                       )}
 
                       {r.punish && (
                         <div className="flex items-center gap-2">
-                          <Gavel className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                          <Badge variant="outline" className={cn("text-[11px] font-semibold px-2.5 py-0.5 rounded-full border", getPunishBadgeStyle(r.punish))}>
+                          <Gavel className="h-3.5 w-3.5 text-[var(--admin-text-muted)] shrink-0" />
+                          <Badge variant="outline" className={cn("text-xs font-semibold px-2.5 py-0.5 rounded-full border", getPunishBadgeStyle(r.punish))}>
                             {formatPunishLabel(r.punish)}
                           </Badge>
                         </div>
@@ -1666,22 +1662,22 @@ export function TagWarnLogsManagement() {
                           {revealedCardImages.has(r.id) ? (
                             <>
                               <div className="flex items-center justify-between">
-                                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold flex items-center gap-1">
-                                  <ImageIcon className="w-3 h-3 text-primary" /> ภาพหลักฐาน ({allImages.length})
+                                <span className="text-xs uppercase tracking-wider text-[var(--admin-text-muted)] font-semibold flex items-center gap-1">
+                                  <ImageIcon className="w-3.5 h-3.5 text-[var(--admin-accent-primary)]" /> ภาพหลักฐาน ({allImages.length})
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => toggleRevealCardImages(r.id)}
-                                  className="text-[10px] font-semibold text-muted-foreground hover:text-foreground flex items-center gap-1"
+                                  className="text-xs font-semibold text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)] flex items-center gap-1"
                                 >
-                                  <EyeOff className="w-3 h-3" /> ซ่อนภาพ
+                                  <EyeOff className="w-3.5 h-3.5" /> ซ่อนภาพ
                                 </button>
                               </div>
                               <div className={cn('grid gap-2', allImages.length >= 2 ? 'grid-cols-2' : 'grid-cols-1')}>
                                 {allImages.map((imgUrl, imgIdx) => (
                                   <div
                                     key={imgIdx}
-                                    className="relative cursor-pointer overflow-hidden rounded-lg border border-border/60 hover:ring-2 hover:ring-primary/40 transition-all aspect-video bg-muted/20 flex items-center justify-center"
+                                    className="relative cursor-pointer overflow-hidden rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)] hover:ring-2 hover:ring-[var(--admin-accent-primary)]/40 transition-all aspect-video bg-[var(--admin-surface-subtle)] flex items-center justify-center"
                                     onClick={() => openPreview(allImages, imgIdx)}
                                   >
                                     <img
@@ -1695,8 +1691,8 @@ export function TagWarnLogsManagement() {
                                         const parent = target.parentElement;
                                         if (parent && !parent.querySelector('.img-fallback')) {
                                           const fallback = document.createElement('div');
-                                          fallback.className = 'img-fallback flex flex-col items-center justify-center p-2 text-center text-muted-foreground/60 text-[10px] gap-1';
-                                          fallback.innerHTML = '<span class="font-medium text-amber-600/80">⚠️ ไม่พบไฟล์ภาพ</span><span class="text-[9px] text-muted-foreground/50">(เคสเก่าก่อนย้ายระบบ)</span>';
+                                          fallback.className = 'img-fallback flex flex-col items-center justify-center p-2 text-center text-[var(--admin-text-muted)] text-xs gap-1';
+                                          fallback.innerHTML = '<span class="font-medium text-amber-600/80">⚠️ ไม่พบไฟล์ภาพ</span><span class="text-xs text-muted-foreground">(เคสเก่าก่อนย้ายระบบ)</span>';
                                           parent.appendChild(fallback);
                                         }
                                       }}
@@ -1710,14 +1706,14 @@ export function TagWarnLogsManagement() {
                               type="button"
                               variant="outline"
                               size="sm"
-                              className="w-full h-8 border-dashed border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary font-medium text-xs flex items-center justify-between px-3 rounded-xl transition-all"
+                              className="w-full h-8 border-dashed border-[var(--admin-accent-primary)]/40 bg-[var(--admin-accent-primary)]/5 hover:bg-[var(--admin-accent-primary)]/10 text-[var(--admin-accent-primary)] font-medium text-xs flex items-center justify-between px-3 rounded-[var(--admin-radius-control)] transition-all"
                               onClick={() => toggleRevealCardImages(r.id)}
                             >
                               <span className="flex items-center gap-1.5">
                                 <Eye className="w-3.5 h-3.5" />
                                 <span>กดเพื่อดูหลักฐาน ({allImages.length} ภาพ)</span>
                               </span>
-                              <span className="text-[9px] text-muted-foreground bg-background px-1.5 py-0.5 rounded border border-border/40">
+                              <span className="text-xs text-[var(--admin-text-muted)] bg-[var(--admin-surface-card)] px-1.5 py-0.5 rounded border border-[var(--admin-border-subtle)]">
                                 Click to view
                               </span>
                             </Button>
@@ -1726,15 +1722,15 @@ export function TagWarnLogsManagement() {
                       )}
 
                       {!cancelled && !pendingApproval && (
-                        <div className="pt-1 border-t border-border/50">
-                          <Button variant="destructive" size="sm" className="h-7 gap-1 text-xs" onClick={() => setCancelTarget(r)}>
-                            <Ban className="h-3 w-3" /> Cancel Case
+                        <div className="pt-2 border-t border-[var(--admin-border-subtle)]">
+                          <Button variant="destructive" size="sm" className="h-8 rounded-[var(--admin-radius-control)] gap-1.5 text-xs" onClick={() => setCancelTarget(r)}>
+                            <Ban className="h-3.5 w-3.5" /> Cancel Case
                           </Button>
                         </div>
                       )}
                     </div>
-                  </CardContent>
-                </Card>
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -1751,29 +1747,29 @@ export function TagWarnLogsManagement() {
                 const memberName = /^User-\d+$/i.test(member.name) ? (r.member_id ?? '-') : member.name;
 
                 return (
-                  <Card key={r.id} className="overflow-hidden transition-all relative">
-                    <div className={cn('h-1', cancelled ? 'bg-muted-foreground/30' : pendingApproval ? 'bg-amber-500/60' : 'bg-destructive/80')} />
+                  <div key={r.id} className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] overflow-hidden transition-all relative">
+                    <div className={cn('h-1', cancelled ? 'bg-[var(--admin-text-muted)]/30' : pendingApproval ? 'bg-[var(--admin-status-warning-text)]/60' : 'bg-[var(--admin-status-danger-text)]/80')} />
 
                     {/* Blur Overlays */}
                     {pendingApproval && showBlur && (
-                      <div className="absolute inset-0 z-10 flex items-center justify-between bg-background/80 backdrop-blur-sm px-6 py-3">
+                      <div className="absolute inset-0 z-10 flex items-center justify-between bg-[var(--admin-surface-card)]/90 backdrop-blur-sm px-6 py-3">
                         <div className="flex items-center gap-2">
-                          <Loader2 className="h-4 w-4 animate-spin text-amber-500" />
-                          <Badge variant="outline" className="text-amber-600 border-amber-500/60 text-xs">กำลังรอการอนุมัติยกเลิก</Badge>
+                          <Loader2 className="h-4 w-4 animate-spin text-[var(--admin-status-warning-text)]" />
+                          <AdminStatusBadge variant="warning">กำลังรอการอนุมัติยกเลิก</AdminStatusBadge>
                         </div>
-                        <Button variant="outline" size="sm" className="h-7 text-[11px] gap-1" onClick={() => toggleBlur(r.id)}>
-                          <Eye className="h-3 w-3" /> ดูข้อมูล
+                        <Button variant="outline" size="sm" className="h-8 rounded-[var(--admin-radius-control)] text-xs gap-1" onClick={() => toggleBlur(r.id)}>
+                          <Eye className="h-3.5 w-3.5" /> ดูข้อมูล
                         </Button>
                       </div>
                     )}
                     {cancelled && showBlur && (
-                      <div className="absolute inset-0 z-10 flex items-center justify-between bg-background/90 backdrop-blur-sm px-6 py-3">
+                      <div className="absolute inset-0 z-10 flex items-center justify-between bg-[var(--admin-surface-card)]/95 backdrop-blur-sm px-6 py-3">
                         <div className="flex items-center gap-2">
-                          <Badge variant="destructive" className="gap-1 text-xs"><X className="h-3 w-3" /> ยกเลิกเคสแล้ว</Badge>
-                          <span className="text-xs text-muted-foreground">โดย {r._requestedBy} • {r._cancelledAt}</span>
+                          <AdminStatusBadge variant="danger" icon={<X className="h-3 w-3" />}>ยกเลิกเคสแล้ว</AdminStatusBadge>
+                          <span className="text-xs text-[var(--admin-text-muted)]">โดย {r._requestedBy} • {r._cancelledAt}</span>
                         </div>
-                        <Button variant="outline" size="sm" className="h-7 text-[11px] gap-1" onClick={() => toggleBlur(r.id)}>
-                          <Eye className="h-3 w-3" /> ดูข้อมูล
+                        <Button variant="outline" size="sm" className="h-8 rounded-[var(--admin-radius-control)] text-xs gap-1" onClick={() => toggleBlur(r.id)}>
+                          <Eye className="h-3.5 w-3.5" /> ดูข้อมูล
                         </Button>
                       </div>
                     )}
@@ -1781,19 +1777,19 @@ export function TagWarnLogsManagement() {
                     <div className={cn("p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4", (cancelled || pendingApproval) && !showBlur && 'opacity-60')}>
                       {/* Left: Sequence and User Avatars */}
                       <div className="flex items-center gap-3 shrink-0">
-                        <Badge variant={cancelled ? 'outline' : 'secondary'} className="font-mono text-xs h-7 w-12 flex items-center justify-center shrink-0">
+                        <Badge variant={cancelled ? 'outline' : 'secondary'} className="font-mono text-xs h-8 w-12 flex items-center justify-center shrink-0">
                           #{r.sequence ?? idx + 1}
                         </Badge>
 
                         {/* Barista & Member Stack */}
                         <div className="flex items-center -space-x-2 shrink-0">
-                          <Avatar className="h-8 w-8 border-2 border-background ring-1 ring-primary/20 shrink-0" title={`Barista: ${barista.name}`}>
+                          <Avatar className="h-8 w-8 border-2 border-[var(--admin-surface-card)] ring-1 ring-[var(--admin-accent-primary)]/20 shrink-0" title={`Barista: ${barista.name}`}>
                             {barista.avatar && <AvatarImage src={barista.avatar} />}
-                            <AvatarFallback className="text-[10px] bg-primary/10 text-primary">☕</AvatarFallback>
+                            <AvatarFallback className="text-xs bg-[var(--admin-accent-primary)]/10 text-[var(--admin-accent-primary)]">☕</AvatarFallback>
                           </Avatar>
-                          <Avatar className="h-8 w-8 border-2 border-background ring-1 ring-destructive/20 shrink-0" title={`Member: ${memberName}`}>
+                          <Avatar className="h-8 w-8 border-2 border-[var(--admin-surface-card)] ring-1 ring-[var(--admin-status-danger-border)] shrink-0" title={`Member: ${memberName}`}>
                             {member.avatar && <AvatarImage src={member.avatar} />}
-                            <AvatarFallback className="text-[10px] bg-destructive/10 text-destructive">👤</AvatarFallback>
+                            <AvatarFallback className="text-xs bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger-text)]">👤</AvatarFallback>
                           </Avatar>
                         </div>
 
@@ -1801,7 +1797,7 @@ export function TagWarnLogsManagement() {
                           <p className="text-xs font-bold leading-tight truncate">
                             {member.discord_username || memberName}
                           </p>
-                          <p className="text-[10px] text-muted-foreground leading-none">
+                          <p className="text-xs text-[var(--admin-text-muted)] leading-tight">
                             เตือนโดย: {barista.discord_username || barista.name}
                           </p>
                         </div>
@@ -1810,15 +1806,15 @@ export function TagWarnLogsManagement() {
                       {/* Middle: Warning message & Punishment */}
                       <div className="flex-1 min-w-0 space-y-1">
                         {r.message && (
-                          <p className="text-sm font-semibold truncate max-w-xl text-foreground" title={r.message}>
+                          <p className="text-sm font-semibold truncate max-w-xl text-[var(--admin-text-primary)]" title={r.message}>
                             {r.message}
                           </p>
                         )}
-                        <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                          <Clock className="h-3 w-3 shrink-0" />
+                        <div className="flex items-center gap-2 text-xs text-[var(--admin-text-muted)] flex-wrap">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
                           <span>{formatTimestamp(r.log_timestamp || r.created_at)}</span>
                           {r.punish && (
-                            <Badge variant="outline" className={cn("text-[9px] font-semibold py-0 px-2 rounded-full border shrink-0 scale-95 origin-left", getPunishBadgeStyle(r.punish))}>
+                            <Badge variant="outline" className={cn("text-xs font-semibold py-0 px-2 rounded-full border shrink-0", getPunishBadgeStyle(r.punish))}>
                               {formatPunishLabel(r.punish)}
                             </Badge>
                           )}
@@ -1832,18 +1828,18 @@ export function TagWarnLogsManagement() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2.5 text-xs font-medium gap-1.5 text-primary hover:bg-primary/10 border-border/60 rounded-lg shrink-0"
+                            className="h-8 px-2.5 text-xs font-medium gap-1.5 text-[var(--admin-accent-primary)] hover:bg-[var(--admin-surface-hover)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] shrink-0"
                             onClick={() => openPreview(allImages, 0)}
                             title="คลิกเพื่อดูภาพหลักฐาน"
                           >
-                            <Eye className="w-3 h-3" />
+                            <Eye className="w-3.5 h-3.5" />
                             ดูหลักฐาน ({allImages.length})
                           </Button>
                         )}
 
-                        <div className="flex items-center gap-1 border-l border-latte/20 pl-3">
+                        <div className="flex items-center gap-1 border-l border-[var(--admin-border-subtle)] pl-3">
                           {webhookEnabled && (
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10" onClick={() => setSendTarget(r)} title="ส่งแจ้งเตือน Discord">
+                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-status-info-text)] hover:bg-[var(--admin-status-info-bg)]" onClick={() => setSendTarget(r)} title="ส่งแจ้งเตือน Discord">
                               <Mail className="h-4 w-4" />
                             </Button>
                           )}
@@ -1879,125 +1875,109 @@ export function TagWarnLogsManagement() {
                         </div>
                       </div>
                     </div>
-                  </Card>
+                  </div>
                 );
               })}
             </div>
           )}
 
           {layoutView === 'compact' && (
-            <div className="border border-latte/40 rounded-2xl bg-card overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left">
-                  <thead>
-                    <tr className="bg-cream/10 dark:bg-card/40 border-b border-latte/45 text-xs font-bold text-[#8C6239] dark:text-[#EAD8C8]">
-                      <th className="py-3 px-4 font-mono w-16">เลขเคส</th>
-                      <th className="py-3 px-4">ผู้ถูกเตือน (Member)</th>
-                      <th className="py-3 px-4">ผู้เตือน (Barista)</th>
-                      <th className="py-3 px-4 max-w-xs">รายละเอียดการเตือน</th>
-                      <th className="py-3 px-4">บทลงโทษ</th>
-                      <th className="py-3 px-4">วันที่ทำรายการ</th>
-                      <th className="py-3 px-4">หลักฐาน</th>
-                      <th className="py-3 px-4 text-right">จัดการ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {paginatedRecords.map((r, idx) => {
-                      const cancelled = isCancelled(r);
-                      const pendingApproval = r._cancelStatus === 'pending';
-                      const allImages = [r.image_url, r.image_url_2].filter(Boolean) as string[];
-                      const barista = resolveDisplayName(r.barista_id);
-                      const member = resolveDisplayName(r.member_id);
-                      const memberName = /^User-\d+$/i.test(member.name) ? (r.member_id ?? '-') : member.name;
+            <AdminDataTable>
+              <AdminTable>
+                <AdminTableHeader>
+                  <AdminTableRow>
+                    <AdminTableHead className="font-mono w-20">เลขเคส</AdminTableHead>
+                    <AdminTableHead>ผู้ถูกเตือน (Member)</AdminTableHead>
+                    <AdminTableHead>ผู้เตือน (Barista)</AdminTableHead>
+                    <AdminTableHead className="max-w-xs">รายละเอียดการเตือน</AdminTableHead>
+                    <AdminTableHead>บทลงโทษ</AdminTableHead>
+                    <AdminTableHead>วันที่ทำรายการ</AdminTableHead>
+                    <AdminTableHead>หลักฐาน</AdminTableHead>
+                    <AdminTableHead className="text-right">จัดการ</AdminTableHead>
+                  </AdminTableRow>
+                </AdminTableHeader>
+                <AdminTableBody>
+                  {paginatedRecords.map((r, idx) => {
+                    const cancelled = isCancelled(r);
+                    const pendingApproval = r._cancelStatus === 'pending';
+                    const allImages = [r.image_url, r.image_url_2].filter(Boolean) as string[];
+                    const barista = resolveDisplayName(r.barista_id);
+                    const member = resolveDisplayName(r.member_id);
+                    const memberName = /^User-\d+$/i.test(member.name) ? (r.member_id ?? '-') : member.name;
 
-                      return (
-                        <tr key={r.id} className={cn("border-b border-border/20 text-xs hover:bg-muted/10 transition-colors", (cancelled || pendingApproval) && "opacity-60 bg-muted/5")}>
-                          <td className="py-3 px-4 font-mono font-bold">
-                            #{r.sequence ?? idx + 1}
-                            {cancelled && <span className="ml-1 text-[9px] text-destructive font-semibold">(ยกเลิก)</span>}
-                            {pendingApproval && <span className="ml-1 text-[9px] text-amber-600 font-semibold">(รออนุมัติ)</span>}
-                          </td>
-                          <td className="py-3 px-4 font-semibold">{member.discord_username || memberName}</td>
-                          <td className="py-3 px-4 text-muted-foreground">{barista.discord_username || barista.name}</td>
-                          <td className="py-3 px-4 truncate max-w-[200px]" title={r.message ?? ''}>{r.message || '-'}</td>
-                          <td className="py-3 px-4">
-                            {r.punish ? (
-                              <Badge variant="outline" className={cn("text-[9px] font-bold py-0 px-2 rounded-full border", getPunishBadgeStyle(r.punish))}>
-                                {formatPunishLabel(r.punish)}
-                              </Badge>
-                            ) : '-'}
-                          </td>
-                          <td className="py-3 px-4 text-muted-foreground">{formatTimestamp(r.log_timestamp || r.created_at)}</td>
-                          <td className="py-3 px-4">
-                            {allImages.length > 0 ? (
-                              <div className="flex gap-0.5">
-                                {allImages.map((imgUrl, imgIdx) => (
-                                  <button
-                                    key={imgIdx}
-                                    className="w-8 h-6 border border-border/85 rounded bg-muted/20 overflow-hidden text-[9px] font-mono hover:border-primary transition-all shrink-0"
-                                    onClick={() => openPreview(allImages, imgIdx)}
-                                  >
-                                    รูป {imgIdx + 1}
-                                  </button>
-                                ))}
-                              </div>
-                            ) : '-'}
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <div className="flex items-center justify-end gap-0.5">
-                              {webhookEnabled && (
-                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-blue-500" onClick={() => setSendTarget(r)} title="ส่งแจ้งเตือน Discord">
-                                  <Mail className="h-3 w-3" />
-                                </Button>
-                              )}
-                              <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-primary" onClick={() => handleOpenCaseLogs(r)} title="ประวัติการแก้ไข">
-                                <History className="h-3 w-3" />
-                              </Button>
-                              <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-primary" onClick={() => { setEditTarget(r); setEditForm({ message: r.message ?? '', punish: r.punish ?? '' }); }} title="แก้ไขข้อมูล">
-                                <Pencil className="h-3 w-3" />
-                              </Button>
-                              {user?.is_owner && (
-                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" onClick={() => setDeleteTarget(r)} title="ลบข้อมูล">
-                                  <Trash2 className="h-3 w-3" />
-                                </Button>
-                              )}
-                              {!cancelled && !pendingApproval && (
-                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" onClick={() => setCancelTarget(r)} title="ยกเลิกเคส">
-                                  <Ban className="h-3 w-3" />
-                                </Button>
-                              )}
+                    return (
+                      <AdminTableRow key={r.id} className={cn((cancelled || pendingApproval) && "opacity-60")}>
+                        <AdminTableCell className="font-mono font-bold text-xs">
+                          #{r.sequence ?? idx + 1}
+                          {cancelled && <span className="ml-1 text-xs text-[var(--admin-status-danger-text)] font-semibold">(ยกเลิก)</span>}
+                          {pendingApproval && <span className="ml-1 text-xs text-[var(--admin-status-warning-text)] font-semibold">(รออนุมัติ)</span>}
+                        </AdminTableCell>
+                        <AdminTableCell className="font-semibold text-xs">{member.discord_username || memberName}</AdminTableCell>
+                        <AdminTableCell className="text-xs text-[var(--admin-text-muted)]">{barista.discord_username || barista.name}</AdminTableCell>
+                        <AdminTableCell className="truncate max-w-[200px] text-xs" title={r.message ?? ''}>{r.message || '-'}</AdminTableCell>
+                        <AdminTableCell>
+                          {r.punish ? (
+                            <Badge variant="outline" className={cn("text-xs font-bold py-0 px-2 rounded-full border", getPunishBadgeStyle(r.punish))}>
+                              {formatPunishLabel(r.punish)}
+                            </Badge>
+                          ) : '-'}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-xs text-[var(--admin-text-muted)]">{formatTimestamp(r.log_timestamp || r.created_at)}</AdminTableCell>
+                        <AdminTableCell>
+                          {allImages.length > 0 ? (
+                            <div className="flex gap-1">
+                              {allImages.map((imgUrl, imgIdx) => (
+                                <button
+                                  key={imgIdx}
+                                  className="px-2 h-8 border border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] text-xs font-mono hover:border-[var(--admin-accent-primary)] transition-all shrink-0"
+                                  onClick={() => openPreview(allImages, imgIdx)}
+                                >
+                                  รูป {imgIdx + 1}
+                                </button>
+                              ))}
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                          ) : '-'}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-right">
+                          <div className="flex items-center justify-end gap-0.5">
+                            {webhookEnabled && (
+                              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-status-info-text)]" onClick={() => setSendTarget(r)} title="ส่งแจ้งเตือน Discord">
+                                <Mail className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-primary)]" onClick={() => handleOpenCaseLogs(r)} title="ประวัติการแก้ไข">
+                              <History className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-primary)]" onClick={() => { setEditTarget(r); setEditForm({ message: r.message ?? '', punish: r.punish ?? '' }); }} title="แก้ไขข้อมูล">
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            {user?.is_owner && (
+                              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger-text)]" onClick={() => setDeleteTarget(r)} title="ลบข้อมูล">
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            {!cancelled && !pendingApproval && (
+                              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger-text)]" onClick={() => setCancelTarget(r)} title="ยกเลิกเคส">
+                                <Ban className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                        </AdminTableCell>
+                      </AdminTableRow>
+                    );
+                  })}
+                </AdminTableBody>
+              </AdminTable>
+            </AdminDataTable>
           )}
 
           {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 pt-4">
-              <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setCurrentPage((p) => p - 1)} className="gap-1">
-                <ChevronLeft className="h-4 w-4" /> ก่อนหน้า
-              </Button>
-              <div className="flex items-center gap-1">
-                {Array.from({ length: totalPages }, (_, i) => i + 1)
-                  .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 2)
-                  .map((p, i, arr) => (
-                    <React.Fragment key={p}>
-                      {i > 0 && arr[i - 1] !== p - 1 && <span className="text-muted-foreground px-1">...</span>}
-                      <Button variant={p === currentPage ? 'default' : 'outline'} size="sm" className="h-8 w-8 p-0 text-xs" onClick={() => setCurrentPage(p)}>{p}</Button>
-                    </React.Fragment>
-                  ))}
-              </div>
-              <Button variant="outline" size="sm" disabled={currentPage >= totalPages} onClick={() => setCurrentPage((p) => p + 1)} className="gap-1">
-                ถัดไป <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
-          )}
+          <AdminPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={filteredRecords.length}
+            onPageChange={setCurrentPage}
+          />
         </>
       )}
 
@@ -2025,7 +2005,7 @@ export function TagWarnLogsManagement() {
                     <p className="text-xs text-muted-foreground max-w-sm leading-relaxed">
                       เคสนี้เป็นข้อมูลเก่าที่ไม่ได้ย้ายไฟล์รูปภาพมาจากฐานข้อมูลเดิม (Supabase 1) จึงไม่มีไฟล์อยู่ในระบบคลัง (Storage) ของระบบปัจจุบัน
                     </p>
-                    <span className="text-[10px] text-muted-foreground/60 mt-3 font-mono bg-muted/40 px-2.5 py-1 rounded">
+                    <span className="text-xs text-[var(--admin-text-muted)] mt-3 font-mono bg-[var(--admin-surface-subtle)] px-2.5 py-1 rounded-[var(--admin-radius-control)]">
                       ภาพที่ {previewIndex + 1} จาก {previewImages.length}
                     </span>
                   </div>
@@ -2057,34 +2037,32 @@ export function TagWarnLogsManagement() {
       </Dialog>
 
       {/* Send to Discord Dialog */}
-      <Dialog open={Boolean(sendTarget)} onOpenChange={(o) => !o && setSendTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Send className="h-5 w-5 text-blue-500" /> ยืนยันส่งแจ้งเตือน Discord</DialogTitle>
-            <DialogDescription>
-              ต้องการส่ง Component v2 ไปยัง Discord สำหรับเคส <strong>#{sendTarget?.sequence}</strong> ของสมาชิก <strong>{resolveDisplayName(sendTarget?.member_id ?? null).name}</strong> ใช่หรือไม่?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setSendTarget(null)} disabled={isSending}>ยกเลิก</Button>
-            <Button onClick={handleSendToDiscord} disabled={isSending} className="gap-2 bg-blue-600 hover:bg-blue-700">
-              {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} ยืนยันส่ง
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AdminConfirmDialog
+        open={Boolean(sendTarget)}
+        onOpenChange={(o) => !o && setSendTarget(null)}
+        title="ยืนยันส่งแจ้งเตือน Discord"
+        description={
+          <span>
+            ต้องการส่ง Component v2 ไปยัง Discord สำหรับเคส <strong>#{sendTarget?.sequence}</strong> ของสมาชิก <strong>{resolveDisplayName(sendTarget?.member_id ?? null).name}</strong> ใช่หรือไม่?
+          </span>
+        }
+        confirmLabel="ยืนยันส่ง"
+        cancelLabel="ยกเลิก"
+        loading={isSending}
+        onConfirm={handleSendToDiscord}
+      />
 
       {/* Edit Dialog */}
       <Dialog open={Boolean(editTarget)} onOpenChange={(o) => !o && setEditTarget(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-primary)]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><Pencil className="h-5 w-5" /> แก้ไขข้อมูลแท็กเตือน</DialogTitle>
-            <DialogDescription>เคส #{editTarget?.sequence} — {resolveDisplayName(editTarget?.member_id ?? null).name}</DialogDescription>
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">เคส #{editTarget?.sequence} — {resolveDisplayName(editTarget?.member_id ?? null).name}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label>ข้อความเตือน</Label>
+                <Label className="text-xs">ข้อความเตือน</Label>
                 {templates.length > 0 && (
                   <div className="w-[190px]">
                     <RichSelect
@@ -2092,29 +2070,29 @@ export function TagWarnLogsManagement() {
                       value=""
                       onValueChange={(v) => handleSelectTemplate(v, 'edit')}
                       placeholder="เลือกจากเทมเพลต"
-                      triggerClassName="h-7 text-xs rounded-lg bg-primary/5 border-primary/20 text-primary font-semibold"
+                      triggerClassName="h-8 text-xs rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)]/10 border-[var(--admin-accent-primary)]/30 text-[var(--admin-accent-primary)] font-semibold"
                       contentClassName="w-[340px]"
                       align="end"
                     />
                   </div>
                 )}
               </div>
-              <Textarea value={editForm.message} onChange={(e) => setEditForm({ ...editForm, message: e.target.value })} className="min-h-[80px]" />
+              <Textarea value={editForm.message} onChange={(e) => setEditForm({ ...editForm, message: e.target.value })} className="min-h-[80px] rounded-[var(--admin-radius-control)]" />
             </div>
             <div className="space-y-2">
-              <Label>บทลงโทษ</Label>
+              <Label className="text-xs">บทลงโทษ</Label>
               <RichSelect
                 data={PUNISH_RICH_OPTIONS}
                 value={editForm.punish}
                 onValueChange={(v) => setEditForm({ ...editForm, punish: v })}
                 placeholder="เลือกบทลงโทษ..."
-                triggerClassName="h-10 rounded-xl"
+                triggerClassName="h-9 rounded-[var(--admin-radius-control)]"
               />
             </div>
           </div>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setEditTarget(null)} disabled={isSavingEdit}>ยกเลิก</Button>
-            <Button onClick={handleSaveEdit} disabled={isSavingEdit} className="gap-2">
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setEditTarget(null)} disabled={isSavingEdit} className="h-9 rounded-[var(--admin-radius-control)]">ยกเลิก</Button>
+            <Button onClick={handleSaveEdit} disabled={isSavingEdit} className="h-9 rounded-[var(--admin-radius-control)] gap-2">
               {isSavingEdit ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} บันทึก
             </Button>
           </DialogFooter>
@@ -2122,58 +2100,56 @@ export function TagWarnLogsManagement() {
       </Dialog>
 
       {/* Cancel Confirm Dialog */}
-      <Dialog open={Boolean(cancelTarget)} onOpenChange={(o) => !o && setCancelTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-destructive" /> ยืนยันยกเลิกเคส</DialogTitle>
-            <DialogDescription>
-              คุณต้องการยกเลิกเคส <strong>#{cancelTarget?.sequence}</strong> ของสมาชิก <strong>{resolveDisplayName(cancelTarget?.member_id ?? null).name}</strong> ใช่หรือไม่?
-              <br /><span className="text-destructive">ระบบจะส่งคำขอไปหน้า "รายงาน" เพื่อให้ Owner อนุมัติการยกเลิก</span>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setCancelTarget(null)} disabled={cancelling}>ยกเลิก</Button>
-            <Button variant="destructive" onClick={handleCancel} disabled={cancelling} className="gap-2">
-              {cancelling && <Loader2 className="h-4 w-4 animate-spin" />} ยืนยันยกเลิกเคส
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AdminConfirmDialog
+        open={Boolean(cancelTarget)}
+        onOpenChange={(o) => !o && setCancelTarget(null)}
+        title="ยืนยันยกเลิกเคส"
+        description={
+          <span>
+            คุณต้องการยกเลิกเคส <strong>#{cancelTarget?.sequence}</strong> ของสมาชิก <strong>{resolveDisplayName(cancelTarget?.member_id ?? null).name}</strong> ใช่หรือไม่?
+            <br /><span className="text-[var(--admin-status-danger-text)]">ระบบจะส่งคำขอไปหน้า "รายงาน" เพื่อให้ Owner อนุมัติการยกเลิก</span>
+          </span>
+        }
+        confirmLabel="ยืนยันยกเลิกเคส"
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        loading={cancelling}
+        onConfirm={handleCancel}
+      />
 
       {/* Delete Confirm Dialog */}
-      <Dialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive"><Trash2 className="h-5 w-5" /> ยืนยันการลบข้อมูลถาวร</DialogTitle>
-            <DialogDescription>
-              คุณต้องการลบเคส <strong>#{deleteTarget?.sequence}</strong> ของสมาชิก <strong>{resolveDisplayName(deleteTarget?.member_id ?? null).name}</strong> ใช่หรือไม่?
-              <br /><span className="text-destructive font-semibold">การกระทำนี้ไม่สามารถย้อนกลับได้ ข้อมูลและรูปภาพจะถูกลบออกจากระบบทันที</span>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={isDeleting}>ยกเลิก</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={isDeleting} className="gap-2">
-              {isDeleting && <Loader2 className="h-4 w-4 animate-spin" />} ยืนยันการลบ
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AdminConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="ยืนยันการลบข้อมูลถาวร"
+        description={
+          <span>
+            คุณต้องการลบเคส <strong>#{deleteTarget?.sequence}</strong> ของสมาชิก <strong>{resolveDisplayName(deleteTarget?.member_id ?? null).name}</strong> ใช่หรือไม่?
+            <br /><span className="text-[var(--admin-status-danger-text)] font-semibold">การกระทำนี้ไม่สามารถย้อนกลับได้ ข้อมูลและรูปภาพจะถูกลบออกจากระบบทันที</span>
+          </span>
+        }
+        confirmLabel="ยืนยันการลบ"
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        loading={isDeleting}
+        onConfirm={handleDelete}
+      />
 
       {/* Template Manager Dialog */}
       <Dialog open={isTemplateManagerOpen} onOpenChange={setIsTemplateManagerOpen}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border-latte/45 bg-cream/10 dark:bg-card/95">
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-primary)]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-[#8C6239] dark:text-[#EAD8C8]">
-              <MessageSquare className="h-5 w-5" /> จัดการข้อความเทมเพลต
+            <DialogTitle className="flex items-center gap-2 text-[var(--admin-text-primary)]">
+              <MessageSquare className="h-5 w-5 text-[var(--admin-accent-primary)]" /> จัดการข้อความเทมเพลต
             </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               สร้าง แก้ไข หรือลบข้อความเทมเพลตสำหรับใช้ในการกรอกข้อความเตือน
             </DialogDescription>
           </DialogHeader>
 
           {/* Form */}
-          <div className="p-4 rounded-xl border border-latte/40 bg-muted/20 space-y-3">
-            <h4 className="text-sm font-bold text-[#8C6239] dark:text-[#EAD8C8]">{editingTemplate ? 'แก้ไขเทมเพลต' : 'เพิ่มเทมเพลตใหม่'}</h4>
+          <div className="p-4 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)] space-y-3">
+            <h4 className="text-sm font-bold text-[var(--admin-text-primary)]">{editingTemplate ? 'แก้ไขเทมเพลต' : 'เพิ่มเทมเพลตใหม่'}</h4>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label className="text-xs">หัวข้อ (Title)</Label>
@@ -2181,7 +2157,7 @@ export function TagWarnLogsManagement() {
                   value={templateForm.title}
                   onChange={(e) => setTemplateForm(prev => ({ ...prev, title: e.target.value }))}
                   placeholder="เช่น เตือนพฤติกรรมไม่เหมาะสม"
-                  className="h-9 rounded-xl border-latte/40"
+                  className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
                 />
               </div>
               <div className="space-y-1">
@@ -2190,17 +2166,17 @@ export function TagWarnLogsManagement() {
                   value={templateForm.message}
                   onChange={(e) => setTemplateForm(prev => ({ ...prev, message: e.target.value }))}
                   placeholder="รายละเอียดข้อความที่จะแทรกลงในช่องข้อความเตือน..."
-                  className="min-h-[80px] border-latte/40 rounded-xl"
+                  className="min-h-[80px] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)]"
                 />
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-1">
               {editingTemplate && (
-                <Button variant="ghost" size="sm" onClick={handleCancelEditTemplate} className="hover:bg-cream/10">
+                <Button variant="ghost" size="sm" onClick={handleCancelEditTemplate} className="h-8 rounded-[var(--admin-radius-control)]">
                   ยกเลิกแก้ไข
                 </Button>
               )}
-              <Button size="sm" onClick={handleSaveTemplate} disabled={savingTemplate} className="gap-1 bg-green-600 hover:bg-green-700">
+              <Button size="sm" onClick={handleSaveTemplate} disabled={savingTemplate} className="h-8 rounded-[var(--admin-radius-control)] gap-1">
                 {savingTemplate ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                 {editingTemplate ? 'บันทึกการแก้ไข' : 'เพิ่มเทมเพลต'}
               </Button>
@@ -2209,25 +2185,25 @@ export function TagWarnLogsManagement() {
 
           {/* Templates list */}
           <div className="space-y-2 mt-4">
-            <h4 className="text-sm font-bold text-[#8C6239] dark:text-[#EAD8C8]">รายการเทมเพลตทั้งหมด ({templates.length})</h4>
+            <h4 className="text-sm font-bold text-[var(--admin-text-primary)]">รายการเทมเพลตทั้งหมด ({templates.length})</h4>
             {templates.length === 0 ? (
-              <p className="text-xs text-muted-foreground text-center py-6">ยังไม่มีข้อความเทมเพลตในระบบ</p>
+              <p className="text-xs text-[var(--admin-text-muted)] text-center py-6">ยังไม่มีข้อความเทมเพลตในระบบ</p>
             ) : (
               <div className="space-y-2">
                 {templates.map(tpl => (
-                  <div key={tpl.id} className="p-3 border border-latte/30 rounded-xl bg-background/50 hover:bg-background/80 transition-colors flex justify-between items-start gap-3">
+                  <div key={tpl.id} className="p-3 border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-subtle)] flex justify-between items-start gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
-                      <p className="text-sm font-bold text-foreground">{tpl.title}</p>
-                      <p className="text-xs text-muted-foreground break-words whitespace-pre-wrap">{tpl.message}</p>
-                      <p className="text-[10px] text-muted-foreground pt-1">
+                      <p className="text-sm font-bold text-[var(--admin-text-primary)]">{tpl.title}</p>
+                      <p className="text-xs text-[var(--admin-text-muted)] break-words whitespace-pre-wrap">{tpl.message}</p>
+                      <p className="text-xs text-[var(--admin-text-muted)] pt-1">
                         สร้างโดย {tpl.created_by} • {formatTimestamp(tpl.created_at)}
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => handleStartEditTemplate(tpl)}>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]" onClick={() => handleStartEditTemplate(tpl)}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteTemplate(tpl.id)}>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger-text)]" onClick={() => handleDeleteTemplate(tpl.id)}>
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     </div>
@@ -2241,12 +2217,12 @@ export function TagWarnLogsManagement() {
 
       {/* Case Logs Dialog */}
       <Dialog open={isCaseLogsOpen} onOpenChange={setIsCaseLogsOpen}>
-        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto rounded-2xl border-latte/45 bg-cream/10 dark:bg-card/95">
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-primary)]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-[#8C6239] dark:text-[#EAD8C8]">
-              <History className="h-5 w-5 text-primary" /> ประวัติการแก้ไขเคส #{caseLogsTarget?.sequence}
+            <DialogTitle className="flex items-center gap-2 text-[var(--admin-text-primary)]">
+              <History className="h-5 w-5 text-[var(--admin-accent-primary)]" /> ประวัติการแก้ไขเคส #{caseLogsTarget?.sequence}
             </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               ดูรายละเอียดการแก้ไขข้อมูลของเคสนี้
             </DialogDescription>
           </DialogHeader>
@@ -2254,40 +2230,40 @@ export function TagWarnLogsManagement() {
           <div className="space-y-4 py-2">
             {loadingCaseLogs ? (
               <div className="flex items-center justify-center py-10">
-                <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                <Loader2 className="w-6 h-6 animate-spin text-[var(--admin-accent-primary)]" />
               </div>
             ) : selectedCaseLogs.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-10">เคสนี้ยังไม่เคยถูกแก้ไขประวัติ</p>
+              <p className="text-sm text-[var(--admin-text-muted)] text-center py-10">เคสนี้ยังไม่เคยถูกแก้ไขประวัติ</p>
             ) : (
               <div className="space-y-4">
                 {selectedCaseLogs.map((log) => (
-                  <div key={log.id} className="p-3 border border-latte/30 rounded-xl bg-card shadow-sm space-y-2">
+                  <div key={log.id} className="p-3 border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-subtle)] shadow-sm space-y-2">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Avatar className="h-6 w-6">
                           {log.operator_avatar && <AvatarImage src={log.operator_avatar} />}
-                          <AvatarFallback className="text-[10px] bg-primary/10 text-primary">👤</AvatarFallback>
+                          <AvatarFallback className="text-xs bg-[var(--admin-accent-primary)]/10 text-[var(--admin-accent-primary)]">👤</AvatarFallback>
                         </Avatar>
                         <span className="text-xs font-bold">{log.operator_name}</span>
                       </div>
-                      <span className="text-[10px] text-muted-foreground">{formatTimestamp(log.created_at)}</span>
+                      <span className="text-xs text-[var(--admin-text-muted)]">{formatTimestamp(log.created_at)}</span>
                     </div>
-                    <div className="text-xs text-foreground bg-muted/30 p-2 rounded-lg font-semibold">
+                    <div className="text-xs text-[var(--admin-text-primary)] bg-[var(--admin-surface-card)] p-2 rounded-[var(--admin-radius-control)] font-semibold">
                       รายละเอียด: {log.details}
                     </div>
 
                     {log.before_data && log.after_data && (
-                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-border/40 text-[11px]">
+                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[var(--admin-border-subtle)] text-xs">
                         <div className="space-y-1">
-                          <span className="font-bold text-destructive">ก่อนแก้:</span>
-                          <div className="p-1.5 bg-red-500/5 border border-red-500/10 rounded text-[10px] space-y-1 text-muted-foreground">
+                          <span className="font-bold text-[var(--admin-status-danger-text)]">ก่อนแก้:</span>
+                          <div className="p-2 bg-[var(--admin-status-danger-bg)] border border-[var(--admin-status-danger-border)] rounded-[var(--admin-radius-control)] text-xs space-y-1 text-[var(--admin-text-muted)]">
                             <p><strong>ข้อความ:</strong> {log.before_data.message || '-'}</p>
                             <p><strong>บทลงโทษ:</strong> {log.before_data.punish || '-'}</p>
                           </div>
                         </div>
                         <div className="space-y-1">
-                          <span className="font-bold text-green-600 dark:text-green-400">หลังแก้:</span>
-                          <div className="p-1.5 bg-green-500/5 border border-green-500/10 rounded text-[10px] space-y-1">
+                          <span className="font-bold text-[var(--admin-status-success-text)]">หลังแก้:</span>
+                          <div className="p-2 bg-[var(--admin-status-success-bg)] border border-[var(--admin-status-success-border)] rounded-[var(--admin-radius-control)] text-xs space-y-1">
                             <p><strong>ข้อความ:</strong> {log.after_data.message || '-'}</p>
                             <p><strong>บทลงโทษ:</strong> {log.after_data.punish || '-'}</p>
                           </div>

@@ -1,0 +1,80 @@
+/* Temporary Christmas Theme — loaded dynamically ONLY when Christmas theme is active */
+
+html.theme-christmas {
+  /* Palette overrides (Warm Berry Red & Soft Pine Green, keeping cozy readability) */
+  --primary: 355 58% 52%;
+  --ring: 355 58% 52%;
+  --accent: 40 82% 58%;
+  --cafe-paper: 38 35% 96%;
+  --cafe-note: 145 30% 92%;
+  --cafe-dot: rgba(140, 170, 190, 0.12);
+
+  /* Doodle Christmas SVG color tokens (Light) */
+  --doodle-ink: #2c211b;
+  --doodle-paper: #fffdf8;
+  --doodle-shadow: #d3cec5;
+  --doodle-xmas-red: #e06b6b;
+  --doodle-xmas-green: #6fa883;
+  --doodle-xmas-gold: #f2c96b;
+  --doodle-xmas-cream: #fffdf8;
+  --doodle-xmas-snow: #d9e6ee;
+  --doodle-xmas-cocoa: #8c5a3c;
+  --doodle-xmas-bear: #b87d56;
+  --doodle-xmas-wood: #a86f4c;
+}
+
+html.dark.theme-christmas {
+  --primary: 355 58% 60%;
+  --ring: 355 58% 60%;
+  --accent: 40 72% 54%;
+  --cafe-paper: 160 12% 7%;
+  --cafe-note: 150 22% 16%;
+  --cafe-dot: rgba(255, 250, 240, 0.08);
+
+  /* Doodle Christmas SVG color tokens (Dark) */
+  --doodle-ink: #f4efe6;
+  --doodle-paper: #e8dfd5;
+  --doodle-shadow: rgba(0, 0, 0, 0.45);
+  --doodle-xmas-red: #e57a7a;
+  --doodle-xmas-green: #7dc296;
+  --doodle-xmas-gold: #f6d57d;
+  --doodle-xmas-cream: #e8dfd5;
+  --doodle-xmas-snow: #d9e6ee;
+  --doodle-xmas-cocoa: #a66f4e;
+  --doodle-xmas-bear: #c8916b;
+  --doodle-xmas-wood: #bc825d;
+}
+
+/* Soft warm glow on fairy lights in dark mode */
+html.dark.theme-christmas .xmas-fairy-lights-strip {
+  filter: drop-shadow(0 2px 6px rgba(246, 213, 125, 0.28));
+}
+
+/* Lightweight GPU-only snowfall animation */
+@keyframes xmas-snow-fall {
+  0% {
+    transform: translate3d(0, -40px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift, 18px), 50vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(calc(var(--snow-drift, 18px) * -0.6), 108vh, 0) rotate(360deg);
+  }
+}
+
+.xmas-snowflake-fall {
+  animation-name: xmas-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-snowfall-layer {
+    display: none !important;
+  }
+  .xmas-snowflake-fall {
+    animation: none !important;
+  }
+}

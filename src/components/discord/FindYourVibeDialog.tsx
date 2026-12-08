@@ -857,19 +857,19 @@ export function FindYourVibeDialog({
                 <div className="text-center space-y-1 pt-1">
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold border border-emerald-500/20">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    วิเคราะห์และจับคู่สำเร็จแล้ว
+                    เย้! เราเจอคอมมูนิตี้ที่เหมาะกับคุณแล้ว 🎉
                   </div>
                   <h3 className="text-lg sm:text-xl font-bold text-foreground">
                     เซิร์ฟเวอร์ที่ตรงกับไลฟ์สไตล์ของคุณ 🎯
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    ประมวลผลจากเป้าหมาย ขนาด บรรยากาศ และกิจกรรมที่คุณให้ความสำคัญ
+                    คัดสรรจากบรรยากาศ สไตล์ และกิจกรรมที่คุณชอบโดยเฉพาะ
                   </p>
                 </div>
 
                 {matches.length === 0 ? (
                   <div className="text-center py-8 text-muted-foreground space-y-2">
-                    <p className="text-sm">ยังไม่พบเซิร์ฟเวอร์ที่ตรงกับเงื่อนไขพอดี</p>
+                    <p className="text-sm">ยังไม่เจอกลุ่มที่ตรงกับเงื่อนไขพอดี ลองปรับคำตอบดูน้า</p>
                     <Button variant="outline" size="sm" onClick={handleReset} className="rounded-full text-xs">
                       ลองค้นหาใหม่อีกครั้ง
                     </Button>

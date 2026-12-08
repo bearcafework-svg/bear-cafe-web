@@ -29,13 +29,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     // Expect multipart form data with: row_id, file, and optional field (slip_url or slip_url_2)
     const formData = await req.formData();
-    const rowId = formData.get("row_id") as string;
-    const file = formData.get("file") as File;
+    const rawRowId = formData.get("row_id");
+    const file = formData.get("file");
     const field = (formData.get("field") as string) || "slip_url";
 
-    if (!rowId || !file) {
+    if (typeof rawRowId !== "string" || !(file instanceof File)) {
       return new Response(
         JSON.stringify({ error: "Missing row_id or file" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Sanitize row_id to prevent path traversal
+    const rowId = rawRowId.trim();
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(rowId)) {
+      return new Response(
+        JSON.stringify({ error: "Invalid row_id format" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -49,8 +58,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
       );
     }
 
-    const contentType = file.type || "image/jpeg";
+    // Enforce strict raster MIME allowlist and max file size (10 MB)
+    const MAX_FILE_BYTES = 10 * 1024 * 1024;
+    if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
+      return new Response(
+        JSON.stringify({ error: "File size must be between 1 byte and 10 MB" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const contentType = (file.type || "").toLowerCase();
     const ext = getExtension(contentType);
+    if (!ext) {
+      return new Response(
+        JSON.stringify({ error: "Unsupported image MIME type" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const suffix = field === "slip_url_2" ? "_2" : "";
     const fileName = `${rowId}${suffix}${ext}`;
     const arrayBuffer = await file.arrayBuffer();
@@ -99,7 +124,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 });
 
-function getExtension(contentType: string): string {
+function getExtension(contentType: string): string | null {
   const map: Record<string, string> = {
     "image/jpeg": ".jpg",
     "image/png": ".png",
@@ -107,5 +132,5 @@ function getExtension(contentType: string): string {
     "image/webp": ".webp",
     "image/bmp": ".bmp",
   };
-  return map[contentType] || ".jpg";
+  return map[contentType] ?? null;
 }

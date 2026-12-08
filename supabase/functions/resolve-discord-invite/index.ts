@@ -1,21 +1,27 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkRateLimit, getClientIp } from "../_shared/rate-limit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const ALLOWED_TRAIT_REGEX = /^[a-z0-9_-]{1,64}$/i;
+
 function extractInviteCode(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed || trimmed.length > 256) return null;
   const patterns = [
-    /discord\.gg\/([a-zA-Z0-9-]+)/,
-    /discord\.com\/invite\/([a-zA-Z0-9-]+)/,
-    /discordapp\.com\/invite\/([a-zA-Z0-9-]+)/,
+    /^https?:\/\/(?:www\.)?discord\.gg\/([a-zA-Z0-9-]{2,64})(?:[/?#].*)?$/i,
+    /^https?:\/\/(?:www\.)?discord\.com\/invite\/([a-zA-Z0-9-]{2,64})(?:[/?#].*)?$/i,
+    /^https?:\/\/(?:www\.)?discordapp\.com\/invite\/([a-zA-Z0-9-]{2,64})(?:[/?#].*)?$/i,
+    /^discord\.gg\/([a-zA-Z0-9-]{2,64})$/i,
   ];
   for (const p of patterns) {
-    const m = input.match(p);
+    const m = trimmed.match(p);
     if (m) return m[1];
   }
-  if (/^[a-zA-Z0-9-]+$/.test(input.trim())) return input.trim();
+  if (/^[a-zA-Z0-9-]{2,64}$/.test(trimmed)) return trimmed;
   return null;
 }
 
@@ -57,40 +63,82 @@ Deno.serve(async (req): Promise<Response> => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    // Verify JWT
+    // Verify JWT (required)
     const authHeader = req.headers.get("Authorization") ?? "";
-    const token = authHeader.replace("Bearer ", "").trim();
+    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
 
-    let userId: string | null = null;
-    let userDiscordId: string | null = null;
-
-    if (token) {
-      const { data: { user }, error } = await adminClient.auth.getUser(token);
-      if (!error && user) {
-        userId = user.id;
-        // Get discord_id from profiles
-        const { data: profile } = await adminClient
-          .from("profiles")
-          .select("discord_id")
-          .eq("id", userId)
-          .single();
-        userDiscordId = profile?.discord_id ?? null;
-      }
+    if (!token) {
+      return new Response(
+        JSON.stringify({ error: "กรุณาเข้าสู่ระบบก่อนส่งข้อมูลเซิร์ฟเวอร์" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
-    // Parse body
+    const { data: { user }, error: authError } = await adminClient.auth.getUser(token);
+    if (authError || !user) {
+      return new Response(
+        JSON.stringify({ error: "เซสชันไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const userId = user.id;
+    const { data: profile } = await adminClient
+      .from("profiles")
+      .select("discord_id")
+      .eq("id", userId)
+      .maybeSingle();
+    const userDiscordId: string | null = profile?.discord_id ?? null;
+
+    if (!userDiscordId) {
+      return new Response(
+        JSON.stringify({ error: "ไม่พบบัญชี Discord ที่เชื่อมโยงกับผู้ใช้" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Rate limit per authenticated user + IP
+    const rateCheck = checkRateLimit(`resolve-invite:${userId}:${getClientIp(req)}`, 10, 60_000);
+    if (!rateCheck.allowed) {
+      return new Response(
+        JSON.stringify({ error: "ส่งคำขอบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่อีกครั้ง" }),
+        {
+          status: 429,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+            "Retry-After": String(rateCheck.retryAfterSeconds ?? 60),
+          },
+        }
+      );
+    }
+
+    // Parse & strictly validate body
     let invite_url: string;
     let category_id: string;
     let server_type: string = "community";
     let traits: string[] = [];
-    let server_profile: Record<string, any> = {};
+    let server_profile: Record<string, string> = {};
     try {
       const body = await req.json();
-      invite_url = body.invite_url ?? "";
-      category_id = body.category_id ?? "";
-      server_type = body.server_type === "shop" ? "shop" : "community";
-      traits = Array.isArray(body.traits) ? body.traits.slice(0, 7) : [];
-      server_profile = (body.server_profile && typeof body.server_profile === "object") ? body.server_profile : {};
+      invite_url = typeof body?.invite_url === "string" ? body.invite_url.trim() : "";
+      category_id = typeof body?.category_id === "string" ? body.category_id.trim() : "";
+      server_type = body?.server_type === "shop" ? "shop" : "community";
+      traits = Array.isArray(body?.traits)
+        ? body.traits
+            .filter((t: unknown): t is string => typeof t === "string" && ALLOWED_TRAIT_REGEX.test(t.trim()))
+            .map((t: string) => t.trim())
+            .slice(0, 7)
+        : [];
+      if (body?.server_profile && typeof body.server_profile === "object" && !Array.isArray(body.server_profile)) {
+        const rawProfile = body.server_profile as Record<string, unknown>;
+        if (typeof rawProfile.primary_goal === "string" && rawProfile.primary_goal.trim().length > 0 && rawProfile.primary_goal.trim().length <= 64) {
+          server_profile.primary_goal = rawProfile.primary_goal.trim();
+        }
+        if (typeof rawProfile.atmosphere === "string" && rawProfile.atmosphere.trim().length > 0 && rawProfile.atmosphere.trim().length <= 64) {
+          server_profile.atmosphere = rawProfile.atmosphere.trim();
+        }
+      }
     } catch {
       return new Response(
         JSON.stringify({ error: "Invalid JSON body" }),
@@ -157,7 +205,6 @@ Deno.serve(async (req): Promise<Response> => {
           return new Response(
             JSON.stringify({
               error: "คุณไม่ใช่เจ้าของเซิร์ฟเวอร์นี้ เฉพาะ Owner เท่านั้นที่สามารถเพิ่มเซิร์ฟเวอร์ได้",
-              debug: { guild_owner: guildOwnerId, your_id: userDiscordId },
             }),
             { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
           );
@@ -208,7 +255,7 @@ Deno.serve(async (req): Promise<Response> => {
         if (updateError) {
           console.error("Update resubmit error:", updateError.message);
           return new Response(
-            JSON.stringify({ error: "ไม่สามารถส่งข้อมูลเพื่อขอตรวจสอบใหม่ได้", details: updateError.message }),
+            JSON.stringify({ error: "ไม่สามารถส่งข้อมูลเพื่อขอตรวจสอบใหม่ได้" }),
             { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
           );
         }
@@ -255,7 +302,7 @@ Deno.serve(async (req): Promise<Response> => {
     if (insertError) {
       console.error("Insert error:", insertError.message, insertError.details);
       return new Response(
-        JSON.stringify({ error: "บันทึกข้อมูลไม่สำเร็จ", details: insertError.message }),
+        JSON.stringify({ error: "บันทึกข้อมูลไม่สำเร็จ" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -268,7 +315,7 @@ Deno.serve(async (req): Promise<Response> => {
   } catch (err) {
     console.error("resolve-discord-invite unhandled error:", err);
     return new Response(
-      JSON.stringify({ error: "Internal error", details: String(err) }),
+      JSON.stringify({ error: "Internal error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

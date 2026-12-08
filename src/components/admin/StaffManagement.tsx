@@ -1,9 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import {
-  Card, CardContent, CardHeader, CardTitle, CardDescription
-} from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,11 +8,22 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow
-} from '@/components/ui/table';
-import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle
 } from '@/components/ui/dialog';
+import {
+  AdminPageSection,
+  AdminToolbar,
+  AdminSearch,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableHead,
+  AdminTableRow,
+  AdminTableCell,
+  AdminStatusBadge,
+  AdminEmptyState,
+} from '@/components/admin/ui';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue
 } from '@/components/ui/select';
@@ -30,7 +38,7 @@ import {
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { DatePicker } from '@/components/ui/date-picker';
 import { cn } from '@/lib/utils';
-import { readFunctionsErrorPayload } from '@/lib/function-error';
+import { getEdgeFunctionErrorMessage } from '@/lib/edge-error';
 
 interface Position {
   id: string;
@@ -557,23 +565,20 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
     }
 
     try {
-      const { data, error } = await supabase.functions.invoke('manage-staff', { body: payload });
+      const { error } = await supabase.functions.invoke('manage-staff', { body: payload });
       if (error) {
-        const errorPayload = await readFunctionsErrorPayload(error);
-        const detailedMessage =
-          errorPayload?.message ||
-          errorPayload?.error ||
-          (errorPayload as any)?.details ||
-          error.message ||
-          'บันทึกข้อมูลทีมงานไม่สำเร็จ';
-        throw new Error(detailedMessage);
+        throw error;
       }
 
       toast({ title: selectedMember ? 'อัปเดตข้อมูลทีมงานสำเร็จ' : 'เพิ่มทีมงานสำเร็จ' });
       setMemberDialogOpen(false);
       fetchInitialData(true);
-    } catch (e: any) {
-      toast({ title: 'เกิดข้อผิดพลาดในการบันทึกข้อมูล', description: e.message || String(e), variant: 'destructive' });
+    } catch (e: unknown) {
+      toast({
+        title: 'เกิดข้อผิดพลาดในการบันทึกข้อมูล',
+        description: await getEdgeFunctionErrorMessage(e, 'บันทึกข้อมูลทีมงานไม่สำเร็จ'),
+        variant: 'destructive',
+      });
     } finally {
       setSubmittingMember(false);
     }
@@ -807,57 +812,60 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
   return (
     <div className="space-y-6">
       {/* ── Header Banner Card ── */}
-      <div className="rounded-3xl bg-[#FDFAF7] dark:bg-[#1E1B18] border-2 border-[#F4EEE5] dark:border-[#382F28] p-6 shadow-sm hover:shadow transition-all duration-300">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 flex-wrap">
-          <div className="space-y-1">
-            <h2 className="text-xl font-bold text-[#4E3F30] dark:text-[#E8E1D9] flex items-center gap-2">
-              <span className="text-xl">👥</span>
-              ระบบจัดการทีมงาน (Staff Management)
-            </h2>
-            <p className="text-xs text-[#827160] dark:text-[#A89889]">
-              จัดการข้อมูลทีมงาน ลำดับตำแหน่ง ระดับสตาฟ และติดตามประวัติกิจกรรม
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5 flex-wrap self-stretch md:self-auto">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => fetchInitialData()}
-              disabled={loading}
-              className="gap-1.5 h-9 rounded-xl border-[#EFE7DC] dark:border-[#3E3229] text-[#827160] cursor-pointer"
-            >
-              <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
-              รีเฟรช
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleOpenAuditLogs}
-              className="gap-1.5 h-9 rounded-xl border-[#EFE7DC] dark:border-[#3E3229] text-[#827160] cursor-pointer"
-            >
-              <History className="w-3.5 h-3.5" />
-              ประวัติระบบ
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleOpenAddMember}
-              className="gap-1.5 h-9 rounded-xl bg-[#8C6239] hover:bg-[#74502D] text-white font-medium cursor-pointer"
-            >
-              <UserPlus className="w-4 h-4 text-white" />
-              เพิ่มทีมงานใหม่
-            </Button>
-          </div>
-        </div>
+      <div className="rounded-[var(--admin-radius-section)] bg-[var(--admin-surface-section)] border border-[var(--admin-border-default)] p-5 sm:p-6 shadow-sm">
+        <AdminToolbar
+          left={
+            <div className="space-y-1">
+              <h2 className="text-xl font-bold text-[var(--admin-text-primary)] flex items-center gap-2">
+                <span className="text-xl">👥</span>
+                ระบบจัดการทีมงาน (Staff Management)
+              </h2>
+              <p className="text-xs text-[var(--admin-text-muted)]">
+                จัดการข้อมูลทีมงาน ลำดับตำแหน่ง ระดับสตาฟ และติดตามประวัติกิจกรรม
+              </p>
+            </div>
+          }
+          actions={
+            <div className="flex items-center gap-2.5 flex-wrap self-stretch md:self-auto">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => fetchInitialData()}
+                disabled={loading}
+                className="gap-1.5 h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] text-[var(--admin-text-secondary)] cursor-pointer"
+              >
+                <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+                รีเฟรช
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleOpenAuditLogs}
+                className="gap-1.5 h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] text-[var(--admin-text-secondary)] cursor-pointer"
+              >
+                <History className="w-3.5 h-3.5" />
+                ประวัติระบบ
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleOpenAddMember}
+                className="gap-1.5 h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white font-medium cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4 text-white" />
+                เพิ่มทีมงานใหม่
+              </Button>
+            </div>
+          }
+        />
       </div>
 
       {/* ── Quick Stats Panel (Interactive Quick Filters) ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
         {[
-          { key: 'all', label: 'ทีมงานทั้งหมด', count: members.length, icon: Users, color: 'text-[#8C6239] bg-[#8C6239]/10 border-[#8C6239]/20' },
-          { key: 'active', label: 'ปฏิบัติงาน (Active)', count: members.filter(m => m.status === 'Active').length, icon: Shield, color: 'text-emerald-600 bg-emerald-500/10 border-emerald-500/20' },
-          { key: 'positions', label: 'ตำแหน่งสตาฟ', count: positions.length, icon: Settings, color: 'text-blue-600 bg-blue-500/10 border-blue-500/20' },
-          { key: 'levels', label: 'ระดับสตาฟ', count: levels.length, icon: Activity, color: 'text-purple-600 bg-purple-500/10 border-purple-500/20' },
+          { key: 'all', label: 'ทีมงานทั้งหมด', count: members.length, icon: Users, color: 'text-[var(--admin-accent-primary)] bg-[var(--admin-accent-soft)] border-[var(--admin-border-default)]' },
+          { key: 'active', label: 'ปฏิบัติงาน (Active)', count: members.filter(m => m.status === 'Active').length, icon: Shield, color: 'text-[var(--admin-status-success-text)] bg-[var(--admin-status-success-bg)] border-[var(--admin-status-success-border)]' },
+          { key: 'positions', label: 'ตำแหน่งสตาฟ', count: positions.length, icon: Settings, color: 'text-[var(--admin-status-info-text)] bg-[var(--admin-status-info-bg)] border-[var(--admin-status-info-border)]' },
+          { key: 'levels', label: 'ระดับสตาฟ', count: levels.length, icon: Activity, color: 'text-[var(--admin-accent-primary)] bg-[var(--admin-accent-soft)] border-[var(--admin-border-default)]' },
         ].map((stat) => {
           const Icon = stat.icon;
           const isFilterable = stat.key === 'all' || stat.key === 'active';
@@ -869,289 +877,269 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
               disabled={!isFilterable}
               onClick={() => isFilterable && setFilterCategory(stat.key as any)}
               className={cn(
-                "rounded-2xl p-4 text-left transition-all border-2 flex flex-col gap-2 relative overflow-hidden shadow-sm duration-200",
-                isFilterable ? "cursor-pointer hover:scale-[1.02] active:scale-[0.99]" : "cursor-default",
+                "rounded-[var(--admin-radius-card)] p-4 text-left transition-all border flex flex-col gap-2 relative overflow-hidden shadow-sm duration-200",
+                isFilterable ? "cursor-pointer hover:border-[var(--admin-accent-primary)]" : "cursor-default",
                 isActive
-                  ? "border-[#8C6239] bg-[#8C6239]/5 ring-2 ring-[#8C6239]/20"
-                  : "bg-white dark:bg-[#1E1B18] border-[#F4EEE5] dark:border-[#2D2520] hover:border-[#DFD5C0]"
+                  ? "border-[var(--admin-accent-primary)] bg-[var(--admin-accent-soft)] ring-1 ring-[var(--admin-accent-primary)]"
+                  : "bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
               )}
             >
               <div className="flex items-center justify-between w-full">
-                <span className="text-[11px] font-bold text-muted-foreground">{stat.label}</span>
-                <div className={cn("p-1.5 rounded-xl border", stat.color)}>
+                <span className="text-xs font-bold text-[var(--admin-text-muted)]">{stat.label}</span>
+                <div className={cn("p-1.5 rounded-[var(--admin-radius-control)] border", stat.color)}>
                   <Icon className="w-3.5 h-3.5" />
                 </div>
               </div>
-              <p className="text-2xl font-extrabold leading-none text-foreground">{stat.count}</p>
+              <p className="text-2xl font-extrabold leading-none text-[var(--admin-text-primary)]">{stat.count}</p>
             </button>
           );
         })}
       </div>
 
       <Tabs defaultValue="staff" className="w-full">
-        <TabsList className="bg-[#FAF6F0] dark:bg-[#25201C] border border-[#F0E8DC] dark:border-[#382F28] rounded-2xl p-1 mb-4">
-          <TabsTrigger value="staff" className="rounded-xl px-5 py-2.5 text-xs font-bold data-[state=active]:bg-white dark:data-[state=active]:bg-[#1E1B18] data-[state=active]:text-[#8C6239] data-[state=active]:shadow-sm">
+        <TabsList className="bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] p-1 mb-4">
+          <TabsTrigger value="staff" className="rounded-[calc(var(--admin-radius-control)-4px)] px-4 py-2 text-xs font-bold data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-accent-primary)] data-[state=active]:shadow-sm">
             รายชื่อทีมงาน ({sortedAndFilteredMembers.length})
           </TabsTrigger>
-          <TabsTrigger value="positions" className="rounded-xl px-5 py-2.5 text-xs font-bold data-[state=active]:bg-white dark:data-[state=active]:bg-[#1E1B18] data-[state=active]:text-[#8C6239] data-[state=active]:shadow-sm">
+          <TabsTrigger value="positions" className="rounded-[calc(var(--admin-radius-control)-4px)] px-4 py-2 text-xs font-bold data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-accent-primary)] data-[state=active]:shadow-sm">
             ระบบตำแหน่ง ({positions.length})
           </TabsTrigger>
-          <TabsTrigger value="levels" className="rounded-xl px-5 py-2.5 text-xs font-bold data-[state=active]:bg-white dark:data-[state=active]:bg-[#1E1B18] data-[state=active]:text-[#8C6239] data-[state=active]:shadow-sm">
+          <TabsTrigger value="levels" className="rounded-[calc(var(--admin-radius-control)-4px)] px-4 py-2 text-xs font-bold data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-accent-primary)] data-[state=active]:shadow-sm">
             ระบบระดับ ({levels.length})
           </TabsTrigger>
         </TabsList>
 
         {/* TAB 1: STAFF LIST */}
         <TabsContent value="staff" className="space-y-4">
-          <Card className="border-2 border-[#F4EEE5] dark:border-[#382F28] bg-white dark:bg-[#1E1B18] shadow-sm rounded-3xl overflow-hidden">
-            <CardHeader className="pb-3 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-              <div>
-                <CardTitle className="text-base font-bold text-[#4E3F30] dark:text-[#E8E1D9] flex items-center gap-2">
-                  <Users className="w-4.5 h-4.5 text-[#8C6239]" />
-                  รายชื่อทีมงานทั้งหมด
-                </CardTitle>
-                <CardDescription className="text-xs text-[#827160]">
-                  เรียงลำดับตาม: ตำแหน่ง → ระดับ → วันเริ่มงาน
-                </CardDescription>
+          <AdminPageSection
+            title="รายชื่อทีมงานทั้งหมด"
+            description="เรียงลำดับตาม: ตำแหน่ง → ระดับ → วันเริ่มงาน"
+            actions={
+              <div className="w-full sm:w-64">
+                <AdminSearch
+                  value={filterQuery}
+                  onChange={setFilterQuery}
+                  placeholder="ค้นหาชื่อเล่น / Discord..."
+                />
               </div>
-              <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
-                <div className="relative w-full sm:w-64">
-                  <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-3" />
-                  <Input
-                    value={filterQuery}
-                    onChange={e => setFilterQuery(e.target.value)}
-                    placeholder="ค้นหาชื่อเล่น / Discord..."
-                    className="pl-9 bg-[#FAF5EE] dark:bg-[#25201C] border-[#EFE7DC] dark:border-[#3E3229] rounded-xl h-9 text-xs focus-visible:ring-[#8C6239]"
-                  />
-                  {filterQuery && (
-                    <button onClick={() => setFilterQuery('')} className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground">
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            </CardHeader>
+            }
+          >
+            <AdminDataTable>
+              <AdminTable>
+                <AdminTableHeader>
+                  <AdminTableRow>
+                    <AdminTableHead className="w-[220px]">สมาชิก</AdminTableHead>
+                    <AdminTableHead>ชื่อเล่น</AdminTableHead>
+                    <AdminTableHead>ตำแหน่ง</AdminTableHead>
+                    <AdminTableHead>ระดับ</AdminTableHead>
+                    <AdminTableHead>วันเริ่มงาน / อายุ</AdminTableHead>
+                    <AdminTableHead>การฝึกงาน</AdminTableHead>
+                    <AdminTableHead className="text-right">จัดการ</AdminTableHead>
+                  </AdminTableRow>
+                </AdminTableHeader>
+                <AdminTableBody>
+                  {loading ? (
+                    <AdminTableRow><AdminTableCell colSpan={7} className="text-center py-12 text-xs text-[var(--admin-text-muted)]"><Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-[var(--admin-accent-primary)]" />กำลังโหลดทีมงาน...</AdminTableCell></AdminTableRow>
+                  ) : sortedAndFilteredMembers.length === 0 ? (
+                    <AdminTableRow>
+                      <AdminTableCell colSpan={7} className="p-4">
+                        <AdminEmptyState icon={Users} title="ไม่พบข้อมูลทีมงาน" />
+                      </AdminTableCell>
+                    </AdminTableRow>
+                  ) : sortedAndFilteredMembers.map(m => {
+                    const isIntern = m.intern_start_at !== null;
+                    const hasColor = m.staff_positions?.color;
+                    return (
+                      <AdminTableRow key={m.id}>
+                        <AdminTableCell>
+                          <div className="flex items-center gap-3">
+                            <img
+                              src={m.discord_user?.avatar_url || "https://cdn.discordapp.com/embed/avatars/0.png"}
+                              alt="Discord Avatar"
+                              className="w-9 h-9 rounded-full border border-[var(--admin-border-default)] shrink-0 object-cover shadow-sm"
+                            />
+                            <div className="flex flex-col min-w-0">
+                              <span className="font-bold text-xs truncate text-[var(--admin-text-primary)]">{m.discord_user?.display_name || '—'}</span>
+                              <div className="flex items-center gap-1 min-w-0">
+                                <span className="text-xs text-[var(--admin-text-muted)] truncate">@{m.discord_user?.username || m.discord_id}</span>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    navigator.clipboard.writeText(m.discord_id);
+                                    toast({ title: 'คัดลอก Member ID สำเร็จ', description: `ID: ${m.discord_id}` });
+                                  }}
+                                  title="คัดลอก Discord ID สมาชิก"
+                                  className="text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-primary)] transition-colors p-0.5 cursor-pointer shrink-0"
+                                >
+                                  <Copy className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </AdminTableCell>
 
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader className="bg-[#FAF6F0]/70 dark:bg-[#25201C]/60">
-                    <TableRow className="text-xs font-bold border-b border-[#F0E8DC] dark:border-[#382F28]">
-                      <TableHead className="pl-6 w-[220px] text-xs font-bold text-[#827160]">สมาชิก</TableHead>
-                      <TableHead className="text-xs font-bold text-[#827160]">ชื่อเล่น</TableHead>
-                      <TableHead className="text-xs font-bold text-[#827160]">ตำแหน่ง</TableHead>
-                      <TableHead className="text-xs font-bold text-[#827160]">ระดับ</TableHead>
-                      <TableHead className="text-xs font-bold text-[#827160]">วันเริ่มงาน / อายุ</TableHead>
-                      <TableHead className="text-xs font-bold text-[#827160]">การฝึกงาน</TableHead>
-                      <TableHead className="text-right pr-6 text-xs font-bold text-[#827160]">จัดการ</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {loading ? (
-                      <TableRow><TableCell colSpan={7} className="text-center py-12 text-xs text-muted-foreground"><Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-[#8C6239]" />กำลังโหลดทีมงาน...</TableCell></TableRow>
-                    ) : sortedAndFilteredMembers.length === 0 ? (
-                      <TableRow><TableCell colSpan={7} className="text-center py-12 text-xs text-muted-foreground">ไม่พบข้อมูลทีมงาน</TableCell></TableRow>
-                    ) : sortedAndFilteredMembers.map(m => {
-                      const isIntern = m.intern_start_at !== null;
-                      const hasColor = m.staff_positions?.color;
-                      return (
-                        <TableRow key={m.id} className="hover:bg-[#FAF6F0]/40 dark:hover:bg-[#25201C]/40 transition-colors text-xs border-b border-[#F4EEE5] dark:border-[#2D2520]">
-                          <TableCell className="pl-6 py-3">
-                            <div className="flex items-center gap-3">
-                              <img
-                                src={m.discord_user?.avatar_url || "https://cdn.discordapp.com/embed/avatars/0.png"}
-                                alt="Discord Avatar"
-                                className="w-9 h-9 rounded-full border border-[#EFE7DC] dark:border-[#382F28] shrink-0 object-cover shadow-sm"
-                              />
-                              <div className="flex flex-col min-w-0">
-                                <span className="font-bold text-xs truncate text-foreground">{m.discord_user?.display_name || '—'}</span>
-                                <div className="flex items-center gap-1 min-w-0">
-                                  <span className="text-[11px] text-muted-foreground truncate">@{m.discord_user?.username || m.discord_id}</span>
+                        <AdminTableCell className="font-bold text-xs">{m.nickname || '-'}</AdminTableCell>
+
+                        {/* ตำแหน่ง: badge only (no copy button) */}
+                        <AdminTableCell>
+                          <Badge 
+                            className="text-xs font-semibold py-0.5 px-2.5 rounded-[var(--admin-radius-badge)] shadow-sm"
+                            style={{ 
+                              backgroundColor: hasColor ? `${hasColor}15` : 'rgba(140, 98, 57, 0.1)',
+                              color: hasColor || '#8C6239',
+                              border: `1px solid ${hasColor ? `${hasColor}40` : '#8C623940'}`
+                            }}
+                          >
+                            {m.staff_positions?.name || 'ไม่มี'}
+                          </Badge>
+                        </AdminTableCell>
+
+                        {/* ระดับ: badge only (no copy button) */}
+                        <AdminTableCell>
+                          <Badge variant="outline" className="text-xs font-medium border-[var(--admin-border-default)] py-0.5 px-2.5 rounded-[var(--admin-radius-badge)] bg-[var(--admin-surface-subtle)]">
+                            {m.staff_levels?.name || 'ไม่มี'}
+                          </Badge>
+                        </AdminTableCell>
+
+                        {/* วันเริ่มงาน / อายุ: Strictly joined_at */}
+                        <AdminTableCell className="text-xs">
+                          {(() => {
+                            const joinedDate = new Date(m.joined_at);
+                            const unixTimestamp = Math.floor(joinedDate.getTime() / 1000);
+                            return (
+                              <div className="space-y-0.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-semibold text-[var(--admin-text-primary)]">
+                                    {joinedDate.toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' })}
+                                  </span>
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      navigator.clipboard.writeText(m.discord_id);
-                                      toast({ title: 'คัดลอก Member ID สำเร็จ', description: `ID: ${m.discord_id}` });
+                                      navigator.clipboard.writeText(String(unixTimestamp));
+                                      toast({ title: 'คัดลอก Unix Timestamp สำเร็จ', description: `Timestamp: ${unixTimestamp}` });
                                     }}
-                                    title="คัดลอก Discord ID สมาชิก"
-                                    className="text-muted-foreground hover:text-[#8C6239] transition-colors p-0.5 cursor-pointer shrink-0"
+                                    title="คัดลอก Unix Timestamp ของวันเริ่มงาน (joined_at)"
+                                    className="text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-primary)] transition-colors p-0.5 cursor-pointer shrink-0"
                                   >
                                     <Copy className="w-3 h-3" />
                                   </button>
                                 </div>
+                                <div className="text-xs text-[var(--admin-text-muted)] font-medium">
+                                  <span>อายุ: {calculateDuration(m)}</span>
+                                </div>
                               </div>
-                            </div>
-                          </TableCell>
+                            );
+                          })()}
+                        </AdminTableCell>
 
-                          <TableCell className="font-bold text-xs py-3">{m.nickname || '-'}</TableCell>
-
-                          {/* ตำแหน่ง: badge only (no copy button) */}
-                          <TableCell className="py-3">
-                            <Badge 
-                              className="text-xs font-semibold py-0.5 px-2.5 rounded-xl shadow-sm"
-                              style={{ 
-                                backgroundColor: hasColor ? `${hasColor}15` : 'rgba(140, 98, 57, 0.1)',
-                                color: hasColor || '#8C6239',
-                                border: `1px solid ${hasColor ? `${hasColor}40` : '#8C623940'}`
-                              }}
-                            >
-                              {m.staff_positions?.name || 'ไม่มี'}
-                            </Badge>
-                          </TableCell>
-
-                          {/* ระดับ: badge only (no copy button) */}
-                          <TableCell className="py-3">
-                            <Badge variant="outline" className="text-xs font-medium border-[#EFE7DC] dark:border-[#382F28] py-0.5 px-2.5 rounded-xl bg-background/60">
-                              {m.staff_levels?.name || 'ไม่มี'}
-                            </Badge>
-                          </TableCell>
-
-                          {/* วันเริ่มงาน / อายุ: Strictly joined_at */}
-                          <TableCell className="text-xs py-3">
-                            {(() => {
-                              const joinedDate = new Date(m.joined_at);
-                              const unixTimestamp = Math.floor(joinedDate.getTime() / 1000);
-                              return (
-                                <div className="space-y-0.5">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="font-semibold text-foreground">
-                                      {joinedDate.toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' })}
-                                    </span>
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        navigator.clipboard.writeText(String(unixTimestamp));
-                                        toast({ title: 'คัดลอก Unix Timestamp สำเร็จ', description: `Timestamp: ${unixTimestamp}` });
-                                      }}
-                                      title="คัดลอก Unix Timestamp ของวันเริ่มงาน (joined_at)"
-                                      className="text-muted-foreground hover:text-[#8C6239] transition-colors p-0.5 cursor-pointer shrink-0"
-                                    >
-                                      <Copy className="w-3 h-3" />
-                                    </button>
-                                  </div>
-                                  <div className="text-[11px] text-muted-foreground font-medium">
-                                    <span>อายุ: {calculateDuration(m)}</span>
-                                  </div>
-                                </div>
-                              );
-                            })()}
-                          </TableCell>
-
-                          {/* การฝึกงาน: includes copy button for intern_start_at timestamp */}
-                          <TableCell className="text-xs py-3">
-                            {isIntern ? (
-                              <div className="flex flex-col gap-0.5">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-semibold text-[#8C6239] dark:text-[#D4B28C] text-xs">
-                                    {calculateInternship(m.intern_start_at, m.intern_end_at)}
-                                  </span>
-                                  {m.intern_start_at && (
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        const internUnix = Math.floor(new Date(m.intern_start_at!).getTime() / 1000);
-                                        navigator.clipboard.writeText(String(internUnix));
-                                        toast({ title: 'คัดลอก Unix Timestamp ฝึกงานสำเร็จ', description: `Timestamp: ${internUnix}` });
-                                      }}
-                                      title="คัดลอก Unix Timestamp ของวันเริ่มฝึกงาน"
-                                      className="text-muted-foreground hover:text-[#8C6239] transition-colors p-0.5 cursor-pointer shrink-0"
-                                    >
-                                      <Copy className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                </div>
-                                <span className="text-[11px] text-muted-foreground">
-                                  {new Date(m.intern_start_at!).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' })}
-                                  {' - '}
-                                  {m.intern_end_at ? new Date(m.intern_end_at).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : 'ปัจจุบัน'}
+                        {/* การฝึกงาน: includes copy button for intern_start_at timestamp */}
+                        <AdminTableCell className="text-xs">
+                          {isIntern ? (
+                            <div className="flex flex-col gap-0.5">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-semibold text-[var(--admin-accent-primary)] text-xs">
+                                  {calculateInternship(m.intern_start_at, m.intern_end_at)}
                                 </span>
+                                {m.intern_start_at && (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const internUnix = Math.floor(new Date(m.intern_start_at!).getTime() / 1000);
+                                      navigator.clipboard.writeText(String(internUnix));
+                                      toast({ title: 'คัดลอก Unix Timestamp ฝึกงานสำเร็จ', description: `Timestamp: ${internUnix}` });
+                                    }}
+                                    title="คัดลอก Unix Timestamp ของวันเริ่มฝึกงาน"
+                                    className="text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-primary)] transition-colors p-0.5 cursor-pointer shrink-0"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                  </button>
+                                )}
                               </div>
-                            ) : (
-                              <span className="text-muted-foreground text-xs font-medium">-</span>
-                            )}
-                          </TableCell>
-
-                          <TableCell className="text-right pr-6 py-3">
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                size="icon" variant="ghost"
-                                className="h-8 w-8 text-muted-foreground hover:text-[#8C6239] hover:bg-[#FAF5EE] dark:hover:bg-[#25201C] rounded-xl cursor-pointer"
-                                onClick={() => handleOpenTimeline(m)}
-                                title="ดู Timeline การทำงาน"
-                              >
-                                <Activity className="w-3.5 h-3.5" />
-                              </Button>
-                              <Button
-                                size="icon" variant="ghost"
-                                className="h-8 w-8 text-muted-foreground hover:text-indigo-600 hover:bg-[#FAF5EE] dark:hover:bg-[#25201C] rounded-xl cursor-pointer"
-                                onClick={() => handleOpenEditMember(m)}
-                                title="แก้ไขข้อมูลทีมงาน"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </Button>
-                              {isOwner && (
-                                <Button
-                                  size="icon" variant="ghost"
-                                  className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl cursor-pointer"
-                                  onClick={() => handleDeleteMember(m)}
-                                  title="ลบทีมงาน"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </Button>
-                              )}
+                              <span className="text-xs text-[var(--admin-text-muted)]">
+                                {new Date(m.intern_start_at!).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' })}
+                                {' - '}
+                                {m.intern_end_at ? new Date(m.intern_end_at).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : 'ปัจจุบัน'}
+                              </span>
                             </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
+                          ) : (
+                            <span className="text-[var(--admin-text-muted)] text-xs font-medium">-</span>
+                          )}
+                        </AdminTableCell>
+
+                        <AdminTableCell className="text-right">
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              size="icon" variant="ghost"
+                              className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-primary)] hover:bg-[var(--admin-surface-hover)] rounded-[var(--admin-radius-control)] cursor-pointer"
+                              onClick={() => handleOpenTimeline(m)}
+                              title="ดู Timeline การทำงาน"
+                            >
+                              <Activity className="w-3.5 h-3.5" />
+                            </Button>
+                            <Button
+                              size="icon" variant="ghost"
+                              className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-status-info-text)] hover:bg-[var(--admin-surface-hover)] rounded-[var(--admin-radius-control)] cursor-pointer"
+                              onClick={() => handleOpenEditMember(m)}
+                              title="แก้ไขข้อมูลทีมงาน"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </Button>
+                            {isOwner && (
+                              <Button
+                                size="icon" variant="ghost"
+                                className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)] rounded-[var(--admin-radius-control)] cursor-pointer"
+                                onClick={() => handleDeleteMember(m)}
+                                title="ลบทีมงาน"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                        </AdminTableCell>
+                      </AdminTableRow>
+                    );
+                  })}
+                </AdminTableBody>
+              </AdminTable>
+            </AdminDataTable>
+          </AdminPageSection>
         </TabsContent>
 
         {/* TAB 2: POSITIONS CRUD */}
         <TabsContent value="positions" className="space-y-4">
-          <Card className="border-2 border-[#F4EEE5] dark:border-[#382F28] bg-white dark:bg-[#1E1B18] shadow-sm rounded-3xl overflow-hidden">
-            <CardHeader className="pb-3 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-base font-bold text-[#4E3F30] dark:text-[#E8E1D9] flex items-center gap-2">
-                  <Settings className="w-4.5 h-4.5 text-[#8C6239]" />
-                  ระบบตำแหน่ง (Positions)
-                </CardTitle>
-                <CardDescription className="text-xs text-[#827160]">
-                  ลากและวาง (Drag & Drop) เพื่อเปลี่ยนลำดับตำแหน่งในระบบ (มีผลกับการเรียงข้อมูลสตาฟและสิทธิ์)
-                </CardDescription>
-              </div>
-              <Button onClick={handleOpenAddPos} size="sm" className="gap-1.5 h-9 rounded-xl bg-[#8C6239] hover:bg-[#74502D] text-white font-medium cursor-pointer">
+          <AdminPageSection
+            title="ระบบตำแหน่ง (Positions)"
+            description="ลากและวาง (Drag & Drop) เพื่อเปลี่ยนลำดับตำแหน่งในระบบ (มีผลกับการเรียงข้อมูลสตาฟและสิทธิ์)"
+            actions={
+              <Button onClick={handleOpenAddPos} size="sm" className="gap-1.5 h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white font-medium cursor-pointer">
                 <Plus className="w-4 h-4 text-white" /> เพิ่มตำแหน่ง
               </Button>
-            </CardHeader>
-            <CardContent className="p-0">
+            }
+          >
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] overflow-hidden">
               <DragDropContext onDragEnd={onDragEndPositions}>
                 <Droppable droppableId="positions-list">
                   {(provided) => (
-                    <div {...provided.droppableProps} ref={provided.innerRef} className="divide-y divide-[#F4EEE5] dark:divide-[#2D2520]">
+                    <div {...provided.droppableProps} ref={provided.innerRef} className="divide-y divide-[var(--admin-border-subtle)]">
                       {positions.length === 0 ? (
-                        <div className="p-8 text-center text-xs text-muted-foreground">ไม่มีตำแหน่งในระบบ</div>
+                        <div className="p-8 text-center text-xs text-[var(--admin-text-muted)]">ไม่มีตำแหน่งในระบบ</div>
                       ) : positions.map((pos, idx) => (
                         <Draggable key={pos.id} draggableId={pos.id} index={idx} isDragDisabled={!isOwner}>
                           {(provided, snapshot) => (
                             <div
                               ref={provided.innerRef}
                               {...provided.draggableProps}
-                              className={`flex items-center justify-between p-4 ${snapshot.isDragging ? 'bg-[#FAF6F0] dark:bg-[#25201C] shadow-md' : 'hover:bg-[#FAF6F0]/40 dark:hover:bg-[#25201C]/40'} transition-all`}
+                              className={`flex items-center justify-between p-4 ${snapshot.isDragging ? 'bg-[var(--admin-surface-hover)] shadow-md' : 'hover:bg-[var(--admin-surface-hover)]'} transition-all`}
                             >
                               <div className="flex items-center gap-3">
                                 {isOwner && (
-                                  <div {...provided.dragHandleProps} className="text-muted-foreground hover:text-foreground shrink-0 cursor-grab active:cursor-grabbing p-1 rounded-lg hover:bg-muted/60">
+                                  <div {...provided.dragHandleProps} className="text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)] shrink-0 cursor-grab active:cursor-grabbing p-1 rounded-[var(--admin-radius-control)] hover:bg-[var(--admin-surface-subtle)]">
                                     <GripVertical className="w-4 h-4" />
                                   </div>
                                 )}
-                                <span className="text-xs font-mono font-bold text-muted-foreground w-6">#{pos.display_order}</span>
+                                <span className="text-xs font-mono font-bold text-[var(--admin-text-muted)] w-6">#{pos.display_order}</span>
                                 <Badge 
-                                  className="text-xs font-bold px-3 py-1 rounded-xl shadow-sm"
+                                  className="text-xs font-bold px-3 py-1 rounded-[var(--admin-radius-badge)] shadow-sm"
                                   style={{ 
                                     backgroundColor: pos.color ? `${pos.color}15` : 'rgba(140, 98, 57, 0.1)',
                                     color: pos.color || '#8C6239',
@@ -1160,19 +1148,19 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                                 >
                                   {pos.name}
                                 </Badge>
-                                <span className="text-xs text-muted-foreground font-mono bg-muted/40 px-2 py-0.5 rounded-lg border border-border/40">
+                                <span className="text-xs text-[var(--admin-text-muted)] font-mono bg-[var(--admin-surface-subtle)] px-2 py-0.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)]">
                                   Role ID: {pos.discord_role_id}
                                 </span>
                               </div>
 
                               <div className="flex items-center gap-2">
-                                <Badge variant={pos.is_active ? 'default' : 'secondary'} className={cn('text-[10px] font-bold px-2.5 py-0.5 rounded-full', pos.is_active ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' : 'bg-muted text-muted-foreground')}>
+                                <AdminStatusBadge variant={pos.is_active ? 'success' : 'neutral'}>
                                   {pos.is_active ? 'ใช้งาน' : 'ปิด'}
-                                </Badge>
-                                <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-indigo-600 hover:bg-[#FAF5EE] dark:hover:bg-[#25201C] rounded-xl cursor-pointer" onClick={() => handleOpenEditPos(pos)}>
+                                </AdminStatusBadge>
+                                <Button size="icon" variant="ghost" className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-status-info-text)] hover:bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-control)] cursor-pointer" onClick={() => handleOpenEditPos(pos)}>
                                   <Edit2 className="w-3.5 h-3.5" />
                                 </Button>
-                                <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl cursor-pointer" onClick={() => handleDeletePos(pos.id)}>
+                                <Button size="icon" variant="ghost" className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)] rounded-[var(--admin-radius-control)] cursor-pointer" onClick={() => handleDeletePos(pos.id)}>
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </Button>
                               </div>
@@ -1185,77 +1173,69 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                   )}
                 </Droppable>
               </DragDropContext>
-            </CardContent>
-          </Card>
+            </div>
+          </AdminPageSection>
         </TabsContent>
 
         {/* TAB 3: LEVELS CRUD */}
         <TabsContent value="levels" className="space-y-4">
-          <Card className="border-2 border-[#F4EEE5] dark:border-[#382F28] bg-white dark:bg-[#1E1B18] shadow-sm rounded-3xl overflow-hidden">
-            <CardHeader className="pb-3 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-base font-bold text-[#4E3F30] dark:text-[#E8E1D9] flex items-center gap-2">
-                  <Activity className="w-4.5 h-4.5 text-[#8C6239]" />
-                  ระบบระดับ (Levels)
-                </CardTitle>
-                <CardDescription className="text-xs text-[#827160]">
-                  ระดับงานของสตาฟที่ผูกกับยศตกแต่งของ Discord Role โดยตรง
-                </CardDescription>
-              </div>
-              <Button onClick={handleOpenAddLevel} size="sm" className="gap-1.5 h-9 rounded-xl bg-[#8C6239] hover:bg-[#74502D] text-white font-medium cursor-pointer">
+          <AdminPageSection
+            title="ระบบระดับ (Levels)"
+            description="ระดับงานของสตาฟที่ผูกกับยศตกแต่งของ Discord Role โดยตรง"
+            actions={
+              <Button onClick={handleOpenAddLevel} size="sm" className="gap-1.5 h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white font-medium cursor-pointer">
                 <Plus className="w-4 h-4 text-white" /> เพิ่มระดับ
               </Button>
-            </CardHeader>
-            <CardContent className="p-0">
-              <div className="divide-y divide-[#F4EEE5] dark:divide-[#2D2520]">
-                {levels.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-muted-foreground">ไม่มีระดับงานในระบบ</div>
-                ) : levels.map((lvl) => {
-                  const nextLvl = levels.find(l => l.id === lvl.next_level_id);
-                  const prevLvl = levels.find(l => l.id === lvl.prev_level_id);
-                  return (
-                    <div key={lvl.id} className="flex items-center justify-between p-4 hover:bg-[#FAF6F0]/40 dark:hover:bg-[#25201C]/40 transition-colors">
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-3">
-                          <span className="font-bold text-xs text-foreground">{lvl.name}</span>
-                          <span className="text-xs text-muted-foreground font-mono bg-muted/40 px-2 py-0.5 rounded-lg border border-border/40">
-                            Role ID: {lvl.discord_role_id || 'ไม่ผูกยศ'}
-                          </span>
-                        </div>
-                        <div className="flex gap-2 items-center text-[11px] text-muted-foreground font-medium">
-                          <span>เลื่อนขึ้น: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{nextLvl ? nextLvl.name : 'ไม่มี'}</strong></span>
-                          <span>•</span>
-                          <span>ลดลง: <strong className="text-rose-600 dark:text-rose-400 font-bold">{prevLvl ? prevLvl.name : 'ไม่มี'}</strong></span>
-                        </div>
+            }
+          >
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] overflow-hidden divide-y divide-[var(--admin-border-subtle)]">
+              {levels.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[var(--admin-text-muted)]">ไม่มีระดับงานในระบบ</div>
+              ) : levels.map((lvl) => {
+                const nextLvl = levels.find(l => l.id === lvl.next_level_id);
+                const prevLvl = levels.find(l => l.id === lvl.prev_level_id);
+                return (
+                  <div key={lvl.id} className="flex items-center justify-between p-4 hover:bg-[var(--admin-surface-hover)] transition-colors">
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center gap-3">
+                        <span className="font-bold text-xs text-[var(--admin-text-primary)]">{lvl.name}</span>
+                        <span className="text-xs text-[var(--admin-text-muted)] font-mono bg-[var(--admin-surface-subtle)] px-2 py-0.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)]">
+                          Role ID: {lvl.discord_role_id || 'ไม่ผูกยศ'}
+                        </span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant={lvl.is_active ? 'default' : 'secondary'} className={cn('text-[10px] font-bold px-2.5 py-0.5 rounded-full', lvl.is_active ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' : 'bg-muted text-muted-foreground')}>
-                          {lvl.is_active ? 'ใช้งาน' : 'ปิด'}
-                        </Badge>
-                        <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-indigo-600 hover:bg-[#FAF5EE] dark:hover:bg-[#25201C] rounded-xl cursor-pointer" onClick={() => handleOpenEditLevel(lvl)}>
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl cursor-pointer" onClick={() => handleDeleteLevel(lvl.id)}>
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
+                      <div className="flex gap-2 items-center text-xs text-[var(--admin-text-muted)] font-medium">
+                        <span>เลื่อนขึ้น: <strong className="text-[var(--admin-status-success-text)] font-bold">{nextLvl ? nextLvl.name : 'ไม่มี'}</strong></span>
+                        <span>•</span>
+                        <span>ลดลง: <strong className="text-[var(--admin-status-danger-text)] font-bold">{prevLvl ? prevLvl.name : 'ไม่มี'}</strong></span>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
+                    <div className="flex items-center gap-2">
+                      <AdminStatusBadge variant={lvl.is_active ? 'success' : 'neutral'}>
+                        {lvl.is_active ? 'ใช้งาน' : 'ปิด'}
+                      </AdminStatusBadge>
+                      <Button size="icon" variant="ghost" className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-status-info-text)] hover:bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-control)] cursor-pointer" onClick={() => handleOpenEditLevel(lvl)}>
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)] rounded-[var(--admin-radius-control)] cursor-pointer" onClick={() => handleDeleteLevel(lvl.id)}>
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </AdminPageSection>
         </TabsContent>
       </Tabs>
 
       {/* DIALOG 1: ADD/EDIT STAFF */}
       <Dialog open={memberDialogOpen} onOpenChange={setMemberDialogOpen}>
-        <DialogContent className="max-w-md bg-[#FDFBF7] dark:bg-[hsl(var(--card))] border-[#EAD8C8] dark:border-[#2D2520] rounded-3xl">
+        <DialogContent className="max-w-md bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-modal)]">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-[#8C6239] dark:text-[#EAD8C8]">
+            <DialogTitle className="text-lg font-bold text-[var(--admin-text-primary)]">
               {selectedMember ? 'แก้ไขข้อมูลทีมงาน' : 'เพิ่มทีมงานเข้าระบบ'}
             </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               กรอกข้อมูลเพื่อเชื่อมต่อบัญชีกับ Discord Server และเพิ่มบทบาท/สิทธิ์
             </DialogDescription>
           </DialogHeader>
@@ -1268,15 +1248,15 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                 <Popover open={profileComboboxOpen} onOpenChange={setProfileComboboxOpen}>
                   <PopoverTrigger asChild>
                     <Button variant="outline" role="combobox" aria-expanded={profileComboboxOpen}
-                      className="w-full justify-between h-9 border-latte/40 rounded-xl font-normal">
+                      className="w-full justify-between h-9 border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] font-normal">
                       {selectedDiscordUser ? (
                         <div className="flex items-center gap-2 min-w-0">
                           <img src={selectedDiscordUser.avatar_url} alt="" className="w-5 h-5 rounded-full shrink-0" />
                           <span className="truncate">{selectedDiscordUser.display_name}</span>
-                          <span className="text-xs text-muted-foreground font-mono shrink-0">@{selectedDiscordUser.username}</span>
+                          <span className="text-xs text-[var(--admin-text-muted)] font-mono shrink-0">@{selectedDiscordUser.username}</span>
                         </div>
                       ) : (
-                        <span className="text-muted-foreground">เลือกผู้ใช้ Discord...</span>
+                        <span className="text-[var(--admin-text-muted)]">เลือกผู้ใช้ Discord...</span>
                       )}
                       <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>
@@ -1286,7 +1266,7 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                       <div className="flex items-center border-b px-3">
                         <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
                         <input
-                          className="flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
+                          className="flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-[var(--admin-text-muted)]"
                           placeholder="ค้นหาชื่อหรือ Discord ID..."
                           value={profileSearchQuery}
                           onChange={(e) => setProfileSearchQuery(e.target.value)}
@@ -1313,13 +1293,13 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                               {profile.avatar_url ? (
                                 <img src={profile.avatar_url} alt="" className="w-6 h-6 rounded-full shrink-0" />
                               ) : (
-                                <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center text-xs shrink-0">👤</div>
+                                <div className="w-6 h-6 rounded-full bg-[var(--admin-accent-soft)] flex items-center justify-center text-xs shrink-0">👤</div>
                               )}
                               <div className="min-w-0 flex-1">
                                 <p className="text-xs font-medium truncate">{profile.username}</p>
-                                <p className="text-[10px] text-muted-foreground font-mono">{profile.discord_id}</p>
+                                <p className="text-xs text-[var(--admin-text-muted)] font-mono">{profile.discord_id}</p>
                                 {profile.discord_username && (
-                                  <p className="text-[10px] text-muted-foreground">@{profile.discord_username}</p>
+                                  <p className="text-xs text-[var(--admin-text-muted)]">@{profile.discord_username}</p>
                                 )}
                               </div>
                             </CommandItem>
@@ -1331,7 +1311,7 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                 </Popover>
               </div>
             ) : (
-              <div className="flex items-center gap-3 p-2 bg-cream/10 border border-latte/20 rounded-xl">
+              <div className="flex items-center gap-3 p-2.5 bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)]">
                 <img
                   src={selectedMember.discord_user?.avatar_url || "https://cdn.discordapp.com/embed/avatars/0.png"}
                   alt="Discord Avatar"
@@ -1339,7 +1319,7 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                 />
                 <div className="flex flex-col">
                   <span className="font-bold text-sm">{selectedMember.discord_user?.display_name}</span>
-                  <span className="text-xs text-muted-foreground">@{selectedMember.discord_user?.username}</span>
+                  <span className="text-xs text-[var(--admin-text-muted)]">@{selectedMember.discord_user?.username}</span>
                 </div>
               </div>
             )}
@@ -1350,7 +1330,7 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                 value={memberForm.nickname}
                 onChange={e => setMemberForm(prev => ({ ...prev, nickname: e.target.value }))}
                 placeholder="เช่น พี่หมี"
-                className="h-9 border-latte/40 rounded-xl"
+                className="h-9 border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)]"
               />
             </div>
 
@@ -1401,13 +1381,13 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
             </div>
 
             {selectedMember && selectedMember.level_id !== memberForm.level_id && (
-              <div className="space-y-1 p-2 bg-yellow-50/5 border border-yellow-300/30 rounded-xl animate-pulse">
-                <Label className="text-xs text-yellow-600 font-bold">ระบุเหตุผลในการเปลี่ยนระดับ</Label>
+              <div className="space-y-1 p-2.5 bg-[var(--admin-status-warning-bg)] border border-[var(--admin-status-warning-border)] rounded-[var(--admin-radius-control)]">
+                <Label className="text-xs text-[var(--admin-status-warning-text)] font-bold">ระบุเหตุผลในการเปลี่ยนระดับ</Label>
                 <Input
                   value={memberForm.level_change_reason}
                   onChange={e => setMemberForm(prev => ({ ...prev, level_change_reason: e.target.value }))}
                   placeholder="เช่น ผลงานโดดเด่นประจำเดือน / ผ่านฝึกงาน"
-                  className="h-9 border-yellow-300/30 rounded-xl focus:ring-yellow-300"
+                  className="h-9 border-[var(--admin-status-warning-border)] rounded-[var(--admin-radius-control)]"
                 />
               </div>
             )}
@@ -1415,7 +1395,7 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
             <div className="space-y-1">
               <div className="flex justify-between items-center">
                 <Label className="text-xs">ข้อความต้อนรับ</Label>
-                <span className="text-[10px] text-muted-foreground">{memberForm.notes.length}/100</span>
+                <span className="text-xs text-[var(--admin-text-muted)]">{memberForm.notes.length}/100</span>
               </div>
               <Textarea
                 value={memberForm.notes}
@@ -1426,14 +1406,14 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                 }}
                 maxLength={100}
                 placeholder="กรอกข้อความต้อนรับ..."
-                className="border-latte/40 rounded-xl h-16"
+                className="border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] h-16"
               />
             </div>
           </div>
 
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setMemberDialogOpen(false)} className="rounded-xl">ยกเลิก</Button>
-            <Button onClick={handleSubmitMember} disabled={submittingMember} className="gap-2 rounded-xl">
+            <Button variant="ghost" onClick={() => setMemberDialogOpen(false)} className="h-9 rounded-[var(--admin-radius-control)]">ยกเลิก</Button>
+            <Button onClick={handleSubmitMember} disabled={submittingMember} className="gap-2 h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white">
               {submittingMember && <Loader2 className="w-4 h-4 animate-spin" />}
               <Save className="w-4 h-4" />
               บันทึกข้อมูล
@@ -1444,40 +1424,40 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
 
       {/* DIALOG 2: TIMELINE VIEW */}
       <Dialog open={timelineDialogOpen} onOpenChange={setTimelineDialogOpen}>
-        <DialogContent className="max-w-md bg-[#FDFBF7] dark:bg-[hsl(var(--card))] border-[#EAD8C8] dark:border-[#2D2520] rounded-3xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-md bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-modal)] max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-2">
-              <History className="w-5 h-5 text-indigo-500" />
+            <DialogTitle className="text-lg font-bold text-[var(--admin-text-primary)] flex items-center gap-2">
+              <History className="w-5 h-5 text-[var(--admin-status-info-text)]" />
               Timeline การทำงาน
             </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               บันทึกประวัติการเปลี่ยนตำแหน่ง เลื่อนระดับ พักงาน และลาออกของ {selectedMember?.nickname || selectedMember?.discord_user?.display_name}
             </DialogDescription>
           </DialogHeader>
 
           <div className="py-4">
             {loadingTimeline ? (
-              <div className="text-center py-6 text-sm text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />กำลังโหลดประวัติ...</div>
+              <div className="text-center py-6 text-sm text-[var(--admin-text-muted)]"><Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />กำลังโหลดประวัติ...</div>
             ) : selectedTimeline.length === 0 ? (
-              <div className="text-center py-6 text-sm text-muted-foreground">ไม่มีประวัติกิจกรรมของสมาชิกรายนี้</div>
+              <div className="text-center py-6 text-sm text-[var(--admin-text-muted)]">ไม่มีประวัติกิจกรรมของสมาชิกรายนี้</div>
             ) : (
-              <div className="relative pl-6 border-l border-latte/40 dark:border-coffee/40 space-y-6">
+              <div className="relative pl-6 border-l border-[var(--admin-border-default)] space-y-6">
                 {selectedTimeline.map(ev => (
                   <div key={ev.id} className="relative">
                     {/* Timeline dot */}
-                    <div className="absolute -left-[30px] top-1.5 w-2 h-2 rounded-full bg-primary ring-4 ring-cream dark:ring-card shrink-0" />
+                    <div className="absolute -left-[30px] top-1.5 w-2 h-2 rounded-full bg-[var(--admin-accent-primary)] ring-4 ring-[var(--admin-surface-section)] shrink-0" />
                     
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
-                        <Badge variant="outline" className="text-[9px] uppercase tracking-wider">
+                        <Badge variant="outline" className="text-xs uppercase tracking-wider">
                           {ev.event_type}
                         </Badge>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs text-[var(--admin-text-muted)]">
                           {new Date(ev.created_at).toLocaleString('th-TH', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
-                      <p className="text-xs font-semibold text-foreground leading-relaxed">{ev.details}</p>
-                      <span className="text-[9px] text-muted-foreground block">
+                      <p className="text-xs font-semibold text-[var(--admin-text-primary)] leading-relaxed">{ev.details}</p>
+                      <span className="text-xs text-[var(--admin-text-muted)] block">
                         ดำเนินการโดย: {ev.profiles?.username || 'ระบบอัตโนมัติ'}
                       </span>
                     </div>
@@ -1491,53 +1471,53 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
 
       {/* DIALOG 3: AUDIT LOGS */}
       <Dialog open={auditLogDialogOpen} onOpenChange={setAuditLogDialogOpen}>
-        <DialogContent className="max-w-2xl bg-[#FDFBF7] dark:bg-[hsl(var(--card))] border-[#EAD8C8] dark:border-[#2D2520] rounded-3xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-modal)] max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-2">
-              <History className="w-5 h-5 text-amber-500" />
+            <DialogTitle className="text-lg font-bold text-[var(--admin-text-primary)] flex items-center gap-2">
+              <History className="w-5 h-5 text-[var(--admin-accent-primary)]" />
               ประวัติระบบบสตาฟ (Audit Logs)
             </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               การเปลี่ยนแปลงข้อมูลสตาฟ ตำแหน่ง และระดับทุกจุดจะถูกบันทึกที่นี่
             </DialogDescription>
           </DialogHeader>
 
           <div className="py-2">
             {loadingAuditLogs ? (
-              <div className="text-center py-6 text-sm text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />กำลังโหลดประวัติระบบ...</div>
+              <div className="text-center py-6 text-sm text-[var(--admin-text-muted)]"><Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />กำลังโหลดประวัติระบบ...</div>
             ) : auditLogs.length === 0 ? (
-              <div className="text-center py-6 text-sm text-muted-foreground">ไม่มีประวัติกิจกรรมบันทึกไว้</div>
+              <div className="text-center py-6 text-sm text-[var(--admin-text-muted)]">ไม่มีประวัติกิจกรรมบันทึกไว้</div>
             ) : (
-              <div className="border border-latte/30 dark:border-coffee/30 rounded-xl overflow-hidden">
-                <Table>
-                  <TableHeader className="bg-cream/10 dark:bg-card/50">
-                    <TableRow>
-                      <TableHead>วัน/เวลา</TableHead>
-                      <TableHead>การทำงาน</TableHead>
-                      <TableHead>ผู้ดำเนินการ</TableHead>
-                      <TableHead className="text-right">ข้อมูล</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
+              <AdminDataTable>
+                <AdminTable>
+                  <AdminTableHeader>
+                    <AdminTableRow>
+                      <AdminTableHead>วัน/เวลา</AdminTableHead>
+                      <AdminTableHead>การทำงาน</AdminTableHead>
+                      <AdminTableHead>ผู้ดำเนินการ</AdminTableHead>
+                      <AdminTableHead className="text-right">ข้อมูล</AdminTableHead>
+                    </AdminTableRow>
+                  </AdminTableHeader>
+                  <AdminTableBody>
                     {auditLogs.map(log => (
-                      <TableRow key={log.id} className="text-xs">
-                        <TableCell className="font-mono text-xs">{new Date(log.created_at).toLocaleString('th-TH', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="scale-90">
+                      <AdminTableRow key={log.id}>
+                        <AdminTableCell className="font-mono text-xs">{new Date(log.created_at).toLocaleString('th-TH', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</AdminTableCell>
+                        <AdminTableCell>
+                          <Badge variant="outline" className="text-xs">
                             {log.action}
                           </Badge>
-                        </TableCell>
-                        <TableCell>{log.operator_name || 'System'}</TableCell>
-                        <TableCell className="text-right">
-                          <Button variant="ghost" size="sm" className="h-7 text-[10px] text-primary" onClick={() => setSelectedAuditLog(log)}>
+                        </AdminTableCell>
+                        <AdminTableCell>{log.operator_name || 'System'}</AdminTableCell>
+                        <AdminTableCell className="text-right">
+                          <Button variant="ghost" size="sm" className="h-8 text-xs text-[var(--admin-accent-primary)] rounded-[var(--admin-radius-control)]" onClick={() => setSelectedAuditLog(log)}>
                             เปิดดู JSON
                           </Button>
-                        </TableCell>
-                      </TableRow>
+                        </AdminTableCell>
+                      </AdminTableRow>
                     ))}
-                  </TableBody>
-                </Table>
-              </div>
+                  </AdminTableBody>
+                </AdminTable>
+              </AdminDataTable>
             )}
           </div>
         </DialogContent>
@@ -1545,12 +1525,12 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
 
       {/* JSON Viewer Dialog */}
       <Dialog open={selectedAuditLog !== null} onOpenChange={() => setSelectedAuditLog(null)}>
-        <DialogContent className="max-w-md bg-[#FDFBF7] dark:bg-[hsl(var(--card))] border-[#EAD8C8] rounded-2xl">
+        <DialogContent className="max-w-md bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-modal)]">
           <DialogHeader>
             <DialogTitle className="text-sm font-bold">ข้อมูลการเปลี่ยนแปลง (JSON)</DialogTitle>
             <DialogDescription className="sr-only">แสดงข้อมูลเปรียบเทียบก่อนและหลังแก้ไขในรูปแบบ JSON</DialogDescription>
           </DialogHeader>
-          <div className="p-3 bg-zinc-900 rounded-xl text-[10px] font-mono text-zinc-300 max-h-80 overflow-y-auto space-y-3">
+          <div className="p-3 bg-zinc-900 rounded-[var(--admin-radius-control)] text-xs font-mono text-zinc-300 max-h-80 overflow-y-auto space-y-3">
             <div>
               <p className="text-amber-400 font-bold mb-1">// ข้อมูลก่อน</p>
               <pre className="whitespace-pre-wrap">{JSON.stringify(selectedAuditLog?.before_data || null, null, 2)}</pre>
@@ -1565,9 +1545,9 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
 
       {/* DIALOG 4: POSITION ADD/EDIT */}
       <Dialog open={posDialogOpen} onOpenChange={setPosDialogOpen}>
-        <DialogContent className="max-w-sm bg-[#FDFBF7] dark:bg-[hsl(var(--card))] border-[#EAD8C8] rounded-3xl">
+        <DialogContent className="max-w-sm bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-modal)]">
           <DialogHeader>
-            <DialogTitle className="text-base font-bold text-[#8C6239] dark:text-[#EAD8C8]">
+            <DialogTitle className="text-base font-bold text-[var(--admin-text-primary)]">
               {posForm.id ? 'แก้ไขตำแหน่ง' : 'เพิ่มตำแหน่งใหม่'}
             </DialogTitle>
             <DialogDescription className="sr-only">ตั้งค่าข้อมูลตำแหน่งสตาฟในระบบ</DialogDescription>
@@ -1579,7 +1559,7 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                 value={posForm.name}
                 onChange={e => setPosForm(prev => ({ ...prev, name: e.target.value }))}
                 placeholder="เช่น Barista / Manager"
-                className="h-9 border-latte/40 rounded-xl"
+                className="h-9 border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)]"
               />
             </div>
             <div className="space-y-1">
@@ -1588,7 +1568,7 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                 value={posForm.discord_role_id}
                 onChange={e => setPosForm(prev => ({ ...prev, discord_role_id: e.target.value }))}
                 placeholder="พิมพ์ยศ ID จากดิสคอร์ด..."
-                className="h-9 border-latte/40 rounded-xl"
+                className="h-9 border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)]"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -1599,13 +1579,13 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                     type="color"
                     value={posForm.color.startsWith('#') && posForm.color.length === 7 ? posForm.color : '#ffffff'}
                     onChange={e => setPosForm(prev => ({ ...prev, color: e.target.value }))}
-                    className="w-10 h-9 p-0 border border-latte/40 rounded-xl cursor-pointer"
+                    className="w-10 h-9 p-0 border border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] cursor-pointer"
                   />
                   <Input
                     value={posForm.color}
                     onChange={e => setPosForm(prev => ({ ...prev, color: e.target.value }))}
                     placeholder="#ffffff"
-                    className="h-9 border-latte/40 rounded-xl font-mono text-center"
+                    className="h-9 border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] font-mono text-center"
                   />
                 </div>
               </div>
@@ -1621,8 +1601,8 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setPosDialogOpen(false)} className="rounded-xl">ยกเลิก</Button>
-            <Button onClick={handleSubmitPos} disabled={submittingPos} className="gap-2 rounded-xl">
+            <Button variant="ghost" onClick={() => setPosDialogOpen(false)} className="h-9 rounded-[var(--admin-radius-control)]">ยกเลิก</Button>
+            <Button onClick={handleSubmitPos} disabled={submittingPos} className="gap-2 h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white">
               {submittingPos && <Loader2 className="w-4 h-4 animate-spin" />}
               บันทึก
             </Button>
@@ -1632,9 +1612,9 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
 
       {/* DIALOG 5: LEVEL ADD/EDIT */}
       <Dialog open={levelDialogOpen} onOpenChange={setLevelDialogOpen}>
-        <DialogContent className="max-w-sm bg-[#FDFBF7] dark:bg-[hsl(var(--card))] border-[#EAD8C8] rounded-3xl">
+        <DialogContent className="max-w-sm bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-modal)]">
           <DialogHeader>
-            <DialogTitle className="text-base font-bold text-[#8C6239] dark:text-[#EAD8C8]">
+            <DialogTitle className="text-base font-bold text-[var(--admin-text-primary)]">
               {levelForm.id ? 'แก้ไขระดับ' : 'เพิ่มระดับใหม่'}
             </DialogTitle>
             <DialogDescription className="sr-only">ตั้งค่าข้อมูลระดับของสตาฟและการสลับยศ</DialogDescription>
@@ -1646,7 +1626,7 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                 value={levelForm.name}
                 onChange={e => setLevelForm(prev => ({ ...prev, name: e.target.value }))}
                 placeholder="เช่น Trainee / Lead"
-                className="h-9 border-latte/40 rounded-xl"
+                className="h-9 border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)]"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1675,7 +1655,7 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                 value={levelForm.discord_role_id}
                 onChange={e => setLevelForm(prev => ({ ...prev, discord_role_id: e.target.value }))}
                 placeholder="พิมพ์ยศ ID จากดิสคอร์ด (เลือกเติมได้)..."
-                className="h-9 border-latte/40 rounded-xl"
+                className="h-9 border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)]"
               />
             </div>
             <div className="space-y-1">
@@ -1689,8 +1669,8 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setLevelDialogOpen(false)} className="rounded-xl">ยกเลิก</Button>
-            <Button onClick={handleSubmitLevel} disabled={submittingLevel} className="gap-2 rounded-xl">
+            <Button variant="ghost" onClick={() => setLevelDialogOpen(false)} className="h-9 rounded-[var(--admin-radius-control)]">ยกเลิก</Button>
+            <Button onClick={handleSubmitLevel} disabled={submittingLevel} className="gap-2 h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white">
               {submittingLevel && <Loader2 className="w-4 h-4 animate-spin" />}
               บันทึก
             </Button>

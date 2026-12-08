@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/lib/auth-context';
 import { refreshServerFromDiscord } from '@/lib/discord-server-refresh';
@@ -15,21 +15,34 @@ import { EditLinkDialog } from '@/components/discord/EditLinkDialog';
 import { EditVibeDialog } from '@/components/discord/EditVibeDialog';
 import { FindYourVibeDialog } from '@/components/discord/FindYourVibeDialog';
 import { ShopShowcaseDialog } from '@/components/discord/ShopShowcaseDialog';
+import { AddServerDialog } from '@/components/discord/AddServerDialog';
+import { VibeTraitsDropdown } from '@/components/discord/VibeTraitsDropdown';
+import { ServerReviewsDialog } from '@/components/discord/ServerReviewsDialog';
+import { EditSlugDialog } from '@/components/discord/EditSlugDialog';
+import { OwnerOnboardingTour } from '@/components/discord/OwnerOnboardingTour';
+import {
+  DoodleCoffeeCup,
+  DoodleUnderline,
+  DoodleSparkle,
+  DoodleEmptyCup,
+  DoodleHeadphones,
+  DoodleMagnifier,
+} from '@/components/discord/CafeDoodles';
 import discordLogo from '@/assets/discord-logo-wordmark.png';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
-import {
-  Plus, Users, Info, Loader2,
-  Search, ArrowUp, Clock, Globe, Eye, MousePointerClick,
-  AlertTriangle, LinkIcon, Timer, Trash2, ChevronLeft, ChevronRight, Star,
-  Filter, LogIn, ShieldCheck, Handshake, RefreshCw, Flame, Trophy, Heart, Bookmark, Sparkles, Tag, ChevronDown, X,
-  MoreHorizontal, Check, ShoppingBag, Headphones, Rocket, ArrowUpDown, XCircle, Gamepad2,
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { ActiveVoiceRoomsModal, type ActiveVoiceRoom } from '@/components/discord/ActiveVoiceRoomsModal';
-import { VoicePremiumUpsellModal } from '@/components/discord/VoicePremiumUpsellModal';
-import { StarIcon, FireIcon } from '@/icon/inline';
+import { Loader2, ArrowUp, Timer, Trash2 } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { playSoftKeyClick } from '@/lib/soft-keyboard-sound';
+import { sanitizeDiscordInviteUrl } from '@/lib/url-sanitizer';
+import { KumaBotInviteDialog } from '@/components/discord/KumaBotInviteDialog';
+import { KumaNotifySettingsModal } from '@/components/discord/KumaNotifySettingsModal';
+import { KumaBotShowcaseModal, type KumaPublicStats } from '@/components/discord/KumaBotShowcaseModal';
+import { Doodle } from '@/components/ui/Doodle';
+import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
+import { ChristmasSnowfall } from '@/components/christmas/ChristmasSnowfall';
+import { useChristmasTheme } from '@/lib/seasonal-theme';
 import { CaffeLatteIcon } from '@/icon/outline';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -39,6 +52,7 @@ import { Switch } from '@/components/ui/switch';
 import { DropdownMenu } from '@/components/ui/dropdown-menu';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
+import { t, useDocumentMeta } from '@/content';
 import {
   trackDiscoveryEvent,
   trackSearchIntent,
@@ -105,6 +119,8 @@ interface DiscordServer {
   server_type?: 'community' | 'shop' | null;
   traits?: string[] | null;
   server_profile?: ServerVibeProfile | null;
+  custom_slug?: string | null;
+  is_kuma_premium?: boolean;
   // joined client-side / discovery engine
   avg_rating?: number;
   rating_count?: number;
@@ -134,7 +150,7 @@ interface DiscordServer {
 }
 
 // ─── Smart Image Fallback Components ──────────────────────────────────────────
-function SafeServerBanner({
+const SafeServerBanner = React.memo(function SafeServerBanner({
   url,
   alt = '',
   className,
@@ -175,9 +191,9 @@ function SafeServerBanner({
       onError={() => setFailed(true)}
     />
   );
-}
+});
 
-function SafeServerIcon({
+const SafeServerIcon = React.memo(function SafeServerIcon({
   url,
   name,
   className,
@@ -218,7 +234,7 @@ function SafeServerIcon({
       onError={() => setFailed(true)}
     />
   );
-}
+});
 
 let isTrendingScoreRpcSupported: boolean | null = null;
 let isPersonalizedRecRpcSupported: boolean | null = null;
@@ -323,12 +339,13 @@ function StarRating({
             className="p-1 sm:p-0.5 focus:outline-none disabled:opacity-50 transition-transform active:scale-125 sm:hover:scale-110 touch-manipulation"
             aria-label={`ให้ ${star} ดาว`}
           >
-            <Star
+            <Doodle
+              name="star-rating"
               className={cn(
-                'w-4 h-4 sm:w-3.5 sm:h-3.5 transition-colors',
+                'w-5 h-5 transition-colors',
                 star <= display
-                  ? 'fill-yellow-400 text-yellow-400 drop-shadow-[0_1px_2px_rgba(250,204,21,0.3)]'
-                  : 'fill-none text-muted-foreground/40 hover:text-yellow-400/60'
+                  ? 'fill-current text-amber-400 drop-shadow-[0_1px_2px_rgba(250,204,21,0.3)]'
+                  : 'text-muted-foreground/40 hover:text-amber-400/60'
               )}
             />
           </button>
@@ -351,6 +368,9 @@ function ServerSpotlight({
   categories,
   onOpenActiveVoiceRooms,
   onOpenVoiceUpsell,
+  onOpenKumaInvite,
+  onOpenReviews,
+  onOpenDescription,
   user,
 }: {
   servers: DiscordServer[];
@@ -359,6 +379,9 @@ function ServerSpotlight({
   categories?: { id: string; name: string; icon: string }[];
   onOpenActiveVoiceRooms?: (s: DiscordServer) => void;
   onOpenVoiceUpsell?: (s: DiscordServer) => void;
+  onOpenKumaInvite?: (s: DiscordServer) => void;
+  onOpenReviews?: (s: DiscordServer) => void;
+  onOpenDescription?: (s: DiscordServer) => void;
   user?: any;
 }) {
   const [active, setActive] = useState(0);
@@ -366,6 +389,7 @@ function ServerSpotlight({
   const [isInteracting, setIsInteracting] = useState(false);
   const [timerKey, setTimerKey] = useState(0);
   const shouldReduceMotion = useReducedMotion();
+  const isChristmas = useChristmasTheme();
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
   const len = servers.length;
@@ -420,10 +444,10 @@ function ServerSpotlight({
     : null;
 
   // Activity Signal: 1. Real Voice > 2. New Community > 3. Real Member Growth > 4. Web Interest > 5. Category/Trait Fallback
-  const getActivitySignal = (): { text: string; icon?: string; className: string } => {
+  const getActivitySignal = (): { text: string; icon?: React.ReactNode; className: string } => {
     if ((server.live_voice_count || 0) > 0) {
       return {
-        text: `${server.live_voice_count} คนกำลังคุยไมค์`,
+        text: `ตอนนี้มี ${server.live_voice_count} คนลงห้องอยู่`,
         icon: '🟢',
         className: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30 dark:border-emerald-500/40 shadow-xs',
       };
@@ -432,7 +456,7 @@ function ServerSpotlight({
     if (server.is_new) {
       return {
         text: 'ชุมชนเปิดใหม่',
-        icon: '✨',
+        icon: <Doodle name="sparkles-magic" className="w-[18px] h-[18px]" />,
         className: 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30 dark:border-sky-500/40 shadow-xs',
       };
     }
@@ -448,7 +472,7 @@ function ServerSpotlight({
     if ((server.recent_clicks || 0) >= 15) {
       return {
         text: 'ผู้คนบนเว็บกำลังสนใจ',
-        icon: '🔥',
+        icon: <Doodle name="flame-popular" className="w-[18px] h-[18px]" />,
         className: 'bg-orange-500/15 text-orange-800 dark:text-orange-300 border-orange-500/30 dark:border-orange-500/40 shadow-xs',
       };
     }
@@ -472,7 +496,11 @@ function ServerSpotlight({
 
     return {
       text: 'ชุมชนแนะนำ',
-      icon: '☕',
+      icon: isChristmas ? (
+        <ChristmasDoodle name="xmas-cocoa-mug" className="w-[18px] h-[18px]" />
+      ) : (
+        <Doodle name="coffee-cup-small" className="w-[18px] h-[18px]" />
+      ),
       className: 'bg-stone-100/90 dark:bg-stone-900/80 text-stone-800 dark:text-stone-200 border-stone-200 dark:border-stone-700/60 shadow-xs',
     };
   };
@@ -494,7 +522,7 @@ function ServerSpotlight({
         <div className="flex items-center gap-2">
           <CaffeLatteIcon size={20} className="text-amber-500 shrink-0" />
           <h2 className="text-sm sm:text-base font-semibold text-foreground">
-            เซิร์ฟเวอร์น่าสนใจ
+            {t('home.spotlight.sectionTitle')}
           </h2>
         </div>
 
@@ -503,10 +531,10 @@ function ServerSpotlight({
             <button
               type="button"
               onClick={prev}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-border/60 bg-card/60 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
-              aria-label="เซิร์ฟเวอร์ก่อนหน้า"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-border/60 bg-card/60 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
+              aria-label={t('home.spotlight.prevAria')}
             >
-              <ChevronLeft className="w-4 h-4" />
+              <Doodle name="chevron-left" className="w-7 h-7" />
             </button>
             <span className="text-xs font-mono font-medium text-muted-foreground px-1 select-none">
               {active + 1}/{len}
@@ -514,16 +542,23 @@ function ServerSpotlight({
             <button
               type="button"
               onClick={next}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-border/60 bg-card/60 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
-              aria-label="เซิร์ฟเวอร์ถัดไป"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-border/60 bg-card/60 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
+              aria-label={t('home.spotlight.nextAria')}
             >
-              <ChevronRight className="w-4 h-4" />
+              <Doodle name="chevron-right" className="w-7 h-7" />
             </button>
           </div>
         )}
       </div>
 
       {/* Hero Spotlight Card */}
+      <div className="relative">
+        {isChristmas && (
+          <ChristmasDoodle
+            name="xmas-holly-corner"
+            className="pointer-events-none select-none absolute -top-3 -left-3 w-[34px] h-[34px] sm:w-[44px] sm:h-[44px] z-20"
+          />
+        )}
       <div
         tabIndex={0}
         onKeyDown={(e) => {
@@ -556,7 +591,7 @@ function ServerSpotlight({
           }
           setIsInteracting(false);
         }}
-        className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-latte/40 dark:border-[#2A221E] shadow-sm bg-cream/90 dark:bg-[#14100E] min-h-[170px] sm:min-h-[210px] md:min-h-[230px] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/60"
+        className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden border-[1.5px] border-[hsl(var(--cafe-ink-soft))] shadow-[4px_4px_0_0_var(--cafe-shadow-ink)] bg-[hsl(var(--cafe-paper-card))] min-h-[170px] sm:min-h-[210px] md:min-h-[230px] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/60"
       >
         <AnimatePresence mode="wait">
           <motion.div
@@ -576,12 +611,12 @@ function ServerSpotlight({
             />
 
             {/* Cozy Warm Gradient Overlay (Adaptive to light & dark themes) */}
-            <div className="absolute inset-0 bg-gradient-to-t from-cream/95 via-cream/80 to-cream/35 sm:bg-gradient-to-r sm:from-cream/95 sm:via-cream/85 sm:to-cream/40 dark:from-[#12100E] dark:via-[#12100E]/85 dark:to-[#12100E]/40 backdrop-blur-[1px]" />
+            <div className="absolute inset-0 bg-[hsl(var(--cafe-paper-card))]/90 backdrop-blur-[2px] sm:bg-transparent sm:bg-gradient-to-r sm:from-[hsl(var(--cafe-paper-card))]/95 sm:via-[hsl(var(--cafe-paper-card))]/85 sm:to-[hsl(var(--cafe-paper-card))]/50 sm:backdrop-blur-[1px]" />
           </motion.div>
         </AnimatePresence>
 
         {/* Content Container (Card Body is NOT a click CTA) */}
-        <div className="relative z-10 p-4 sm:p-6 flex flex-col justify-between h-full flex-1 pointer-events-auto">
+        <div className="relative z-10 p-4 sm:p-6 pb-5 sm:pb-6 flex flex-col justify-between gap-3.5 sm:gap-4 flex-1 pointer-events-auto">
           {/* Upper Section */}
           <div className="flex items-start gap-3 sm:gap-4">
             {/* Server Icon */}
@@ -599,53 +634,38 @@ function ServerSpotlight({
               {/* Activity Signal + Trust Badges */}
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap mb-1">
                 {(() => {
-                  const hasActiveVoiceRooms = Array.isArray(server.server_profile?.active_voice_rooms) && server.server_profile.active_voice_rooms.length > 0;
-                  if ((hasActiveVoiceRooms || server.discord_id === '1144251788493602848') && (server.live_voice_count || 0) > 0) {
+                  const voiceCount = Number(server.live_voice_count || 0);
+                  if (voiceCount > 0) {
                     return (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenActiveVoiceRooms?.(server);
-                        }}
+                      <span
                         className="
                           inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full
                           text-xs font-medium
-                          bg-emerald-500/20 hover:bg-emerald-500/30
+                          bg-emerald-500/15
                           text-emerald-800 dark:text-emerald-300
-                          border border-emerald-500/40 shadow-2xs
-                          transition-all cursor-pointer active:scale-95
+                          border border-emerald-500/35 shadow-2xs
+                          select-none
                         "
-                        title={`คลิกเพื่อดูคนกำลังลงห้องเสียงใน ${server.name}`}
                       >
                         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                        <span>{server.live_voice_count} คนกำลังคุยไมค์ • ดูห้องเสียง</span>
-                        <Headphones className="w-3 h-3 ml-0.5 opacity-80" />
-                      </button>
+                        <span>ตอนนี้มี {voiceCount} คนลงห้องอยู่</span>
+                        <Doodle name="headphones-voice" className="w-[18px] h-[18px] ml-0.5 opacity-80" />
+                      </span>
                     );
                   }
-                  if (server.has_akari_bot && (server.live_voice_count || 0) > 0) {
+                  if (server.has_akari_bot) {
                     return (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenVoiceUpsell?.(server);
-                        }}
+                      <span
                         className="
                           inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full
-                          text-xs font-medium
-                          bg-emerald-500/15 hover:bg-emerald-500/25
-                          text-emerald-800 dark:text-emerald-300
-                          border border-emerald-500/30 shadow-2xs
-                          transition-all cursor-pointer active:scale-95 group/voice
+                          text-xs font-medium bg-stone-500/10 text-muted-foreground
+                          border border-stone-200/80 dark:border-stone-800
                         "
-                        title="คลิกเพื่อดูการแสดงห้องเสียงสด และสมัคร Premium (59฿/ด.)"
+                        title="บอทคุมะเชื่อมต่อแล้ว • ตอนนี้ยังไม่มีสมาชิกในห้องเสียง"
                       >
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                        <span>{server.live_voice_count} ในห้องเสียง</span>
-                        <Sparkles className="w-3 h-3 ml-0.5 text-amber-500 opacity-85 group-hover/voice:scale-110 transition-transform" />
-                      </button>
+                        <Doodle name="headphones-voice" className="w-[18px] h-[18px] opacity-70" />
+                        <span>ตอนนี้ไม่มีการลงห้อง</span>
+                      </span>
                     );
                   }
                   const isOwner = Boolean(user?.discord_id && server.owner_id && user.discord_id === server.owner_id);
@@ -655,8 +675,7 @@ function ServerSpotlight({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          const inviteUrl = `https://discord.com/oauth2/authorize?client_id=1538896195253178409&permissions=8&scope=bot%20applications.commands${server.discord_id ? `&guild_id=${server.discord_id}` : ''}`;
-                          window.open(inviteUrl, '_blank', 'noopener,noreferrer');
+                          onOpenKumaInvite?.(server);
                         }}
                         className="
                           inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full
@@ -666,10 +685,10 @@ function ServerSpotlight({
                           border border-amber-500/40 shadow-2xs
                           transition-all cursor-pointer active:scale-95
                         "
-                        title="เพิ่มบอทคุมะเพื่อเปิดการเอคทีฟให้มากขึ้น (เฉพาะเจ้าของเซิร์ฟเวอร์)"
+                        title="เพิ่มบอทคุมะและเปิดห้องเสียงสด (เฉพาะเจ้าของเซิร์ฟเวอร์)"
                       >
-                        <Rocket className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                        <span>เปิดการเอคทีฟให้มากขึ้น</span>
+                        <Doodle name="headphones-voice" className="w-[18px] h-[18px] text-amber-600 dark:text-amber-400 shrink-0" />
+                        <span>เปิดห้องเสียงสด</span>
                       </button>
                     );
                   }
@@ -680,7 +699,7 @@ function ServerSpotlight({
                         signal.className
                       )}
                     >
-                      {signal.icon && <span>{signal.icon}</span>}
+                      {signal.icon && <span className="inline-flex items-center">{signal.icon}</span>}
                       <span>{signal.text}</span>
                     </span>
                   );
@@ -688,14 +707,14 @@ function ServerSpotlight({
 
                 {server.is_partner && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800 dark:bg-purple-950/50 dark:text-purple-200 border border-purple-300 dark:border-purple-400/40 backdrop-blur-md">
-                    <Handshake className="w-3 h-3 text-purple-600 dark:text-purple-300" />
+                    <Doodle name="handshake-partner" className="w-[18px] h-[18px] text-purple-600 dark:text-purple-300" />
                     Partner
                   </span>
                 )}
 
                 {server.is_verified && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-200 border border-sky-300 dark:border-sky-400/40 backdrop-blur-md">
-                    <ShieldCheck className="w-3 h-3 text-sky-600 dark:text-sky-300" />
+                    <Doodle name="verified-shield" className="w-[18px] h-[18px] text-sky-600 dark:text-sky-300" />
                     ยืนยันแล้ว
                   </span>
                 )}
@@ -707,9 +726,33 @@ function ServerSpotlight({
               </h3>
 
               {/* Description (Body - Weight 400) */}
-              <p className="text-xs sm:text-sm font-normal text-stone-600 dark:text-stone-300/90 line-clamp-1 sm:line-clamp-2 leading-relaxed mt-1 max-w-2xl">
-                {server.description || 'ยินดีต้อนรับสู่คอมมูนิตี้ของเรา'}
-              </p>
+              <div
+                onClick={(e) => {
+                  if (!server.description) return;
+                  e.stopPropagation();
+                  onOpenDescription?.(server);
+                }}
+                className={cn(
+                  "mt-1 max-w-2xl group/desc",
+                  server.description && "cursor-pointer"
+                )}
+                title={server.description ? "คลิกเพื่ออ่านคำอธิบายเต็ม" : undefined}
+              >
+                <p
+                  className={cn(
+                    "text-xs sm:text-sm font-normal text-stone-700 dark:text-stone-200/95 line-clamp-2 leading-relaxed",
+                    server.description && "group-hover/desc:text-foreground dark:group-hover/desc:text-white transition-colors"
+                  )}
+                >
+                  {server.description || t('home.spotlight.defaultDesc')}
+                </p>
+                {server.description && (server.description.length > 90 || server.description.includes('\n')) && (
+                  <span className="inline-flex items-center gap-0.5 text-xs font-medium text-primary/90 group-hover/desc:text-primary mt-1 transition-colors">
+                    {t('home.spotlight.readMore')}
+                    <Doodle name="chevron-right" className="w-[18px] h-[18px]" />
+                  </span>
+                )}
+              </div>
 
               {/* Traits Tags (sm+ screens) */}
               {server.traits && server.traits.length > 0 && (
@@ -733,17 +776,34 @@ function ServerSpotlight({
           </div>
 
           {/* Lower Action & Stats Bar */}
-          <div className="flex items-center justify-between gap-3 pt-3 mt-auto border-t border-latte/40 dark:border-white/10">
-            <div className="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm text-stone-700 dark:text-white/90">
-              <span className="flex items-center gap-1 font-medium" title="จำนวนสมาชิก">
-                <Users className="w-3.5 h-3.5 text-stone-500 dark:text-stone-300 shrink-0" />
-                <span>{(server.member_count || 0).toLocaleString()} สมาชิก</span>
+          <div className="flex items-center justify-between gap-2.5 sm:gap-3 flex-wrap pt-3 mt-auto border-t border-dashed border-[hsl(var(--cafe-ink-soft))]/80">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0 text-xs sm:text-sm text-foreground/85">
+              <span className="flex items-center gap-1 font-medium whitespace-nowrap" title="จำนวนสมาชิก">
+                <Doodle name="users-members" className="w-5 h-5 text-muted-foreground shrink-0" />
+                <span>{t('home.spotlight.membersCount', { count: (server.member_count || 0).toLocaleString() })}</span>
               </span>
               {categoryName && (
-                <span className="hidden sm:inline text-xs text-stone-500 dark:text-stone-400 font-medium">
+                <span className="hidden sm:inline text-xs text-muted-foreground font-medium truncate max-w-[160px]">
                   • {categoryName}
                 </span>
               )}
+              {/* Reviews Button in Spotlight */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onOpenReviews?.(server);
+                }}
+                className="flex items-center gap-1 px-3 py-1.5 sm:px-2.5 sm:py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold cursor-pointer active:scale-95 transition-all shrink-0"
+                title={t('home.spotlight.reviewTitle')}
+              >
+                <Doodle name="star-rating" className={cn('w-5 h-5 sm:w-6 sm:h-6 text-amber-400 shrink-0', server.avg_rating && server.avg_rating > 0 && 'fill-current')} />
+                <span>{server.avg_rating && server.avg_rating > 0 ? server.avg_rating.toFixed(1) : t('home.spotlight.reviewFallback')}</span>
+                {(server.rating_count || 0) > 0 && (
+                  <span className="opacity-75 text-xs">({server.rating_count})</span>
+                )}
+              </button>
             </div>
 
             {/* Primary Action Button (Single point for Direct Join) */}
@@ -751,23 +811,23 @@ function ServerSpotlight({
               <Button
                 size="sm"
                 disabled
-                className="rounded-full bg-destructive/15 text-destructive dark:bg-destructive/25 dark:text-red-300 border border-destructive/30 px-3 sm:px-4 shrink-0 text-xs sm:text-sm cursor-not-allowed font-medium select-none h-8 sm:h-9"
-                title="ลิงก์เชิญหมดอายุ ไม่สามารถเข้าร่วมได้"
+                className="rounded-full bg-destructive/15 text-destructive dark:bg-destructive/25 dark:text-red-300 border border-destructive/30 px-4 shrink-0 ml-auto text-xs sm:text-sm cursor-not-allowed font-medium select-none h-10 sm:h-9"
+                title={t('home.spotlight.expiredTitle')}
               >
-                <AlertTriangle className="w-3 h-3 mr-1 text-red-400 dark:text-red-200" />
-                <span>ลิงก์หมดอายุ</span>
+                <Doodle name="warning-triangle" className="w-[18px] h-[18px] mr-1 text-red-400 dark:text-red-200" />
+                <span>{t('home.spotlight.expiredBadge')}</span>
               </Button>
             ) : (
               <Button
                 size="sm"
-                className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-sm shadow-primary/20 hover:shadow-primary/30 active:scale-95 transition-all border-0 px-4 sm:px-6 h-8 sm:h-9 text-xs sm:text-sm cursor-pointer"
+                className="rounded-full cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-5 sm:px-6 h-10 sm:h-9 text-xs sm:text-sm cursor-pointer shrink-0 ml-auto"
                 onClick={(e) => {
                   e.stopPropagation();
                   onClickJoin(server);
                 }}
               >
-                <span className="hidden sm:inline">เข้าดิสคอร์ด</span>
-                <span className="sm:hidden">เข้าร่วม</span>
+                <span className="hidden sm:inline">{t('home.spotlight.joinDesktop')}</span>
+                <span className="sm:hidden">{t('home.spotlight.joinMobile')}</span>
               </Button>
             )}
           </div>
@@ -786,23 +846,28 @@ function ServerSpotlight({
           </div>
         )}
       </div>
+      </div>
 
       {/* Bottom Dots Indicator */}
       {len > 1 && (
-        <div className="flex justify-center items-center gap-1.5 mt-3">
+        <div className="flex justify-center items-center gap-0.5 mt-2">
           {servers.map((_, i) => (
             <button
               key={i}
               type="button"
               onClick={() => goTo(i)}
-              className={cn(
-                'rounded-full transition-all duration-300 cursor-pointer',
-                i === active
-                  ? 'w-6 h-1.5 bg-primary shadow-xs'
-                  : 'w-1.5 h-1.5 bg-muted-foreground/30 hover:bg-muted-foreground/60'
-              )}
-              aria-label={`ไปยังเซิร์ฟเวอร์ที่ ${i + 1}`}
-            />
+              className="min-w-[28px] min-h-[28px] flex items-center justify-center cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+              aria-label={t('home.spotlight.goToAria', { index: i + 1 })}
+            >
+              <span
+                className={cn(
+                  'rounded-full transition-all duration-300 block',
+                  i === active
+                    ? 'w-6 h-1.5 bg-primary shadow-xs'
+                    : 'w-1.5 h-1.5 bg-muted-foreground/35 hover:bg-muted-foreground/60'
+                )}
+              />
+            </button>
           ))}
         </div>
       )}
@@ -810,54 +875,104 @@ function ServerSpotlight({
   );
 }
 
-// ─── Spotlight Progress Animation ───────────────────────────────────────────
-const spotlightProgressStyle = `
-@keyframes spotlight-progress {
-  0%   { width: 0%; }
-  100% { width: 100%; }
-}
-`;
-
-// ─── Impression Observer Hook ─────────────────────────────────────────────────
+// ─── Shared Impression Observer (Batched every 3.5s) ──────────────────────────
 const sessionViewedServers = new Set<string>();
+const pendingImpressionBatch = new Set<string>();
+let impressionFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let isBatchImpressionRpcSupported: boolean | null = null;
+let sharedObserver: IntersectionObserver | null = null;
+const observerCallbacks = new Map<Element, () => void>();
 
-function useImpressionObserver(serverId: string) {
-  const ref = useRef<HTMLDivElement>(null);
-  const tracked = useRef(false);
+function flushImpressionBatch() {
+  impressionFlushTimer = null;
+  if (pendingImpressionBatch.size === 0) return;
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+  const ids = Array.from(pendingImpressionBatch);
+  pendingImpressionBatch.clear();
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && !tracked.current) {
-          tracked.current = true;
-          observer.disconnect();
-
-          // Session-level deduplication to avoid duplicate impressions during re-sorting/filtering
-          if (!sessionViewedServers.has(serverId)) {
-            sessionViewedServers.add(serverId);
-            // Fire-and-forget — don't block render
-            supabase.rpc('increment_impression', { _server_id: serverId }).then(({ error }) => {
-              if (error) console.warn('impression rpc error:', error.message);
+  if (isBatchImpressionRpcSupported !== false) {
+    (supabase.rpc('increment_impressions_batch' as any, { _server_ids: ids }) as any).then(
+      ({ error }: { error?: { code?: string; message?: string } | null }) => {
+        if (error) {
+          if (error.code === 'PGRST202' || error.message?.includes('schema cache')) {
+            isBatchImpressionRpcSupported = false;
+            ids.forEach((id) => {
+              supabase.rpc('increment_impression', { _server_id: id }).then(() => {});
             });
-            // Discovery Funnel Event (impression = Card shown in >= 50% viewport)
-            trackDiscoveryEvent({ event_type: 'impression', server_id: serverId });
+          } else {
+            console.warn('impression batch rpc error:', error.message);
           }
+        } else {
+          isBatchImpressionRpcSupported = true;
         }
+      }
+    );
+  } else {
+    ids.forEach((id) => {
+      supabase.rpc('increment_impression', { _server_id: id }).then(() => {});
+    });
+  }
+}
+
+function queueImpression(serverId: string) {
+  pendingImpressionBatch.add(serverId);
+  if (!impressionFlushTimer) {
+    impressionFlushTimer = setTimeout(flushImpressionBatch, 3500);
+  }
+}
+
+function getSharedObserver() {
+  if (typeof window === 'undefined') return null;
+  if (!sharedObserver) {
+    sharedObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const cb = observerCallbacks.get(entry.target);
+            if (cb) {
+              cb();
+              observerCallbacks.delete(entry.target);
+              sharedObserver?.unobserve(entry.target);
+            }
+          }
+        });
       },
       { threshold: 0.5 }
     );
+  }
+  return sharedObserver;
+}
+
+function useImpressionObserver(serverId: string) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || sessionViewedServers.has(serverId)) return;
+
+    const observer = getSharedObserver();
+    if (!observer) return;
+
+    observerCallbacks.set(el, () => {
+      if (!sessionViewedServers.has(serverId)) {
+        sessionViewedServers.add(serverId);
+        queueImpression(serverId);
+        trackDiscoveryEvent({ event_type: 'impression', server_id: serverId });
+      }
+    });
 
     observer.observe(el);
-    return () => observer.disconnect();
+
+    return () => {
+      observerCallbacks.delete(el);
+      observer.unobserve(el);
+    };
   }, [serverId]);
 
   return ref;
 }
 
-// ─── Server Card Component ────────────────────────────────────────────────────
+// ─── Server Card Component (Memoized) ─────────────────────────────────────────
 interface ServerCardProps {
   server: DiscordServer;
   user: any;
@@ -878,18 +993,24 @@ interface ServerCardProps {
   onOpenShopShowcase?: (server: DiscordServer) => void;
   onOpenActiveVoiceRooms?: (server: DiscordServer) => void;
   onOpenVoiceUpsell?: (server: DiscordServer) => void;
+  onOpenKumaInvite?: (server: DiscordServer) => void;
+  onOpenReviews?: (server: DiscordServer) => void;
+  onOpenDescription?: (server: DiscordServer) => void;
+  onEditSlug?: (server: DiscordServer) => void;
+  onOpenKumaNotify?: (server: DiscordServer) => void;
 }
 
-function ServerCard({
+const ServerCard = React.memo(function ServerCard({
   server, user, userId, sortMode, getCategoryName, getTimeSince,
   handleClickJoin, handleBump, bumpingId, handleRated,
   onRefresh, refreshingId, onEditLink, onEditVibe, onDelete, onToggleSave,
-  onOpenShopShowcase, onOpenActiveVoiceRooms, onOpenVoiceUpsell,
+  onOpenShopShowcase, onOpenActiveVoiceRooms, onOpenVoiceUpsell, onOpenKumaInvite, onOpenReviews, onOpenDescription, onEditSlug, onOpenKumaNotify,
 }: ServerCardProps) {
   const cardRef = useImpressionObserver(server.id);
   const bannerRef = useRef<HTMLImageElement>(null);
   const canAnimate = server.is_verified === true;
   const isExpired = server.invite_status === 'expired';
+  const { timeLeft, canBump } = useBumpCountdown(server.bumped_at);
 
   const categoryLabel = getCategoryName(server.category_id) || '';
   const isShop =
@@ -897,6 +1018,8 @@ function ServerCard({
     Boolean(server.traits?.includes('shop')) ||
     server.category_id === '4cf49c38-0cd3-480e-aa16-f4a0d0e6d6bc' ||
     /ร้านค้า|บริการ|รับจ้าง|shop|store|market|commerce/i.test(categoryLabel);
+
+  const isChristmas = useChristmasTheme();
 
   const handleCardMouseEnter = () => {
     if (!canAnimate || !bannerRef.current) return;
@@ -917,16 +1040,14 @@ function ServerCard({
     >
       <div
         className={cn(
-          'group relative overflow-hidden rounded-3xl border transition-all duration-300 h-full flex flex-col',
-          'bg-card/80 dark:bg-[#181412] border-border/60 dark:border-[#2A221E] shadow-sm',
-          'hover:border-amber-500/40 hover:shadow-xl hover:shadow-amber-500/5 hover:-translate-y-0.5',
+          'group relative overflow-hidden rounded-2xl sm:rounded-3xl h-full flex flex-col cafe-doodle-card',
           isRainbow(server.highlight_color) && 'rainbow-border-glow',
-          isExpired && 'opacity-90 border-red-500/30'
+          isExpired && 'opacity-90 border-red-500/40'
         )}
         style={getHighlightCardStyle(server.highlight_color)}
       >
         {/* Banner */}
-        <div className="relative h-20 sm:h-28 overflow-hidden shrink-0 bg-muted/20">
+        <div className="relative h-16 sm:h-28 overflow-hidden shrink-0 bg-muted/20">
           <SafeServerBanner
             imgRef={bannerRef}
             url={server.banner_url}
@@ -938,7 +1059,7 @@ function ServerCard({
               willChange: 'transform',
             } : undefined}
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
 
           {/* Top-Left Save Button (Micro-interaction) */}
           {onToggleSave && (
@@ -950,57 +1071,61 @@ function ServerCard({
                 onToggleSave(server.id);
               }}
               className={cn(
-                'absolute top-2 left-2 sm:top-2.5 sm:left-2.5 z-10 p-1.5 rounded-full backdrop-blur-md transition-all duration-200 shadow-sm flex items-center gap-1 group/save',
+                'absolute top-1.5 left-1.5 sm:top-2.5 sm:left-2.5 z-10 w-8 h-8 sm:w-auto sm:h-auto p-0 sm:p-1.5 rounded-full backdrop-blur-md transition-all duration-200 shadow-sm flex items-center justify-center gap-1 group/save',
                 server.is_saved
                   ? 'bg-rose-500 text-white hover:bg-rose-600 scale-105 ring-2 ring-white/40'
-                  : 'bg-black/40 hover:bg-black/60 text-white/90 hover:text-white'
+                  : 'bg-black/45 hover:bg-black/65 text-white/95 hover:text-white'
               )}
               title={server.is_saved ? 'ลบออกจากที่บันทึกไว้' : 'บันทึกเซิร์ฟเวอร์นี้'}
               aria-label={server.is_saved ? 'Unsave server' : 'Save server'}
             >
-              <Heart
+              <Doodle
+                name="heart-save"
                 className={cn(
-                  'w-3.5 h-3.5 transition-all duration-200',
+                  'w-4 h-4 sm:w-5 sm:h-5 transition-all duration-200',
                   server.is_saved
                     ? 'fill-current scale-110'
                     : 'group-hover/save:scale-110'
                 )}
               />
               {(server.save_count ?? 0) > 0 && (
-                <span className="text-xs font-medium font-mono px-0.5">
+                <span className="hidden sm:inline text-xs font-medium font-mono px-0.5">
                   {server.save_count}
                 </span>
               )}
             </button>
           )}
 
-          {/* Top-Right Badges */}
-          <div className="absolute top-2 right-2 sm:top-3 sm:right-3 flex items-center gap-1.5 z-10 flex-wrap justify-end">
+          {/* Top-Right Badges (prioritized to prevent crowding) */}
+          <div className="absolute top-1.5 right-1.5 sm:top-2.5 sm:right-2.5 flex items-center gap-1 z-10">
             {isExpired ? (
-              <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-red-500/90 text-white backdrop-blur-md shadow-xs flex items-center gap-1">
-                <AlertTriangle className="w-3 h-3" /> ลิงก์หมดอายุ
+              <span className="text-[11px] sm:text-xs font-medium px-2 sm:px-2.5 py-0.5 rounded-full bg-red-500/90 text-white backdrop-blur-md shadow-xs flex items-center gap-1">
+                <Doodle name="warning-triangle" className="w-3.5 h-3.5 sm:w-[18px] sm:h-[18px]" />
+                <span className="sm:hidden">หมดอายุ</span>
+                <span className="hidden sm:inline">ลิงก์หมดอายุ</span>
               </span>
-            ) : (
-              <>
-                {server.is_featured && (
-                  <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-amber-500 text-stone-950 shadow-xs flex items-center gap-1">
-                    <Star className="w-3 h-3 fill-stone-950" /> แนะนำ
-                  </span>
+            ) : server.is_partner ? (
+              <span className="text-[11px] sm:text-xs font-medium px-2 sm:px-2.5 py-0.5 rounded-full bg-purple-600/90 text-white backdrop-blur-md shadow-xs flex items-center gap-1">
+                <Doodle name="handshake-partner" className="w-3.5 h-3.5 sm:w-[18px] sm:h-[18px]" /> Partner
+              </span>
+            ) : server.is_featured ? (
+              <span className="relative text-[11px] sm:text-xs font-medium px-2 sm:px-2.5 py-0.5 rounded-full bg-amber-500 text-stone-950 shadow-xs flex items-center gap-1">
+                {isChristmas && (
+                  <ChristmasDoodle
+                    name="xmas-wreath-ring"
+                    className="pointer-events-none select-none absolute -top-2 -right-2 w-[18px] h-[18px] sm:w-[24px] sm:h-[24px] z-20"
+                  />
                 )}
-                {server.is_partner && (
-                  <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-purple-600/90 text-white backdrop-blur-md shadow-xs flex items-center gap-1">
-                    <Handshake className="w-3 h-3" /> Partner
-                  </span>
-                )}
-              </>
-            )}
+                <Doodle name="star-rating" className="w-3.5 h-3.5 sm:w-[18px] sm:h-[18px] fill-current" /> แนะนำ
+              </span>
+            ) : null}
           </div>
         </div>
 
-        <CardContent className="p-3 sm:p-5 -mt-6 sm:-mt-8 relative flex-1 flex flex-col">
-          {/* Icon Row + Showcase Trigger */}
-          <div className="flex items-end justify-between mb-2 sm:mb-2.5">
-            <div className="w-12 h-12 sm:w-16 sm:h-16 shrink-0 rounded-2xl overflow-hidden border-2 border-background shadow-md bg-card ring-1 ring-border/40">
+        <CardContent className="p-2.5 sm:p-5 -mt-5 sm:-mt-8 relative flex-1 flex flex-col">
+          {/* Icon + Subtle Category Pill Row */}
+          <div className="flex items-end justify-between gap-2 mb-1.5 sm:mb-2">
+            <div className="w-10 h-10 sm:w-16 sm:h-16 shrink-0 rounded-xl sm:rounded-2xl overflow-hidden border-2 border-background shadow-md bg-card ring-1 ring-border/40">
               <SafeServerIcon
                 url={server.icon_url}
                 name={server.name}
@@ -1008,13 +1133,18 @@ function ServerCard({
                 isExpired={isExpired}
               />
             </div>
+            {getCategoryName(server.category_id) && (
+              <span className="hidden sm:inline-block text-xs font-medium px-2.5 py-0.5 rounded-full cafe-kraft-surface text-foreground/85 truncate max-w-[65%]">
+                {getCategoryName(server.category_id)}
+              </span>
+            )}
           </div>
 
-          {/* Name + Category Tag */}
-          <div className="flex items-center gap-1 sm:gap-1.5 mb-1 flex-wrap min-w-0">
+          {/* Name + Verified (Primary Focus) */}
+          <div className="flex items-center gap-1 sm:gap-1.5 mb-0.5 sm:mb-1 min-w-0">
             <h3
               className={cn(
-                "font-semibold text-sm sm:text-base truncate text-foreground group-hover:text-amber-500 transition-colors",
+                "font-semibold text-sm sm:text-base truncate text-foreground group-hover:text-primary transition-colors",
                 getNameHighlightClass(server.highlight_color)
               )}
               style={getNameHighlightStyle(server.highlight_color)}
@@ -1022,33 +1152,57 @@ function ServerCard({
               {server.name}
             </h3>
             {server.is_verified && (
-              <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 shrink-0" aria-label="Verified" />
+              <Doodle name="verified-shield" className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500 shrink-0" aria-label="Verified" />
             )}
-            {getCategoryName(server.category_id) && (
-              <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-muted/70 text-muted-foreground border border-border/40">
-                {getCategoryName(server.category_id)}
+          </div>
+
+          {/* Subtle Category Line (Mobile 2-col only) */}
+          {getCategoryName(server.category_id) && (
+            <p className="sm:hidden text-[11px] text-muted-foreground/80 truncate mb-1">
+              {getCategoryName(server.category_id)}
+            </p>
+          )}
+
+          {/* Description with clickable affordance */}
+          <div
+            onClick={(e) => {
+              if (!server.description) return;
+              e.preventDefault();
+              e.stopPropagation();
+              onOpenDescription?.(server);
+            }}
+            className={cn(
+              "mb-2 sm:mb-3 flex-1 group/desc",
+              server.description && "cursor-pointer"
+            )}
+            title={server.description ? "คลิกเพื่ออ่านคำอธิบายเต็ม" : undefined}
+          >
+            <p
+              className={cn(
+                "text-xs sm:text-sm text-muted-foreground leading-snug sm:leading-relaxed line-clamp-2",
+                server.description && "group-hover/desc:text-foreground transition-colors"
+              )}
+            >
+              {server.description || 'ไม่มีคำอธิบาย'}
+            </p>
+            {server.description && (server.description.length > 75 || server.description.includes('\n')) && (
+              <span className="hidden sm:inline-flex items-center gap-0.5 text-xs font-medium text-primary/90 group-hover/desc:text-primary mt-1 transition-colors">
+                อ่านต่อ
+                <Doodle name="chevron-right" className="w-[18px] h-[18px]" />
               </span>
             )}
           </div>
 
-          {/* Description */}
-          <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed line-clamp-2 mb-2 sm:mb-3 flex-1">
-            {server.description || 'ไม่มีคำอธิบาย'}
-          </p>
-
-          {/* Phase 2: Traits Badges */}
+          {/* Phase 2: Traits Badges (Desktop / sm+ only to keep mobile 2-col cards compact) */}
           {server.traits && server.traits.length > 0 && (
-            <div className="flex flex-wrap gap-1 mb-2.5 sm:mb-3">
+            <div className="hidden sm:flex flex-wrap gap-1.5 mb-3">
               {server.traits.slice(0, 2).map((traitId) => {
                 const trait = getTraitById(traitId);
                 if (!trait) return null;
                 return (
                   <span
                     key={traitId}
-                    className={cn(
-                      "inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs font-medium border",
-                      trait.color
-                    )}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted/50 text-muted-foreground border border-border/50"
                     title={trait.description}
                   >
                     <span>{trait.icon}</span>
@@ -1057,209 +1211,251 @@ function ServerCard({
                 );
               })}
               {server.traits.length > 2 && (
-                <span className="text-xs text-muted-foreground self-center px-1 font-mono font-medium">
+                <span className="text-xs text-muted-foreground/80 self-center px-1 font-mono font-medium">
                   +{server.traits.length - 2}
                 </span>
               )}
             </div>
           )}
 
-          {/* Footer Stats */}
-          <div className="flex items-center justify-between text-xs text-muted-foreground border-t border-border/40 pt-2 sm:pt-2.5 mt-auto gap-1">
-            <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0">
-              <span className="flex items-center gap-1 font-medium text-foreground/80">
-                <Users className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                <span>{server.member_count ? server.member_count.toLocaleString() : 0}</span>
-              </span>
-              {(() => {
-                const hasActiveVoiceRooms = Array.isArray(server.server_profile?.active_voice_rooms) && server.server_profile.active_voice_rooms.length > 0;
-                if ((hasActiveVoiceRooms || server.discord_id === '1144251788493602848') && (server.live_voice_count || 0) > 0) {
-                  return (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onOpenActiveVoiceRooms?.(server);
-                      }}
-                      className="
-                        flex items-center gap-1.5 px-2.5 py-0.5 rounded-full
-                        bg-emerald-500/15 hover:bg-emerald-500/25
-                        text-emerald-700 dark:text-emerald-300
-                        border border-emerald-500/30 dark:border-emerald-500/40
-                        shadow-xs text-xs font-medium
-                        transition-all cursor-pointer active:scale-95
-                      "
-                      title={`คลิกเพื่อดูคนกำลังลงห้องเสียงใน ${server.name}`}
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                      <span>ดูคนกำลังลงห้อง ({server.live_voice_count || 0} คน)</span>
-                      <Headphones className="w-3 h-3 ml-0.5 opacity-80" />
-                    </button>
-                  );
-                }
-                if (server.has_akari_bot) {
-                  if ((server.live_voice_count || 0) > 0) {
-                    return (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          onOpenVoiceUpsell?.(server);
-                        }}
-                        className="
-                          flex items-center gap-1.5 px-2.5 py-0.5 rounded-full
-                          bg-emerald-500/10 hover:bg-emerald-500/20
-                          text-emerald-700 dark:text-emerald-300
-                          border border-emerald-500/25 hover:border-emerald-500/40
-                          shadow-2xs text-xs font-medium
-                          transition-all cursor-pointer active:scale-95 group/voice
-                        "
-                        title="คลิกเพื่อดูการแสดงห้องเสียงสด และสมัคร Premium (59฿/ด.)"
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                        <span className="truncate">{server.live_voice_count} ในห้องเสียง</span>
-                        <Sparkles className="w-3 h-3 ml-0.5 text-amber-500 opacity-85 group-hover/voice:scale-110 transition-transform" />
-                      </button>
-                    );
-                  }
-                  return (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onOpenVoiceUpsell?.(server);
-                      }}
-                      className="
-                        flex items-center gap-1 px-2 py-0.5 rounded-full
-                        bg-stone-500/10 hover:bg-amber-500/15
-                        text-muted-foreground hover:text-amber-800 dark:hover:text-amber-300
-                        border border-stone-200/80 dark:border-stone-800 hover:border-amber-500/30
-                        text-[11px] font-medium transition-all cursor-pointer active:scale-95
-                      "
-                      title="บอทคุมะพร้อมทำงาน • คลิกเพื่อดูระบบแสดงห้องเสียงสด (59฿/ด.)"
-                    >
-                      <Headphones className="w-3 h-3 opacity-70" />
-                      <span>เปิดห้องเสียงสด</span>
-                    </button>
-                  );
-                }
-                const isOwner = Boolean(user?.discord_id && server.owner_id && user.discord_id === server.owner_id);
-                if (!server.has_akari_bot && server.discord_id !== '1144251788493602848' && isOwner) {
-                  return (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const inviteUrl = `https://discord.com/oauth2/authorize?client_id=1538896195253178409&permissions=8&scope=bot%20applications.commands${server.discord_id ? `&guild_id=${server.discord_id}` : ''}`;
-                        window.open(inviteUrl, '_blank', 'noopener,noreferrer');
-                      }}
-                      className="
-                        flex items-center gap-1.5 px-2.5 py-0.5 rounded-full
-                        bg-amber-500/15 hover:bg-amber-500/25
-                        text-amber-800 dark:text-amber-300
-                        border border-amber-500/30 hover:border-amber-500/50
-                        shadow-2xs text-xs font-medium
-                        transition-all cursor-pointer active:scale-95
-                      "
-                      title="เพิ่มบอทคุมะเพื่อเปิดการเอคทีฟให้มากขึ้น (เฉพาะเจ้าของเซิร์ฟเวอร์)"
-                    >
-                      <Rocket className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                      <span>เปิดการเอคทีฟให้มากขึ้น</span>
-                    </button>
-                  );
-                }
-                return null;
-              })()}
-              {/* Context-aware time / stats display */}
-              {sortMode === 'new' ? (
-                server.created_at ? (
-                  <span className="text-muted-foreground/80 inline-flex items-center gap-1 text-xs bg-primary/10 px-2 py-0.5 rounded-full font-normal">
-                    <Sparkles className="w-3 h-3 text-amber-500" />
-                    <span>มาใหม่ {getTimeSince(server.created_at)}</span>
+          {/* Voice Status Row (Dedicated row; compact on mobile 2-col) */}
+          {(() => {
+            const voiceCount = Number(server.live_voice_count || 0);
+            if (voiceCount > 0) {
+              return (
+                <div className="mb-1.5 sm:mb-2 flex">
+                  <span
+                    className="
+                      inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full
+                      bg-emerald-500/15
+                      text-emerald-700 dark:text-emerald-300
+                      border border-emerald-500/30 dark:border-emerald-500/40
+                      shadow-2xs text-[11px] sm:text-xs font-medium select-none max-w-full
+                    "
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                    <span className="truncate sm:hidden">{voiceCount} ลงห้องอยู่</span>
+                    <span className="truncate hidden sm:inline">ตอนนี้มี {voiceCount} คนลงห้องอยู่</span>
+                    <Doodle name="headphones-voice" className="hidden sm:inline-block w-[18px] h-[18px] ml-0.5 opacity-80 shrink-0" />
                   </span>
-                ) : null
-              ) : (
-                (server.bumped_at || server.created_at) && (
-                  <span className="text-muted-foreground/70 inline-flex items-center gap-1 text-xs font-normal">
-                    <Clock className="w-3 h-3 opacity-60" />
-                    <span>
-                      {server.bumped_at ? `ดันเมื่อ ${getTimeSince(server.bumped_at)}` : `สร้างเมื่อ ${getTimeSince(server.created_at)}`}
-                    </span>
+                </div>
+              );
+            }
+            if (server.has_akari_bot) {
+              return (
+                <div className="hidden sm:flex mb-2">
+                  <span
+                    className="
+                      inline-flex items-center gap-1 px-2 py-0.5 rounded-full
+                      bg-stone-500/10 text-muted-foreground
+                      border border-stone-200/80 dark:border-stone-800
+                      text-xs font-medium
+                    "
+                    title="บอทคุมะเชื่อมต่อแล้ว • ตอนนี้ยังไม่มีสมาชิกในห้องเสียง"
+                  >
+                    <Doodle name="headphones-voice" className="w-[18px] h-[18px] opacity-70" />
+                    <span>ตอนนี้ไม่มีการลงห้อง</span>
                   </span>
-                )
-              )}
-            </div>
+                </div>
+              );
+            }
+            const isOwner = Boolean(user?.discord_id && server.owner_id && user.discord_id === server.owner_id);
+            if (!server.has_akari_bot && server.discord_id !== '1144251788493602848' && isOwner) {
+              return (
+                <div className="hidden sm:flex mb-2">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onOpenKumaInvite?.(server);
+                    }}
+                    className="
+                      inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full
+                      bg-amber-500/15 hover:bg-amber-500/25
+                      text-amber-800 dark:text-amber-300
+                      border border-amber-500/30 hover:border-amber-500/50
+                      shadow-2xs text-xs font-medium
+                      transition-all cursor-pointer active:scale-95
+                    "
+                    title="เพิ่มบอทคุมะและเปิดห้องเสียงสด (เฉพาะเจ้าของเซิร์ฟเวอร์)"
+                  >
+                    <Doodle name="headphones-voice" className="w-[18px] h-[18px] text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>เปิดห้องเสียงสด</span>
+                  </button>
+                </div>
+              );
+            }
+            return null;
+          })()}
+
+          {/* Footer Stats (Mobile: Members + Compact Review; Desktop: Members + Timestamp) */}
+          <div className="flex items-center justify-between text-xs text-muted-foreground border-t border-dashed border-[hsl(var(--cafe-ink-soft))]/80 pt-2 sm:pt-2.5 mt-auto gap-1.5 sm:gap-2">
+            <span className="flex items-center gap-1 font-medium text-foreground/80 shrink-0">
+              <Doodle name="users-members" className="w-4 h-4 sm:w-5 sm:h-5 text-muted-foreground shrink-0" />
+              <span>{server.member_count ? server.member_count.toLocaleString() : 0}</span>
+            </span>
+
+            {/* Mobile Compact Review Button (Lives in stats row on 2-col mobile) */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onOpenReviews?.(server);
+              }}
+              className="sm:hidden inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 text-[11px] font-semibold active:scale-95 transition-all shrink-0"
+              title={`คลิกเพื่อดูรีวิวและให้คะแนน ${server.name}`}
+            >
+              <Doodle name="star-rating" className={cn('w-4 h-4 text-amber-400 shrink-0', server.avg_rating && server.avg_rating > 0 && 'fill-current')} />
+              <span>{server.avg_rating && server.avg_rating > 0 ? server.avg_rating.toFixed(1) : 'รีวิว'}</span>
+            </button>
+
+            {/* Desktop Context-aware time / stats display */}
+            {sortMode === 'new' ? (
+              server.created_at ? (
+                <span className="hidden sm:inline-flex text-muted-foreground/85 items-center gap-1 text-xs bg-primary/10 px-2 py-0.5 rounded-full font-normal truncate">
+                  <Doodle name="sparkles-magic" className="w-[18px] h-[18px] text-amber-500 shrink-0" />
+                  <span className="truncate">มาใหม่ {getTimeSince(server.created_at)}</span>
+                </span>
+              ) : null
+            ) : (
+              (server.bumped_at || server.created_at) && (
+                <span className="hidden sm:inline-flex text-muted-foreground/80 items-center gap-1 text-xs font-normal truncate">
+                  <Doodle name="clock-time" className="w-[18px] h-[18px] opacity-60 shrink-0" />
+                  <span className="truncate">
+                    {server.bumped_at
+                      ? `ดันเมื่อ ${getTimeSince(server.bumped_at)}`
+                      : `สร้างเมื่อ ${getTimeSince(server.created_at)}`}
+                  </span>
+                </span>
+              )
+            )}
           </div>
 
           {/* Actions Bar */}
-          <div className="mt-2.5 sm:mt-3 flex items-center gap-1.5 sm:gap-2">
-            <BumpButton server={server} user={user} onBump={handleBump} bumpingId={bumpingId} />
+          <div className="mt-2 sm:mt-3 flex items-center gap-1.5 sm:gap-2">
+            {/* 1. Review Button (Desktop sm+ only; mobile uses compact review in footer stats) */}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onOpenReviews?.(server);
+              }}
+              className="hidden sm:inline-flex rounded-full border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 h-9 px-3 text-xs font-semibold shrink-0 gap-1 transition-all active:scale-95"
+              title={`คลิกเพื่อดูรีวิวและให้คะแนน ${server.name}`}
+            >
+              <Doodle name="star-rating" className={cn('w-6 h-6 text-amber-400 shrink-0', server.avg_rating && server.avg_rating > 0 && 'fill-current')} />
+              <span>{server.avg_rating && server.avg_rating > 0 ? server.avg_rating.toFixed(1) : 'รีวิว'}</span>
+              {(server.rating_count || 0) > 0 && (
+                <span className="text-muted-foreground/80 font-normal text-xs">({server.rating_count})</span>
+              )}
+            </Button>
 
-            {/* Owner Management Menu */}
-            {user && server.owner_id === user.discord_id && (
-              <DropdownMenu
-                options={[
-                  ...(onEditVibe ? [{
-                    label: "ตั้งค่า Vibe & จุดเด่น",
-                    onClick: () => onEditVibe(server),
-                    Icon: <Sparkles className="w-3.5 h-3.5 text-amber-500" />,
-                  }] : []),
-                  {
-                    label: "รีโหลดข้อมูลจาก Discord",
-                    onClick: () => onRefresh(server),
-                    Icon: <RefreshCw className={cn("w-3.5 h-3.5", refreshingId === server.id && "animate-spin")} />,
-                    disabled: refreshingId === server.id,
-                  },
-                  ...(onEditLink ? [{
-                    label: "แก้ไขลิงก์เชิญ",
-                    onClick: () => onEditLink(server),
-                    Icon: <LinkIcon className="w-3.5 h-3.5 text-amber-500" />,
-                  }] : []),
-                  ...(onDelete ? [{
-                    label: "ลบเซิร์ฟเวอร์",
-                    onClick: () => onDelete(server),
-                    Icon: <Trash2 className="w-3.5 h-3.5" />,
-                    variant: "destructive" as const,
-                  }] : []),
-                ]}
-                align="start"
-                triggerClassName="rounded-full h-8 w-8 p-0 shrink-0 border border-border/60 text-muted-foreground hover:text-foreground"
-              >
-                <MoreHorizontal className="w-4 h-4" />
-              </DropdownMenu>
-            )}
+            {/* 2. Unified Owner Manage Button (Center - Owner Only) */}
+            {user && server.owner_id === user.discord_id && (() => {
+              const hasPremiumAccess = Boolean(
+                server.is_kuma_premium ||
+                user.is_owner ||
+                user.discord_username?.toLowerCase() === 'zeab1u' ||
+                user.username?.toLowerCase().includes('zeab1u')
+              );
 
-            {/* Main Action Button */}
+              return (
+                <div data-tour="owner-bump-btn" className="shrink-0">
+                  <DropdownMenu
+                    options={[
+                    {
+                      label: canBump ? "ดันเซิร์ฟเวอร์ทันที" : (timeLeft ? `ดันเซิร์ฟ (รอ ${timeLeft})` : "ดันเซิร์ฟเวอร์"),
+                      onClick: () => canBump && handleBump(server.id),
+                      Icon: bumpingId === server.id
+                        ? <Doodle name="loading-spinner" className="w-7 h-7 animate-spin text-amber-500" />
+                        : <Doodle name="arrow-up-bump" className={cn("w-7 h-7", canBump ? "text-emerald-500" : "text-muted-foreground")} />,
+                      disabled: bumpingId === server.id || !canBump,
+                    },
+                    ...(onOpenKumaNotify ? [{
+                      label: "ตั้งค่าแจ้งเตือนบอทคุมะ",
+                      onClick: () => onOpenKumaNotify(server),
+                      Icon: <Doodle name="notification-bell" className="w-7 h-7 text-amber-500" />,
+                    }] : []),
+                    ...(onEditVibe ? [{
+                      label: "ตั้งค่า Vibe & จุดเด่น",
+                      onClick: () => onEditVibe(server),
+                      Icon: <Doodle name="sparkles-magic" className="w-7 h-7 text-amber-500" />,
+                    }] : []),
+                    ...(hasPremiumAccess && onEditSlug ? [{
+                      label: server.custom_slug ? `ชื่อเฉพาะ (?review=${server.custom_slug})` : "ตั้งชื่อลิงก์เฉพาะ (Vanity URL)",
+                      onClick: () => onEditSlug(server),
+                      Icon: <Doodle name="crown-vip" className="w-7 h-7 text-amber-400" />,
+                    }] : []),
+                    {
+                      label: "รีโหลดข้อมูลจาก Discord",
+                      onClick: () => onRefresh(server),
+                      Icon: <Doodle name="refresh-sync" className={cn("w-7 h-7", refreshingId === server.id && "animate-spin")} />,
+                      disabled: refreshingId === server.id,
+                    },
+                    ...(onEditLink ? [{
+                      label: "แก้ไขลิงก์เชิญ",
+                      onClick: () => onEditLink(server),
+                      Icon: <Doodle name="link-invite" className="w-7 h-7 text-amber-500" />,
+                    }] : []),
+                    ...(onDelete ? [{
+                      label: "ลบเซิร์ฟเวอร์",
+                      onClick: () => onDelete(server),
+                      Icon: <Doodle name="trash-bin" className="w-7 h-7" />,
+                      variant: "destructive" as const,
+                    }] : []),
+                  ]}
+                  align="start"
+                  trigger={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full w-9 h-9 p-0 sm:w-auto sm:px-3 text-xs font-medium border-border/70 hover:border-amber-500/40 bg-background/60 hover:bg-muted/60 text-muted-foreground hover:text-foreground shrink-0 gap-1.5 transition-all"
+                      title="จัดการเซิร์ฟเวอร์ของคุณ"
+                      aria-label="จัดการเซิร์ฟเวอร์ของคุณ"
+                    >
+                      <Doodle name="gear-settings" className="w-5 h-5 sm:w-6 sm:h-6 text-amber-500 shrink-0" />
+                      <span className="hidden sm:inline">จัดการ</span>
+                      <Doodle name="chevron-down" className="hidden sm:inline-block w-[18px] h-[18px] opacity-60" />
+                    </Button>
+                  }
+                  />
+                </div>
+              );
+            })()}
+
+            {/* 3. Main Action Button (Right) */}
             {isExpired ? (
               user && server.owner_id === user.discord_id && onEditLink ? (
                 <Button
                   size="sm"
-                  className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-md shadow-primary/20 px-3 sm:px-4 w-full sm:w-auto ml-auto text-xs shrink-0 gap-1"
+                  className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-md shadow-primary/20 px-2.5 sm:px-4 flex-1 sm:flex-none sm:ml-auto text-xs shrink-0 gap-1 h-9"
                   onClick={() => onEditLink(server)}
                   title="แก้ไขลิงก์เชิญใหม่"
                 >
-                  <LinkIcon className="w-3.5 h-3.5" />
+                  <Doodle name="link-invite" className="w-4 h-4 sm:w-6 sm:h-6 shrink-0" />
                   <span>แก้ลิงก์</span>
                 </Button>
               ) : (
                 <Button
                   size="sm"
                   disabled
-                  className="rounded-full bg-destructive/15 text-destructive dark:bg-destructive/25 dark:text-red-300 border border-destructive/30 px-3 sm:px-3.5 w-full sm:w-auto ml-auto text-xs cursor-not-allowed opacity-90 font-medium select-none shrink-0"
+                  className="rounded-full bg-destructive/15 text-destructive dark:bg-destructive/25 dark:text-red-300 border border-destructive/30 px-2.5 sm:px-3.5 flex-1 sm:flex-none sm:ml-auto text-xs cursor-not-allowed opacity-90 font-medium select-none shrink-0 h-9"
                   title="ลิงก์เชิญหมดอายุ ไม่สามารถเข้าร่วมได้"
                 >
-                  <AlertTriangle className="w-3.5 h-3.5 mr-1 text-destructive shrink-0" />
+                  <Doodle name="warning-triangle" className="w-4 h-4 sm:w-6 sm:h-6 mr-0.5 sm:mr-1 text-destructive shrink-0" />
                   <span>ลิงก์พัง</span>
                 </Button>
               )
             ) : (
               <Button
                 size="sm"
-                className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-sm shadow-primary/20 px-3 sm:px-5 w-full sm:w-auto ml-auto text-xs sm:text-sm h-8 shrink-0 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                className="rounded-full cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-2.5 sm:px-5 flex-1 sm:flex-none sm:ml-auto text-xs sm:text-sm h-9 shrink-0"
                 onClick={() => handleClickJoin(server)}
               >
                 เข้าดิสคอร์ด
@@ -1270,7 +1466,7 @@ function ServerCard({
       </div>
     </div>
   );
-}
+});
 
 // ─── Animated Number Counter ──────────────────────────────────────────────────
 function AnimatedCounter({ target, duration = 1400 }: { target: number; duration?: number }) {
@@ -1311,8 +1507,10 @@ function AnimatedCounter({ target, duration = 1400 }: { target: number; duration
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function DiscordServersPage() {
+  useDocumentMeta('meta.siteTitle', 'meta.siteDescription');
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
 
   const [servers, setServers] = useState<DiscordServer[]>([]);
@@ -1328,16 +1526,71 @@ export default function DiscordServersPage() {
   const [sortMode, setSortMode] = useState<'bumped' | 'new' | 'live_voice' | 'popular' | 'recommendation'>('bumped');
   const [userState, setUserState] = useState<UserStateType>('NEW');
   const [showMyOnly, setShowMyOnly] = useState(false);
+  const [isOwnerTourOpen, setIsOwnerTourOpen] = useState(false);
   const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [savingServerId, setSavingServerId] = useState<string | null>(null);
-  const [inviteUrl, setInviteUrl] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  // Phase 2: Add server form states
-  const [selectedTraits, setSelectedTraits] = useState<string[]>([]);
-  const [addPrimaryGoal, setAddPrimaryGoal] = useState<string>('');
-  const [addAtmosphere, setAddAtmosphere] = useState<string>('');
+  const [addInitialInvite, setAddInitialInvite] = useState('');
+  const [addInitialCategory, setAddInitialCategory] = useState('');
   const [editVibeServer, setEditVibeServer] = useState<DiscordServer | null>(null);
+  const [kumaNotifyServer, setKumaNotifyServer] = useState<DiscordServer | null>(null);
+  const [isKumaNotifyOpen, setIsKumaNotifyOpen] = useState(false);
+  const [isKumaShowcaseOpen, setIsKumaShowcaseOpen] = useState(false);
+  const [kumaPublicStats, setKumaPublicStats] = useState<KumaPublicStats | null>(null);
   const [isEditVibeOpen, setIsEditVibeOpen] = useState(false);
+
+  // ── UI Pagination, Back-to-Top & Category Scroll Cue ──────────────────────
+  const PAGE_SIZE = 12;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+  const categoryScrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollCatLeft, setCanScrollCatLeft] = useState(false);
+  const [canScrollCatRight, setCanScrollCatRight] = useState(false);
+
+  const updateCategoryScrollState = useCallback(() => {
+    const el = categoryScrollRef.current;
+    if (!el) return;
+    setCanScrollCatLeft(el.scrollLeft > 4);
+    setCanScrollCatRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  const scrollCategoriesBy = useCallback((delta: number) => {
+    categoryScrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [searchQuery, selectedCategory, showMyOnly, showSavedOnly, sortMode]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowBackToTop(window.scrollY > 520);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    updateCategoryScrollState();
+    window.addEventListener('resize', updateCategoryScrollState);
+    return () => window.removeEventListener('resize', updateCategoryScrollState);
+  }, [categories.length, updateCategoryScrollState]);
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+    selectedCategory !== 'all' ||
+    showMyOnly ||
+    showSavedOnly ||
+    sortMode !== 'bumped'
+  );
+
+  const resetAllFilters = useCallback(() => {
+    setSearchQuery('');
+    setSelectedCategory('all');
+    setShowMyOnly(false);
+    setShowSavedOnly(false);
+    setSortMode('bumped');
+  }, []);
   const [carouselConfig, setCarouselConfig] = useState<{
     mode: 'manual' | 'auto_top7';
     window_days: number;
@@ -1345,7 +1598,18 @@ export default function DiscordServersPage() {
     prioritize_partners?: boolean;
   }>({ mode: 'auto_top7', window_days: 7, limit: 5 });
 
-  // ── Invite status state ───────────────────────────────────────────────────
+  // ── Global Soft Mechanical Keyboard Sound on Click ─────────────────────────
+  useEffect(() => {
+    const handleGlobalClick = (e: MouseEvent) => {
+      // Play sound for all interactive click actions (buttons, links, inputs, tags, dialogs)
+      playSoftKeyClick();
+    };
+
+    window.addEventListener('click', handleGlobalClick, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('click', handleGlobalClick, { capture: true });
+    };
+  }, []);
   const [ownerExpiredServers, setOwnerExpiredServers] = useState<DiscordServer[]>([]);
   const [ownerRejectedServers, setOwnerRejectedServers] = useState<DiscordServer[]>([]);
   const [editLinkServer, setEditLinkServer] = useState<DiscordServer | null>(null);
@@ -1360,63 +1624,54 @@ export default function DiscordServersPage() {
   const [shopShowcaseServer, setShopShowcaseServer] = useState<DiscordServer | null>(null);
   const [isShopShowcaseOpen, setIsShopShowcaseOpen] = useState(false);
 
-  // ── Bear Cafe Live Voice Rooms Modal state (Exclusive for GUILDID 1144251788493602848) ───
-  const [activeVoiceModalOpen, setActiveVoiceModalOpen] = useState(false);
-  const [activeVoiceData, setActiveVoiceData] = useState<{
-    serverName: string;
-    serverBanner?: string | null;
-    serverIcon?: string | null;
-    guildId?: string;
-    inviteUrl: string;
-    rooms: ActiveVoiceRoom[];
-    voiceCount: number;
-  }>({
-    serverName: '',
-    serverBanner: null,
-    serverIcon: null,
-    guildId: '1144251788493602848',
-    inviteUrl: '',
-    rooms: [],
-    voiceCount: 0,
-  });
+  // ── Kuma Bot Invite Dialog state ───
+  const [isKumaInviteOpen, setIsKumaInviteOpen] = useState(false);
+  const [kumaInviteServer, setKumaInviteServer] = useState<DiscordServer | null>(null);
 
-  const handleOpenActiveVoiceRooms = (targetServer: DiscordServer) => {
-    const profile = targetServer.server_profile || {};
-    const rooms = Array.isArray(profile.active_voice_rooms) ? profile.active_voice_rooms : [];
-    setActiveVoiceData({
-      serverName: targetServer.name,
-      serverBanner: targetServer.banner_url || null,
-      serverIcon: targetServer.icon_url || null,
-      guildId: targetServer.discord_id || '1144251788493602848',
-      inviteUrl: targetServer.invite_url,
-      rooms,
-      voiceCount: targetServer.live_voice_count || 0,
-    });
-    setActiveVoiceModalOpen(true);
-  };
+  const handleOpenKumaInvite = useCallback((targetServer: DiscordServer) => {
+    setKumaInviteServer(targetServer);
+    setIsKumaInviteOpen(true);
+  }, []);
 
-  // ── Voice Premium Upsell Modal state ───
-  const [isVoiceUpsellOpen, setIsVoiceUpsellOpen] = useState(false);
-  const [voiceUpsellServer, setVoiceUpsellServer] = useState<DiscordServer | null>(null);
-
-  const handleOpenVoiceUpsell = (targetServer: DiscordServer) => {
-    setVoiceUpsellServer(targetServer);
-    setIsVoiceUpsellOpen(true);
-  };
+  // ── Full Description Popup state ───
+  const [descriptionTarget, setDescriptionTarget] = useState<DiscordServer | null>(null);
 
   const userId = user?.discord_id || null;
+  const activeServerCount = useMemo(
+    () => servers.filter((s) => s.invite_status !== 'expired').length,
+    [servers]
+  );
+
+  // Explicit column list for Home discovery cards (verified against discord_servers schema)
+  const HOME_SERVER_COLUMNS =
+    'id, discord_id, name, description, member_count, icon_url, banner_url, invite_url, status, owner_id, category_id, bumped_at, bump_count, click_count, impression_count, is_featured, is_verified, is_partner, highlight_color, carousel_order, invite_status, invite_last_checked_at, created_at, live_voice_count, weekly_joins_count, has_akari_bot, activity_synced_at, server_type, traits, server_profile';
 
   // ── Fetch ────────────────────────────────────────────────────────────────────
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [catRes, serverRes, ratingRes, saveRes, settingRes] = await Promise.all([
-        (supabase.from('discord_server_categories' as any).select('*').order('sort_order', { ascending: true })) as any,
-        (supabase.from('discord_servers' as any).select('*').eq('status', 'approved').order('bumped_at', { ascending: false })) as any,
-        (supabase.from('server_ratings' as any).select('server_id, rating, user_id')) as any,
-        (supabase.from('server_saves' as any).select('server_id, user_id')) as any,
+      const [catRes, serverRes, engagementRpcRes, settingRes, tenantConfigsRes, kumaStatsRes] = await Promise.all([
+        (supabase.from('discord_server_categories' as any).select('id, name, icon').order('sort_order', { ascending: true })) as any,
+        (supabase.from('discord_servers' as any).select(HOME_SERVER_COLUMNS).eq('status', 'approved').order('bumped_at', { ascending: false })) as any,
+        (supabase.rpc('get_discord_servers_engagement_summary' as any, { _user_id: userId })) as any,
         (supabase.from('site_settings' as any).select('value').eq('key', 'discord_carousel_settings').maybeSingle()) as any,
+        // Fetch premium tenant configs in parallel ONLY for logged-in users (used for owner Vanity URL menu)
+        userId
+          ? (supabase.from('tenant_configs' as any).select('guild_id, plan, expires_at').eq('plan', 'premium')) as any
+          : Promise.resolve({ data: [] }),
+        // Fetch public aggregate Kuma stats (~60 bytes) for Hero button & Showcase modal
+        (supabase.rpc('get_kuma_public_stats' as any)) as any,
       ]);
+
+      if (!kumaStatsRes?.error && kumaStatsRes?.data) {
+        setKumaPublicStats({
+          guildCount: Number(kumaStatsRes.data.guild_count) || 0,
+          playerCount: Number(kumaStatsRes.data.player_count) || 0,
+          totalWins: Number(kumaStatsRes.data.total_wins) || 0,
+        });
+      }
+
+      const tenantConfigsData: any[] = Array.isArray(tenantConfigsRes?.data) ? tenantConfigsRes.data : [];
 
       if (settingRes?.data?.value) {
         const val = typeof settingRes.data.value === 'string' ? JSON.parse(settingRes.data.value) : settingRes.data.value;
@@ -1431,28 +1686,72 @@ export default function DiscordServersPage() {
       setCategories((catRes.data || []) as Category[]);
 
       const rawServers = (serverRes.data || []) as DiscordServer[];
-      const ratings = (ratingRes.data || []) as { server_id: string; rating: number; user_id: string }[];
-      const saves = (saveRes.data || []) as { server_id: string; user_id: string }[];
 
-      // Aggregate ratings per server
-      const ratingMap = new Map<string, { sum: number; count: number; mine: number }>();
-      ratings.forEach(({ server_id, rating, user_id: ruid }) => {
-        const cur = ratingMap.get(server_id) || { sum: 0, count: 0, mine: 0 };
-        cur.sum += rating;
-        cur.count += 1;
-        if (ruid === userId) cur.mine = rating;
-        ratingMap.set(server_id, cur);
-      });
-
-      // Aggregate saves per server & identify user saves
-      const saveCountMap = new Map<string, number>();
-      const userSavedSet = new Set<string>();
-      saves.forEach(({ server_id, user_id: suid }) => {
-        saveCountMap.set(server_id, (saveCountMap.get(server_id) || 0) + 1);
-        if (userId && suid === userId) {
-          userSavedSet.add(server_id);
+      // Map Kuma Premium tenants
+      const premiumGuildSet = new Set<string>();
+      const nowTimestamp = Date.now();
+      tenantConfigsData.forEach((t) => {
+        if (t.guild_id && t.plan === 'premium') {
+          const notExpired = !t.expires_at || new Date(t.expires_at).getTime() > nowTimestamp;
+          if (notExpired) {
+            premiumGuildSet.add(t.guild_id);
+          }
         }
       });
+
+      const ratingMap = new Map<string, { sum: number; count: number; mine: number }>();
+      const saveCountMap = new Map<string, number>();
+      const userSavedSet = new Set<string>();
+
+      if (!engagementRpcRes?.error && engagementRpcRes?.data) {
+        const rpcRatings = (engagementRpcRes.data.ratings || []) as {
+          server_id: string;
+          rating_sum: number;
+          rating_count: number;
+          my_rating: number;
+        }[];
+        const rpcSaves = (engagementRpcRes.data.saves || []) as {
+          server_id: string;
+          save_count: number;
+          is_saved: boolean;
+        }[];
+
+        rpcRatings.forEach((r) => {
+          ratingMap.set(r.server_id, {
+            sum: Number(r.rating_sum) || 0,
+            count: Number(r.rating_count) || 0,
+            mine: Number(r.my_rating) || 0,
+          });
+        });
+
+        rpcSaves.forEach((s) => {
+          saveCountMap.set(s.server_id, Number(s.save_count) || 0);
+          if (s.is_saved) userSavedSet.add(s.server_id);
+        });
+      } else {
+        // Graceful fallback if SQL engagement summary RPC hasn't been deployed yet
+        const [ratingRes, saveRes] = await Promise.all([
+          (supabase.from('server_ratings' as any).select('server_id, rating, user_id')) as any,
+          (supabase.from('server_saves' as any).select('server_id, user_id')) as any,
+        ]);
+        const ratings = (ratingRes.data || []) as { server_id: string; rating: number; user_id: string }[];
+        const saves = (saveRes.data || []) as { server_id: string; user_id: string }[];
+
+        ratings.forEach(({ server_id, rating, user_id: ruid }) => {
+          const cur = ratingMap.get(server_id) || { sum: 0, count: 0, mine: 0 };
+          cur.sum += rating;
+          cur.count += 1;
+          if (ruid === userId) cur.mine = rating;
+          ratingMap.set(server_id, cur);
+        });
+
+        saves.forEach(({ server_id, user_id: suid }) => {
+          saveCountMap.set(server_id, (saveCountMap.get(server_id) || 0) + 1);
+          if (userId && suid === userId) {
+            userSavedSet.add(server_id);
+          }
+        });
+      }
 
       // Fetch discovery trending scores & real growth rate from RPC (Rule 6, 7)
       const trendingScoreMap = new Map<
@@ -1556,8 +1855,15 @@ export default function DiscordServersPage() {
         const fallbackDiscQuality = normalizeDiscoveryQuality(t ? t.discovery_score : fallbackDiscoveryScore);
         const fallbackRecScore = Math.round(((fallbackDiscQuality * 0.70) + (fallbackListingFreshness * 0.30)) * 10000) / 10000;
 
+        const effectiveCustomSlug =
+          s.custom_slug ||
+          (s.server_profile as any)?.custom_slug ||
+          null;
+
         return {
           ...s,
+          custom_slug: effectiveCustomSlug,
+          is_kuma_premium: Boolean(s.discord_id && premiumGuildSet.has(s.discord_id)),
           avg_rating: r ? r.sum / r.count : 0,
           rating_count: r?.count ?? 0,
           my_rating: r?.mine ?? 0,
@@ -1612,7 +1918,7 @@ export default function DiscordServersPage() {
   useEffect(() => { fetchData(); }, []);
 
   // ── Rating callback (optimistic) ─────────────────────────────────────────────
-  const handleRated = (serverId: string, newRating: number) => {
+  const handleRated = useCallback((serverId: string, newRating: number) => {
     setServers((prev) =>
       prev.map((s) => {
         if (s.id !== serverId) return s;
@@ -1623,14 +1929,14 @@ export default function DiscordServersPage() {
         return { ...s, my_rating: newRating, avg_rating: newSum / newCount, rating_count: newCount };
       })
     );
-  };
+  }, []);
 
   // ── Toggle Save callback (Micro-interaction) ──────────────────────────────
-  const handleToggleSave = async (serverId: string) => {
+  const handleToggleSave = useCallback(async (serverId: string) => {
     if (!isAuthenticated || !userId) {
       toast({
-        title: 'กรุณาเข้าสู่ระบบก่อน',
-        description: 'เข้าสู่ระบบด้วย Discord เพื่อบันทึกเซิร์ฟเวอร์ที่คุณสนใจ',
+        title: 'เข้าสู่ระบบก่อนนะ',
+        description: 'ล็อกอินด้วย Discord เพื่อบันทึกเซิร์ฟเวอร์โปรดของคุณ',
         variant: 'destructive',
       });
       return;
@@ -1691,13 +1997,13 @@ export default function DiscordServersPage() {
       );
       toast({
         title: 'ไม่สามารถบันทึกได้',
-        description: err.message || 'เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง',
+        description: err.message || 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้งนะ',
         variant: 'destructive',
       });
     } finally {
       setSavingServerId(null);
     }
-  };
+  }, [isAuthenticated, userId, servers, toast]);
 
   // ── Auth guard ───────────────────────────────────────────────────────────────
   const requireLogin = (action: () => void) => {
@@ -1709,79 +2015,14 @@ export default function DiscordServersPage() {
     action();
   };
 
-  const handleOpenAdd = () => requireLogin(() => { setIsAddOpen(true); resetForm(); });
-
-  // ── Add server ───────────────────────────────────────────────────────────────
-  const handleAddByInvite = async () => {
-    if (!user) return;
-    if (!inviteUrl || !categoryId) {
-      toast({ title: 'กรุณากรอกลิงก์เชิญและเลือกหมวดหมู่', variant: 'destructive' });
-      return;
-    }
-    setIsSubmitting(true);
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) {
-        toast({ title: 'กรุณาเข้าสู่ระบบก่อน', variant: 'destructive' });
-        setIsSubmitting(false);
-        return;
-      }
-
-      const isShopCategory = categoryId === '4cf49c38-0cd3-480e-aa16-f4a0d0e6d6bc';
-      const determinedServerType = isShopCategory ? 'shop' : 'community';
-
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/resolve-discord-invite`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${session.access_token}`,
-          },
-          body: JSON.stringify({
-            invite_url: inviteUrl,
-            category_id: categoryId,
-            server_type: determinedServerType,
-            traits: selectedTraits,
-            server_profile: {
-              primary_goal: addPrimaryGoal || undefined,
-              atmosphere: addAtmosphere || undefined,
-            },
-          }),
-        }
-      );
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || 'เกิดข้อผิดพลาดในการตรวจสอบลิงก์เชิญ');
-      }
-
-      toast({
-        title: 'ส่งเซิร์ฟเวอร์เรียบร้อย!',
-        description: 'เซิร์ฟเวอร์ของคุณถูกส่งให้ทีมงานตรวจสอบแล้ว (สถานะ: รออนุมัติ)',
-        className: 'bg-green-500 text-white',
-      });
-      setIsAddOpen(false);
-      resetForm();
-      fetchData();
-    } catch (error: any) {
-      toast({ title: 'เกิดข้อผิดพลาด', description: error.message || 'ไม่สามารถเพิ่มเซิร์ฟเวอร์ได้', variant: 'destructive' });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const resetForm = () => {
-    setInviteUrl('');
-    setCategoryId('');
-    setSelectedTraits([]);
-    setAddPrimaryGoal('');
-    setAddAtmosphere('');
-  };
+  const handleOpenAdd = () => requireLogin(() => {
+    setAddInitialInvite('');
+    setAddInitialCategory('');
+    setIsAddOpen(true);
+  });
 
   // ── Bump ─────────────────────────────────────────────────────────────────────
-  const handleBump = async (serverId: string) => {
+  const handleBump = useCallback(async (serverId: string) => {
     if (!user) return;
     setBumpingId(serverId);
     try {
@@ -1839,7 +2080,7 @@ export default function DiscordServersPage() {
       if (error) throw error;
 
       if (!updatedRows || updatedRows.length === 0) {
-        throw new Error('ไม่สามารถดันเซิร์ฟเวอร์ได้ เนื่องจากคุณไม่มีสิทธิ์แก้ไขเซิร์ฟเวอร์นี้ (กรุณาตรวจสอบสิทธิ์เจ้าของเซิร์ฟเวอร์)');
+        throw new Error('ดันเซิร์ฟเวอร์ไม่สำเร็จ คุณต้องเป็นเจ้าของเซิร์ฟเวอร์นี้จึงจะดันได้นะ');
       }
 
       // Track individual bump in discord_server_bumps log table
@@ -1872,10 +2113,10 @@ export default function DiscordServersPage() {
     } finally {
       setBumpingId(null);
     }
-  };
+  }, [user, servers, toast]);
 
   // ── Refresh server from Discord ──────────────────────────────────────────────
-  const handleRefreshServer = async (server: DiscordServer) => {
+  const handleRefreshServer = useCallback(async (server: DiscordServer) => {
     setRefreshingId(server.id);
     const result = await refreshServerFromDiscord(server.id, server.invite_url);
     setRefreshingId(null);
@@ -1900,10 +2141,10 @@ export default function DiscordServersPage() {
     } else {
       toast({ title: 'อัปเดตไม่สำเร็จ', description: result.error, variant: 'destructive' });
     }
-  };
+  }, [toast]);
 
   // ── Click tracking ───────────────────────────────────────────────────────────
-  const handleClickJoin = async (server: DiscordServer) => {
+  const handleClickJoin = useCallback(async (server: DiscordServer) => {
     if (server.invite_status === 'expired') {
       toast({
         title: '⚠️ ลิงก์เชิญหมดอายุแล้ว',
@@ -1913,8 +2154,18 @@ export default function DiscordServersPage() {
       return;
     }
 
+    const safeInviteUrl = sanitizeDiscordInviteUrl(server.invite_url);
+    if (!safeInviteUrl) {
+      toast({
+        title: '⚠️ ลิงก์เชิญไม่ถูกต้อง',
+        description: 'ลิงก์เชิญของเซิร์ฟเวอร์นี้ไม่ปลอดภัยหรือไม่ใช่ลิงก์ Discord',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     // Open the invite immediately — don't block on tracking
-    window.open(server.invite_url, '_blank', 'noopener,noreferrer');
+    window.open(safeInviteUrl, '_blank', 'noopener,noreferrer');
 
     // Discovery Funnel Event (click with source attribution)
     trackDiscoveryEvent({
@@ -1924,6 +2175,25 @@ export default function DiscordServersPage() {
       source: sortMode,
       metadata: { server_name: server.name, invite_url: server.invite_url },
     });
+
+    // Queue Kuma Bot join notification event (works for both logged-in and guest clicks)
+    (async () => {
+      try {
+        await (supabase.from('kuma_discovery_events' as any).insert({
+          event_type: 'server_join_click',
+          server_id: server.id,
+          guild_id: server.discord_id || null,
+          actor_discord_id: user?.discord_id || null,
+          payload: {
+            server_name: server.name,
+            actor_username: user?.discord_username || user?.username || null,
+            source: sortMode,
+          },
+        } as any)) as any;
+      } catch (evtErr) {
+        console.warn('Failed to queue server_join_click event for Kuma:', evtErr);
+      }
+    })();
 
     if (!user) return;
 
@@ -1971,7 +2241,7 @@ export default function DiscordServersPage() {
         console.error('Click tracking failed:', err);
       }
     })();
-  };
+  }, [user, sortMode, toast]);
 
   // ── Delete Server Handler (Owner only) ───────────────────────────────────────
   const handleConfirmDelete = async () => {
@@ -1997,8 +2267,8 @@ export default function DiscordServersPage() {
       setDeleteTarget(null);
     } catch (err: any) {
       toast({
-        title: 'เกิดข้อผิดพลาดในการลบ',
-        description: err.message || 'ไม่สามารถลบเซิร์ฟเวอร์ได้ (กรุณาตรวจสอบสิทธิ์เจ้าของ)',
+        title: 'ลบเซิร์ฟเวอร์ไม่สำเร็จ',
+        description: err.message || 'ตรวจสอบสิทธิ์เจ้าของแล้วลองใหม่อีกครั้งนะ',
         variant: 'destructive',
       });
     } finally {
@@ -2006,20 +2276,179 @@ export default function DiscordServersPage() {
     }
   };
 
-  // ── Helpers ──────────────────────────────────────────────────────────────────
-  const getCategoryName = (catId: string | null) => {
-    if (!catId) return null;
-    const cat = categories.find((c) => c.id === catId);
-    return cat ? `${cat.icon} ${cat.name}` : null;
-  };
+  // ── Helpers & Category Map (O(1) lookup) ───────────────────────────────────
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, string>();
+    categories.forEach((c) => {
+      map.set(c.id, `${c.icon} ${c.name}`);
+    });
+    return map;
+  }, [categories]);
 
-  // ── Filter + Sort ─────────────────────────────────────────────────────────────
-  let featuredServers: DiscordServer[] = [];
-  if (carouselConfig.mode === 'manual') {
-    featuredServers = [...servers]
-      .filter((s) => s.is_featured && s.invite_status !== 'expired')
-      .sort((a, b) => (a.carousel_order ?? 999) - (b.carousel_order ?? 999));
-  } else {
+  const getCategoryName = useCallback((catId: string | null) => {
+    if (!catId) return null;
+    return categoryMap.get(catId) || null;
+  }, [categoryMap]);
+
+  // Stable callbacks for ServerCard to prevent unnecessary re-renders
+  const handleOpenEditLink = useCallback((s: DiscordServer) => {
+    setEditLinkServer(s);
+    setIsEditLinkOpen(true);
+  }, []);
+
+  const handleOpenEditVibe = useCallback((s: DiscordServer) => {
+    setEditVibeServer(s);
+    setIsEditVibeOpen(true);
+  }, []);
+
+  const handleOpenKumaNotify = useCallback((s: DiscordServer) => {
+    setKumaNotifyServer(s);
+    setIsKumaNotifyOpen(true);
+  }, []);
+
+  const handleKumaBotStatusSynced = useCallback((serverId: string, hasBot: boolean) => {
+    setServers((prev) =>
+      prev.map((s) => (s.id === serverId && Boolean(s.has_akari_bot) !== hasBot ? { ...s, has_akari_bot: hasBot } : s))
+    );
+  }, []);
+
+  const handleDeleteTarget = useCallback((s: DiscordServer) => {
+    setDeleteTarget(s);
+  }, []);
+
+  const handleOpenShopShowcase = useCallback((s: DiscordServer) => {
+    setShopShowcaseServer(s);
+    setIsShopShowcaseOpen(true);
+  }, []);
+
+  // ── Community Server Reviews State & Handlers ───────────────────────────
+  const [reviewTargetServer, setReviewTargetServer] = useState<DiscordServer | null>(null);
+  const [isReviewDialogOpen, setIsReviewDialogOpen] = useState(false);
+
+  // ── Edit Custom Slug State & Handlers (Kuma Premium) ───────────────────
+  const [isEditSlugOpen, setIsEditSlugOpen] = useState(false);
+  const [editSlugServer, setEditSlugServer] = useState<DiscordServer | null>(null);
+
+  const handleOpenEditSlug = useCallback((s: DiscordServer) => {
+    setEditSlugServer(s);
+    setIsEditSlugOpen(true);
+  }, []);
+
+  const handleSlugSaved = useCallback((serverId: string, newSlug: string | null) => {
+    setServers((prev) =>
+      prev.map((s) => (s.id === serverId ? { ...s, custom_slug: newSlug } : s))
+    );
+    if (reviewTargetServer?.id === serverId) {
+      setReviewTargetServer((prev) => (prev ? { ...prev, custom_slug: newSlug } : null));
+    }
+  }, [reviewTargetServer?.id]);
+
+  const lastHandledReviewParamRef = useRef<string | null>(null);
+
+  const handleOpenReviews = useCallback((s: DiscordServer) => {
+    const slugOrId = s.custom_slug || s.id;
+    lastHandledReviewParamRef.current = slugOrId;
+    setReviewTargetServer(s);
+    setIsReviewDialogOpen(true);
+    // Update URL query with custom_slug if available, otherwise server id
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('review', slugOrId);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  const handleCloseReviews = useCallback((open: boolean) => {
+    setIsReviewDialogOpen(open);
+    if (!open) {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('review');
+        return next;
+      }, { replace: true });
+    }
+  }, [setSearchParams]);
+
+  // Check URL query param `?review=:slugOrId` once servers are loaded (without re-opening on close)
+  useEffect(() => {
+    const reviewParam = searchParams.get('review');
+    if (!reviewParam) {
+      lastHandledReviewParamRef.current = null;
+      return;
+    }
+    if (servers.length === 0 || lastHandledReviewParamRef.current === reviewParam) return;
+
+    const matched = servers.find((s) => s.id === reviewParam || s.custom_slug === reviewParam);
+    if (matched) {
+      lastHandledReviewParamRef.current = reviewParam;
+      setReviewTargetServer(matched);
+      setIsReviewDialogOpen(true);
+    }
+  }, [searchParams, servers]);
+
+  // Approved servers owned by current user
+  const myApprovedServers = useMemo(() => {
+    if (!user?.discord_id) return [];
+    return servers.filter((s) => s.status === 'approved' && s.owner_id === user.discord_id);
+  }, [servers, user?.discord_id]);
+
+  // Auto-open Owner Onboarding Tour when user opens the site after their server is approved
+  useEffect(() => {
+    if (loading || !isAuthenticated || !user?.discord_id || isReviewDialogOpen) return;
+    if (myApprovedServers.length === 0) return;
+
+    const storageKey = `bearcafe_owner_tour_v1_${user.discord_id}`;
+    try {
+      if (!localStorage.getItem(storageKey)) {
+        setIsOwnerTourOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [loading, isAuthenticated, user?.discord_id, myApprovedServers.length, isReviewDialogOpen]);
+
+  const handleCloseOwnerTour = useCallback(
+    (markCompleted: boolean) => {
+      setIsOwnerTourOpen(false);
+      if (markCompleted && user?.discord_id) {
+        try {
+          localStorage.setItem(`bearcafe_owner_tour_v1_${user.discord_id}`, 'done');
+        } catch {
+          // ignore storage errors
+        }
+      }
+    },
+    [user?.discord_id]
+  );
+
+  const handleReviewUpdated = useCallback(
+    (serverId: string, newAvgRating: number, newCount: number, myRating: number) => {
+      setServers((prev) =>
+        prev.map((s) =>
+          s.id === serverId
+            ? { ...s, avg_rating: newAvgRating, rating_count: newCount, my_rating: myRating }
+            : s
+        )
+      );
+      if (reviewTargetServer?.id === serverId) {
+        setReviewTargetServer((prev) =>
+          prev
+            ? { ...prev, avg_rating: newAvgRating, rating_count: newCount, my_rating: myRating }
+            : null
+        );
+      }
+    },
+    [reviewTargetServer?.id]
+  );
+
+  // ── Filter + Sort (Memoized) ────────────────────────────────────────────────
+  const featuredServers = useMemo(() => {
+    if (carouselConfig.mode === 'manual') {
+      return [...servers]
+        .filter((s) => s.is_featured && s.invite_status !== 'expired')
+        .sort((a, b) => (a.carousel_order ?? 999) - (b.carousel_order ?? 999));
+    }
+
     // Auto Top 7 mode: Active within window_days (default 7 days) and ranked by weekly active score
     const windowDays = carouselConfig.window_days || 7;
     const cutoffTime = Date.now() - windowDays * 24 * 60 * 60 * 1000;
@@ -2040,7 +2469,7 @@ export default function DiscordServersPage() {
         };
       });
 
-    featuredServers = scoredServers
+    return scoredServers
       .sort((a, b) => {
         if (carouselConfig.prioritize_partners && a.is_partner !== b.is_partner) {
           return a.is_partner ? -1 : 1;
@@ -2051,80 +2480,84 @@ export default function DiscordServersPage() {
         return new Date(b.bumped_at ?? 0).getTime() - new Date(a.bumped_at ?? 0).getTime();
       })
       .slice(0, limitCount);
-  }
+  }, [servers, carouselConfig]);
 
-  const activeCategory = selectedCategory !== 'all' ? categories.find((c) => c.id === selectedCategory) : null;
+  const activeCategory = useMemo(() => {
+    return selectedCategory !== 'all' ? categories.find((c) => c.id === selectedCategory) : null;
+  }, [selectedCategory, categories]);
 
-  const filteredServers = servers
-    .filter((server) => {
-      // ซ่อนเซิร์ฟเวอร์ที่ลิงก์หมดอายุ ไม่ต้องแสดงจนกว่าเจ้าของจะแก้ไขลิงก์
-      if (server.invite_status === 'expired') return false;
+  const filteredServers = useMemo(() => {
+    return servers
+      .filter((server) => {
+        // ซ่อนเซิร์ฟเวอร์ที่ลิงก์หมดอายุ ไม่ต้องแสดงจนกว่าเจ้าของจะแก้ไขลิงก์
+        if (server.invite_status === 'expired') return false;
 
-      const q = searchQuery.toLowerCase().trim();
-      const matchSearch =
-        !q ||
-        server.name.toLowerCase().includes(q) ||
-        (server.description ?? '').toLowerCase().includes(q) ||
-        (server.discord_id ?? '').toLowerCase().includes(q) ||
-        (server.owner_id ?? '').toLowerCase().includes(q);
+        const q = searchQuery.toLowerCase().trim();
+        const matchSearch =
+          !q ||
+          server.name.toLowerCase().includes(q) ||
+          (server.description ?? '').toLowerCase().includes(q) ||
+          (server.discord_id ?? '').toLowerCase().includes(q) ||
+          (server.owner_id ?? '').toLowerCase().includes(q);
 
-      const matchCat = selectedCategory === 'all' || server.category_id === selectedCategory;
-      const matchMine = !showMyOnly || (user && server.owner_id === user.discord_id);
-      const matchSaved = !showSavedOnly || server.is_saved === true;
-      const voiceCount =
-        Number(server.live_voice_count || 0) ||
-        (Array.isArray((server.server_profile as any)?.active_voice_rooms)
-          ? (server.server_profile as any).active_voice_rooms.reduce(
-              (acc: number, r: any) => acc + (r.count || r.members?.length || 0),
-              0
-            )
-          : 0);
-      const matchLiveVoice = sortMode !== 'live_voice' || voiceCount > 0;
-      return matchSearch && matchCat && matchMine && matchSaved && matchLiveVoice;
-    })
-    .sort((a, b) => {
-      // 1. In 'recommendation' mode: Partners & Featured float to top to showcase curated servers
-      if (sortMode === 'recommendation') {
-        if (a.is_partner !== b.is_partner) return a.is_partner ? -1 : 1;
-        if (a.is_featured !== b.is_featured) return a.is_featured ? -1 : 1;
-        const recDiff = (b.recommendation_score || 0) - (a.recommendation_score || 0);
-        if (recDiff !== 0) return recDiff;
-        return (b.discovery_score || 0) - (a.discovery_score || 0);
-      }
+        const matchCat = selectedCategory === 'all' || server.category_id === selectedCategory;
+        const matchMine = !showMyOnly || (user && server.owner_id === user.discord_id);
+        const matchSaved = !showSavedOnly || server.is_saved === true;
+        const voiceCount =
+          Number(server.live_voice_count || 0) ||
+          (Array.isArray((server.server_profile as any)?.active_voice_rooms)
+            ? (server.server_profile as any).active_voice_rooms.reduce(
+                (acc: number, r: any) => acc + (r.count || r.members?.length || 0),
+                0
+              )
+            : 0);
+        const matchLiveVoice = sortMode !== 'live_voice' || voiceCount > 0;
+        return matchSearch && matchCat && matchMine && matchSaved && matchLiveVoice;
+      })
+      .sort((a, b) => {
+        // 1. In 'recommendation' mode: Partners & Featured float to top to showcase curated servers
+        if (sortMode === 'recommendation') {
+          if (a.is_partner !== b.is_partner) return a.is_partner ? -1 : 1;
+          if (a.is_featured !== b.is_featured) return a.is_featured ? -1 : 1;
+          const recDiff = (b.recommendation_score || 0) - (a.recommendation_score || 0);
+          if (recDiff !== 0) return recDiff;
+          return (b.discovery_score || 0) - (a.discovery_score || 0);
+        }
 
-      // 2. In 'bumped' mode (default): Strictly sort by bumped_at DESC (fallback to created_at)
-      if (sortMode === 'bumped' || (sortMode as any) === 'recent') {
-        const timeB = new Date(b.bumped_at || b.created_at || 0).getTime();
-        const timeA = new Date(a.bumped_at || a.created_at || 0).getTime();
-        return timeB - timeA;
-      }
+        // 2. In 'bumped' mode (default): Strictly sort by bumped_at DESC (fallback to created_at)
+        if (sortMode === 'bumped' || (sortMode as any) === 'recent') {
+          const timeB = new Date(b.bumped_at || b.created_at || 0).getTime();
+          const timeA = new Date(a.bumped_at || a.created_at || 0).getTime();
+          return timeB - timeA;
+        }
 
-      // 3. In 'new' mode: Strictly sort by created_at DESC (newest servers first)
-      if (sortMode === 'new') {
-        const timeB = new Date(b.created_at || 0).getTime();
-        const timeA = new Date(a.created_at || 0).getTime();
-        return timeB - timeA;
-      }
+        // 3. In 'new' mode: Strictly sort by created_at DESC (newest servers first)
+        if (sortMode === 'new') {
+          const timeB = new Date(b.created_at || 0).getTime();
+          const timeA = new Date(a.created_at || 0).getTime();
+          return timeB - timeA;
+        }
 
-      // 4. In 'live_voice' mode: Sort by active live voice participants DESC
-      if (sortMode === 'live_voice') {
-        const voiceDiff = (b.live_voice_count || 0) - (a.live_voice_count || 0);
-        if (voiceDiff !== 0) return voiceDiff;
-        return (b.member_count || 0) - (a.member_count || 0);
-      }
+        // 4. In 'live_voice' mode: Sort by active live voice participants DESC
+        if (sortMode === 'live_voice') {
+          const voiceDiff = (b.live_voice_count || 0) - (a.live_voice_count || 0);
+          if (voiceDiff !== 0) return voiceDiff;
+          return (b.member_count || 0) - (a.member_count || 0);
+        }
 
-      // 5. In 'popular' mode: Sort by total member count DESC, then impression count
-      if (sortMode === 'popular') {
-        const memDiff = (b.member_count || 0) - (a.member_count || 0);
-        if (memDiff !== 0) return memDiff;
-        return (b.impression_count || 0) - (a.impression_count || 0);
-      }
+        // 5. In 'popular' mode: Sort by total member count DESC, then impression count
+        if (sortMode === 'popular') {
+          const memDiff = (b.member_count || 0) - (a.member_count || 0);
+          if (memDiff !== 0) return memDiff;
+          return (b.impression_count || 0) - (a.impression_count || 0);
+        }
 
-      // Fallback: Bumped timestamp
-      const fallbackB = new Date(b.bumped_at || b.created_at || 0).getTime();
-      const fallbackA = new Date(a.bumped_at || a.created_at || 0).getTime();
-      return fallbackB - fallbackA;
-    });
+        // Fallback: Bumped timestamp
+        const fallbackB = new Date(b.bumped_at || b.created_at || 0).getTime();
+        const fallbackA = new Date(a.bumped_at || a.created_at || 0).getTime();
+        return fallbackB - fallbackA;
+      });
+  }, [servers, searchQuery, selectedCategory, showMyOnly, showSavedOnly, sortMode, user]);
 
   // ── Track Search Intent (Debounced via discovery tracker) ───────────────────
   useEffect(() => {
@@ -2134,99 +2567,196 @@ export default function DiscordServersPage() {
   }, [searchQuery, selectedCategory, userId, filteredServers.length]);
 
   // ── Render ────────────────────────────────────────────────────────────────────
+  const isMobile = useIsMobile();
+  const isChristmas = useChristmasTheme();
+
+  const visibleServers = useMemo(
+    () => filteredServers.slice(0, visibleCount),
+    [filteredServers, visibleCount]
+  );
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const s of servers) {
+      if (s.category_id) {
+        counts[s.category_id] = (counts[s.category_id] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [servers]);
+
+  const savedServersCount = useMemo(
+    () => servers.filter((s) => s.is_saved).length,
+    [servers]
+  );
+
+  const liveVoiceServers = useMemo(
+    () =>
+      servers
+        .map((s) => {
+          const count =
+            Number(s.live_voice_count || 0) ||
+            (Array.isArray((s.server_profile as any)?.active_voice_rooms)
+              ? (s.server_profile as any).active_voice_rooms.reduce(
+                  (acc: number, r: any) => acc + (r.count || r.members?.length || 0),
+                  0
+                )
+              : 0);
+          return { server: s, count };
+        })
+        .filter((x) => x.count > 0)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 4),
+    [servers]
+  );
+
   return (
-    <div className="flex-1 flex flex-col bg-gradient-to-br from-cream via-peach/10 to-blush/20 dark:from-background dark:via-background dark:to-muted/20">
-      <style>{spotlightProgressStyle}</style>
+    <div className="flex-1 flex flex-col cafe-paper-bg relative">
+      <ChristmasSnowfall />
+      <div className="container max-w-7xl mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-6 lg:py-7 flex-1">
+        {/* Split Hero (Desktop 2-col: Left Storefront Hero, Right ServerSpotlight; Mobile stacked) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center mb-6 lg:mb-8">
+          {/* Left: Cozy Café Storefront Hero */}
+          <div className="relative lg:col-span-5 text-center lg:text-left space-y-2.5">
+            {/* Subtle decorative sparkles / Christmas snowflakes */}
+            {isChristmas ? (
+              <>
+                <ChristmasDoodle
+                  name="xmas-snowflake"
+                  className="hidden md:block lg:hidden absolute top-6 left-12 w-5 h-5 opacity-75 rotate-12 pointer-events-none select-none"
+                />
+                <ChristmasDoodle
+                  name="xmas-snowflake"
+                  className="hidden md:block absolute top-2 right-4 lg:right-2 w-4 h-4 sm:w-5 sm:h-5 opacity-75 -rotate-12 pointer-events-none select-none"
+                />
+              </>
+            ) : (
+              <>
+                <DoodleSparkle className="hidden md:block lg:hidden absolute top-6 left-12 w-5 h-5 text-primary/45 rotate-12 pointer-events-none" />
+                <DoodleSparkle className="hidden md:block absolute top-2 right-4 lg:right-2 w-4 h-4 text-amber-500/50 -rotate-12 pointer-events-none" />
+              </>
+            )}
 
-      <div className="container max-w-6xl mx-auto px-3 sm:px-4 py-6 sm:py-10 flex-1">
-        {/* Hero */}
-        <div className="text-center mb-6 sm:mb-10 space-y-3">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.85, y: -10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-            className="flex justify-center items-center pt-2"
-          >
-            <img
-              src={discordLogo}
-              alt="Discord"
-              className="h-10 sm:h-12 md:h-14 w-auto object-contain drop-shadow-md select-none hover:scale-105 transition-transform duration-300"
-              loading="eager"
-              decoding="async"
-            />
-          </motion.div>
-          <motion.h1
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-2xl sm:text-4xl md:text-5xl font-bold text-foreground tracking-tight font-athiti"
-            style={{ fontFamily: "'Athiti', sans-serif" }}
-          >
-            หาเพื่อนใหม่ <span className="text-primary font-bold">เข้าดิสคอร์ด</span>
-          </motion.h1>
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.05 }}
-            className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground/90 font-athiti -mt-1 sm:-mt-2"
-            style={{ fontFamily: "'Athiti', sans-serif" }}
-          >
-            มากถึง{' '}
-            <span className="text-primary font-extrabold">
-              <AnimatedCounter target={servers.length} />
-            </span>{' '}
-            เซิร์ฟเวอร์
-          </motion.div>
-          <motion.p
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="text-muted-foreground text-xs sm:text-base font-normal max-w-xl mx-auto leading-relaxed"
-          >
-            ศูนย์รวมเซิร์ฟเวอร์ดิสคอร์ดคุณภาพจากชุมชน Bear Cafe แปะฟรี ปลอดภัย ไม่มีค่าใช้จ่าย
-          </motion.p>
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15 }}
-            className="pt-2 flex flex-wrap items-center justify-center gap-3"
-          >
-            <Button
-              onClick={handleOpenAdd}
-              size="lg"
-              className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm shadow-primary/25 font-medium text-sm px-6 h-11 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+            {/* Storefront Open Sign Pill */}
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35 }}
+              className="flex justify-center lg:justify-start"
             >
-              <Plus className="w-4 h-4 mr-2" />
-              <span>แปะเซิร์ฟเวอร์ฟรี</span>
-            </Button>
-            <Button
-              asChild
-              size="lg"
-              variant="outline"
-              className="rounded-full border-border/80 bg-background/80 hover:bg-muted/80 backdrop-blur-sm font-medium text-sm px-6 h-11 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-xs"
+              <span className="relative inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full cafe-kraft-surface text-foreground/85 shadow-2xs">
+                {isChristmas && (
+                  <ChristmasDoodle
+                    name="xmas-snow-cap"
+                    className="pointer-events-none select-none absolute -top-2.5 right-3 w-[52px] h-[14px] sm:w-[64px] sm:h-[18px] z-10"
+                  />
+                )}
+                {isChristmas ? (
+                  <ChristmasDoodle name="xmas-cocoa-mug" className="w-5 h-5 shrink-0" />
+                ) : (
+                  <DoodleCoffeeCup className="w-4 h-4 text-primary shrink-0" />
+                )}
+                <span className="cafe-receipt-label font-semibold">{t('home.hero.openSign')}</span>
+              </span>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.88, y: -6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={{ duration: 0.4 }}
+              className="flex justify-center lg:justify-start items-center pt-0.5"
             >
-              <a
-                href="https://discord.com/oauth2/authorize?client_id=1538896195253178409"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center"
+              <img
+                src={discordLogo}
+                alt={t('home.hero.discordAlt')}
+                className="h-8 sm:h-9 md:h-10 w-auto object-contain drop-shadow-sm select-none hover:scale-105 transition-transform duration-300"
+                loading="eager"
+                decoding="async"
+              />
+            </motion.div>
+
+            <motion.h1
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="text-2xl sm:text-3xl xl:text-[2.25rem] font-bold text-foreground tracking-tight font-athiti leading-tight"
+              style={{ fontFamily: "'Athiti', sans-serif" }}
+            >
+              {t('home.hero.titlePrefix')}{' '}
+              <span className="relative inline-block text-primary font-bold">
+                {t('home.hero.titleHighlight')}
+                <DoodleUnderline className="absolute -bottom-1.5 left-0 text-primary/70 pointer-events-none" />
+              </span>
+            </motion.h1>
+
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.05 }}
+              className="text-base sm:text-xl font-bold text-foreground/90 font-athiti pt-0.5 flex items-center justify-center lg:justify-start gap-2 flex-wrap"
+              style={{ fontFamily: "'Athiti', sans-serif" }}
+            >
+              <span>{t('home.hero.counterPrefix')}</span>
+              <span className="inline-flex items-center px-3 py-0.5 rounded-xl cafe-note-surface text-primary font-extrabold -rotate-1">
+                <AnimatedCounter target={activeServerCount} />
+              </span>
+              <span>{t('home.hero.counterSuffix')}</span>
+            </motion.div>
+
+            <motion.p
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.1 }}
+              className="text-muted-foreground text-xs sm:text-sm font-normal max-w-xl mx-auto lg:mx-0 leading-relaxed"
+            >
+              {t('home.hero.subtitle')}
+            </motion.p>
+
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.15 }}
+              className="pt-1.5 flex flex-wrap items-center justify-center lg:justify-start gap-2.5 sm:gap-3"
+            >
+              <Button
+                onClick={handleOpenAdd}
+                size="default"
+                className="rounded-full cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm px-5 h-11 cursor-pointer"
               >
-                <Gamepad2 className="w-4 h-4 mr-2 text-primary" />
-                <span>บอทมินิเกมฟรี</span>
-              </a>
-            </Button>
-          </motion.div>
-        </div>
+                <Doodle name="plus-add" className="w-7 h-7 mr-1.5" />
+                <span>{t('home.hero.addServerCta')}</span>
+              </Button>
+              <Button
+                type="button"
+                size="default"
+                variant="outline"
+                onClick={() => setIsKumaShowcaseOpen(true)}
+                className="rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))] text-foreground font-medium text-sm px-5 h-11 cursor-pointer gap-1.5"
+              >
+                <Doodle name="gamepad-bot" className="w-7 h-7 text-primary shrink-0" />
+                <span>{t('home.hero.minigameBotCta')}</span>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full cafe-note-surface text-primary border border-[hsl(var(--cafe-ink-soft))]/70">
+                  {kumaPublicStats && kumaPublicStats.guildCount > 0
+                    ? `${kumaPublicStats.guildCount.toLocaleString()} เซิร์ฟใช้แล้ว`
+                    : '13 เกม'}
+                </span>
+              </Button>
+            </motion.div>
+          </div>
 
-        {/* Server Spotlight */}
-        <ServerSpotlight
-          servers={featuredServers}
-          onClickJoin={handleClickJoin}
-          carouselConfig={carouselConfig}
-          categories={categories}
-          onOpenActiveVoiceRooms={handleOpenActiveVoiceRooms}
-          onOpenVoiceUpsell={handleOpenVoiceUpsell}
-          user={user}
-        />
+          {/* Right: Server Spotlight Carousel */}
+          <div className="lg:col-span-7 min-w-0 [&>section]:mb-0">
+            <ServerSpotlight
+              servers={featuredServers}
+              onClickJoin={handleClickJoin}
+              carouselConfig={carouselConfig}
+              categories={categories}
+              onOpenKumaInvite={handleOpenKumaInvite}
+              onOpenReviews={handleOpenReviews}
+              onOpenDescription={setDescriptionTarget}
+              user={user}
+            />
+          </div>
+        </div>
 
         {/* Owner Expired Alert Banner */}
         {isAuthenticated && ownerExpiredServers.length > 0 && (
@@ -2237,14 +2767,14 @@ export default function DiscordServersPage() {
           >
             <div className="flex items-start sm:items-center gap-3">
               <div className="p-2 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0">
-                <AlertTriangle className="w-5 h-5" />
+                <Doodle name="warning-triangle" className="w-7 h-7" />
               </div>
               <div className="space-y-0.5">
                 <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
                   คุณมี {ownerExpiredServers.length} เซิร์ฟเวอร์ที่ลิงก์เชิญหมดอายุและถูกซ่อนอยู่
                 </p>
                 <p className="text-xs font-normal text-amber-700/80 dark:text-amber-300/70">
-                  ระบบจะไม่แสดงเซิร์ฟเวอร์เหล่านี้ต่อสาธารณะ จนกว่าคุณจะกดแก้ไขลิงก์เชิญใหม่
+                  เซิร์ฟเวอร์เหล่านี้จะถูกพักการแสดงไว้ชั่วคราว จนกว่าคุณจะอัปเดตลิงก์เชิญใหม่นะ
                 </p>
               </div>
             </div>
@@ -2267,16 +2797,239 @@ export default function DiscordServersPage() {
           </motion.div>
         )}
 
-        {/* Filters & Discovery Hub (Option 1: Sleek Dual-Bar) */}
-        <div className="flex flex-col gap-3 mb-6 sm:mb-8">
+        {/* ── 2-Column Discovery Layout on PC (Left Sticky Café Menu Sidebar + Right Main Feed) ── */}
+        <div className="flex flex-col lg:flex-row lg:items-start gap-6">
+          {/* Left Sticky Sidebar (Desktop lg+ only) */}
+          <aside className="hidden lg:flex flex-col gap-4 w-[264px] shrink-0 sticky top-20">
+            {/* Card 1: Vertical Café Category Menu */}
+            <div className="relative rounded-2xl bg-[hsl(var(--cafe-paper-card))] border-[1.5px] border-[hsl(var(--cafe-ink-soft))] shadow-[3px_3px_0_0_var(--cafe-shadow-ink)] p-4 space-y-3">
+              {isChristmas && (
+                <ChristmasDoodle
+                  name="xmas-candy-cane"
+                  className="hidden lg:inline-flex pointer-events-none select-none absolute -bottom-2.5 -right-2 w-[32px] h-[32px] rotate-12 z-10"
+                />
+              )}
+              <div className="flex items-center justify-between pb-2.5 border-b border-dashed border-[hsl(var(--cafe-ink-soft))]">
+                <div className="flex items-center gap-1.5">
+                  {isChristmas ? (
+                    <ChristmasDoodle name="xmas-cocoa-mug" className="w-5 h-5 shrink-0" />
+                  ) : (
+                    <DoodleCoffeeCup className="w-4 h-4 text-primary shrink-0" />
+                  )}
+                  <span className="cafe-receipt-label font-semibold text-foreground/85">
+                    CAFÉ MENU • หมวดหมู่
+                  </span>
+                </div>
+                <span className="text-[11px] font-mono text-muted-foreground">
+                  {activeServerCount}
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                {/* All */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory('all');
+                    setShowSavedOnly(false);
+                  }}
+                  className={cn(
+                    'w-full flex items-center px-2.5 py-2 rounded-xl text-xs transition-all cursor-pointer',
+                    selectedCategory === 'all' && !showSavedOnly
+                      ? 'cafe-note-surface font-semibold text-foreground'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-[hsl(var(--cafe-kraft))]/60'
+                  )}
+                >
+                  <Doodle name="globe-all-categories" className="w-5 h-5 mr-2 shrink-0" />
+                  <span className="truncate">{t('home.filters.chipAll')}</span>
+                  <span className="cafe-dotted-leader" aria-hidden="true" />
+                  <span className="font-mono text-[11px] opacity-80 shrink-0">{activeServerCount}</span>
+                </button>
+
+                {/* Saved */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isAuthenticated) {
+                      toast({
+                        title: 'กรุณาเข้าสู่ระบบก่อน',
+                        description: 'เข้าสู่ระบบด้วย Discord เพื่อดูเซิร์ฟเวอร์ที่คุณบันทึกไว้',
+                        variant: 'destructive',
+                      });
+                      return;
+                    }
+                    setShowSavedOnly(!showSavedOnly);
+                    if (!showSavedOnly) {
+                      setSelectedCategory('all');
+                    }
+                  }}
+                  className={cn(
+                    'w-full flex items-center px-2.5 py-2 rounded-xl text-xs transition-all cursor-pointer',
+                    showSavedOnly
+                      ? 'bg-rose-500/15 border border-rose-500/40 font-semibold text-rose-700 dark:text-rose-300'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-[hsl(var(--cafe-kraft))]/60'
+                  )}
+                >
+                  <Doodle name="heart-save" className={cn('w-5 h-5 mr-2 shrink-0 text-rose-500', showSavedOnly && 'fill-current')} />
+                  <span className="truncate">{t('home.filters.chipSaved')}</span>
+                  <span className="cafe-dotted-leader" aria-hidden="true" />
+                  <span className="font-mono text-[11px] opacity-80 shrink-0">{savedServersCount}</span>
+                </button>
+
+                {/* DB Categories */}
+                {categories.map((cat) => {
+                  const isSelected = selectedCategory === cat.id && !showSavedOnly;
+                  const count = categoryCounts[cat.id] || 0;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(isSelected ? 'all' : cat.id);
+                        setShowSavedOnly(false);
+                      }}
+                      className={cn(
+                        'w-full flex items-center px-2.5 py-2 rounded-xl text-xs transition-all cursor-pointer',
+                        isSelected
+                          ? 'cafe-note-surface font-semibold text-foreground'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-[hsl(var(--cafe-kraft))]/60'
+                      )}
+                    >
+                      <span className="mr-2 shrink-0">{cat.icon}</span>
+                      <span className="truncate">{cat.name}</span>
+                      <span className="cafe-dotted-leader" aria-hidden="true" />
+                      <span className="font-mono text-[11px] opacity-80 shrink-0">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Owner Controls (My Servers + Guide) inside Desktop Sidebar */}
+              {user && (
+                <div className="pt-3 border-t border-dashed border-[hsl(var(--cafe-ink-soft))] space-y-2">
+                  <label
+                    id={!isMobile ? 'owner-my-switch-wrapper' : undefined}
+                    htmlFor="show-my-switch-desktop"
+                    className={cn(
+                      'w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 border transition-all cursor-pointer select-none',
+                      showMyOnly
+                        ? 'bg-amber-500/15 border-amber-500/50 text-amber-800 dark:text-amber-300 font-semibold'
+                        : 'bg-[hsl(var(--cafe-paper))]/85 border-[hsl(var(--cafe-ink-soft))] hover:bg-[hsl(var(--cafe-kraft))] text-muted-foreground'
+                    )}
+                    title={t('home.filters.myServersTitle')}
+                  >
+                    <span className="text-xs font-medium">{t('home.filters.myServers')}</span>
+                    <Switch
+                      id="show-my-switch-desktop"
+                      checked={showMyOnly}
+                      onCheckedChange={(val) => {
+                        setShowMyOnly(val);
+                        if (val) setShowSavedOnly(false);
+                      }}
+                    />
+                  </label>
+
+                  {myApprovedServers.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsOwnerTourOpen(true)}
+                      className="w-full h-10 rounded-xl cafe-sticker-btn bg-[hsl(var(--cafe-note))] hover:bg-[hsl(var(--cafe-note))]/80 text-foreground gap-1.5 text-xs font-semibold justify-center"
+                      title={t('home.filters.ownerGuideTitle')}
+                    >
+                      {isChristmas ? (
+                        <ChristmasDoodle name="xmas-gift-star" className="w-7 h-7 shrink-0" />
+                      ) : (
+                        <Doodle name="sparkles-magic" className="w-7 h-7 text-primary shrink-0" />
+                      )}
+                      <span>{t('home.filters.ownerGuide')}</span>
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Card 2: Live Voice Now Widget */}
+            <div className="rounded-2xl bg-[hsl(var(--cafe-paper-card))] border-[1.5px] border-[hsl(var(--cafe-ink-soft))] shadow-[3px_3px_0_0_var(--cafe-shadow-ink)] p-4 space-y-2.5">
+              <div className="flex items-center justify-between pb-2 border-b border-dashed border-[hsl(var(--cafe-ink-soft))]">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                  <span className="cafe-receipt-label font-semibold text-foreground/85">
+                    LIVE VOICE NOW
+                  </span>
+                </div>
+                <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
+                  {liveVoiceServers.length}
+                </span>
+              </div>
+
+              {liveVoiceServers.length === 0 ? (
+                <p className="text-xs text-muted-foreground leading-relaxed py-1">
+                  ตอนนี้ยังไม่มีห้องเสียงสดที่เปิดอยู่ ลองแวะดูเซิร์ฟเวอร์ทั้งหมดก่อนได้เลย
+                  {isChristmas ? (
+                    <ChristmasDoodle name="xmas-cocoa-mug" className="inline-block w-5 h-5 ml-1 align-text-bottom" />
+                  ) : (
+                    <Doodle name="coffee-cup-small" className="inline-block w-[18px] h-[18px] ml-1 align-text-bottom" />
+                  )}
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {liveVoiceServers.map(({ server: srv, count }) => (
+                    <div
+                      key={srv.id}
+                      className="w-full flex items-center gap-2.5 p-2 rounded-xl bg-[hsl(var(--cafe-paper))]/80 border border-[hsl(var(--cafe-ink-soft))]/70 text-left select-none"
+                    >
+                      <div className="w-8 h-8 rounded-xl overflow-hidden shrink-0 border border-[hsl(var(--cafe-ink-soft))] bg-card">
+                        <SafeServerIcon
+                          url={srv.icon_url}
+                          name={srv.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-foreground truncate">
+                          {srv.name}
+                        </p>
+                        <p className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
+                          <Doodle name="headphones-voice" className="w-[18px] h-[18px] shrink-0" />
+                          <span>ตอนนี้มี {count} คนลงห้องอยู่</span>
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => setSortMode('live_voice')}
+                    className="w-full mt-1 py-1.5 rounded-xl text-[11px] font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer inline-flex items-center justify-center gap-1"
+                  >
+                    <span>เรียงตามกำลังคุยสดทั้งหมด</span>
+                    <Doodle name="arrow-right-text" className="w-[18px] h-[18px]" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </aside>
+
+          {/* Right Main Feed (Search/Sort Bar + Server Grid) */}
+          <div className="flex-1 min-w-0">
+        {/* Filters & Discovery Hub (Café Menu Sheet Sticky Bar) */}
+        <div className="sticky top-14 sm:top-16 z-30 -mx-3 sm:mx-0 px-3 sm:px-4 py-2.5 sm:py-3 mb-5 bg-[hsl(var(--cafe-paper-card))]/95 backdrop-blur-xl border-y sm:border-[1.5px] border-[hsl(var(--cafe-ink-soft))] sm:rounded-2xl sm:shadow-[3px_3px_0_0_var(--cafe-shadow-ink)] flex flex-col gap-2.5 transition-shadow">
+          {isChristmas && (
+            <ChristmasDoodle
+              name="xmas-snow-cap"
+              className="hidden sm:inline-flex pointer-events-none select-none absolute -top-3 right-6 w-[64px] h-[18px] z-20"
+            />
+          )}
           {/* Row 1: Search Input + Sort Dropdown + My Servers Switch */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full">
             {/* Search Input (Flex-1) */}
             <div className="relative flex-1 min-w-0">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none z-10" />
+              <Doodle name="search-magnifier" className="absolute left-3 top-1/2 -translate-y-1/2 w-7 h-7 text-muted-foreground pointer-events-none z-10" />
               <Input
-                placeholder="ค้นหาชื่อเซิร์ฟเวอร์ คำค้น หรือเจ้าของ..."
-                className="!pl-10 pr-9 rounded-2xl bg-card/80 dark:bg-[#181412] border-border/60 dark:border-[#2A221E] h-10 text-xs sm:text-sm focus-visible:ring-amber-500/30 w-full shadow-2xs font-normal"
+                placeholder={t('home.filters.searchPlaceholder')}
+                className="!pl-12 pr-10 rounded-xl bg-[hsl(var(--cafe-paper))]/85 border-[hsl(var(--cafe-ink-soft))] h-11 text-xs sm:text-sm focus-visible:ring-primary/30 w-full font-normal"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -2284,271 +3037,435 @@ export default function DiscordServersPage() {
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full transition-colors cursor-pointer"
-                  title="ล้างคำค้นหา"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full transition-colors cursor-pointer"
+                  title={t('home.filters.clearSearchTitle')}
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <Doodle name="close-x" className="w-6 h-6" />
                 </button>
               )}
             </div>
 
             {/* Controls Right (Sort Dropdown + Switch) */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
               {/* Sort Dropdown */}
               <Select value={sortMode} onValueChange={(val: any) => setSortMode(val)}>
-                <SelectTrigger className="h-10 w-auto min-w-[130px] sm:min-w-[155px] rounded-2xl bg-card/80 dark:bg-[#181412] border-border/60 dark:border-[#2A221E] px-3.5 text-xs sm:text-sm font-medium gap-2 shadow-2xs shrink-0 focus:ring-amber-500/20 cursor-pointer">
+                <SelectTrigger className="h-11 w-auto min-w-[140px] sm:min-w-[165px] rounded-xl bg-[hsl(var(--cafe-paper))]/85 border-[hsl(var(--cafe-ink-soft))] px-3.5 text-xs sm:text-sm font-medium gap-2 shrink-0 focus:ring-primary/20 cursor-pointer">
                   <div className="flex items-center gap-1.5 truncate">
-                    <ArrowUpDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                    <span className="text-muted-foreground hidden lg:inline font-normal">เรียง:</span>
+                    <Doodle name="sort-up-down" className="w-6 h-6 text-muted-foreground shrink-0" />
+                    <span className="text-muted-foreground hidden lg:inline font-normal">{t('home.filters.sortPrefix')}</span>
                     <span className="font-semibold text-foreground truncate inline-flex items-center gap-1.5">
-                      {sortMode === 'bumped' && '🚀 ดันล่าสุด'}
-                      {sortMode === 'new' && '✨ มาใหม่'}
+                      {sortMode === 'bumped' && (
+                        <>
+                          <Doodle name="rocket-bump" className="w-6 h-6 text-amber-500 shrink-0" />
+                          <span>{t('home.filters.sortBumped')}</span>
+                        </>
+                      )}
+                      {sortMode === 'new' && (
+                        <>
+                          {isChristmas ? (
+                            <ChristmasDoodle name="xmas-gift-star" className="w-6 h-6 shrink-0" />
+                          ) : (
+                            <Doodle name="sparkles-magic" className="w-6 h-6 text-amber-400 shrink-0" />
+                          )}
+                          <span>{t('home.filters.sortNew')}</span>
+                        </>
+                      )}
                       {sortMode === 'live_voice' && (
                         <>
                           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                          <span>กำลังคุยสด</span>
+                          <span>{t('home.filters.sortLiveVoice')}</span>
                         </>
                       )}
-                      {sortMode === 'popular' && '🔥 ยอดนิยม'}
-                      {sortMode === 'recommendation' && (userState === 'ESTABLISHED' || userState === 'EARLY' ? '⭐ แนะนำ' : '⭐ คัดสรร')}
+                      {sortMode === 'popular' && (
+                        <>
+                          <Doodle name="flame-popular" className="w-6 h-6 text-orange-500 shrink-0" />
+                          <span>{t('home.filters.sortPopular')}</span>
+                        </>
+                      )}
+                      {sortMode === 'recommendation' && (
+                        <>
+                          <Doodle name="star-rating" className="w-6 h-6 text-amber-400 fill-current shrink-0" />
+                          <span>{userState === 'ESTABLISHED' || userState === 'EARLY' ? t('home.filters.sortRecPersonal') : t('home.filters.sortRecCurated')}</span>
+                        </>
+                      )}
                     </span>
                   </div>
                 </SelectTrigger>
-                <SelectContent className="rounded-2xl border-border/60 bg-card/95 dark:bg-[#181412]/95 backdrop-blur-md shadow-xl p-1 z-50">
+                <SelectContent className="rounded-2xl border-[hsl(var(--cafe-ink-soft))] bg-[hsl(var(--cafe-paper-card))] shadow-xl p-1 z-50">
                   <SelectItem value="bumped" className="rounded-xl text-xs sm:text-sm font-medium py-2 cursor-pointer">
                     <div className="flex items-center gap-2">
-                      <Rocket className="w-3.5 h-3.5 text-amber-500" />
-                      <span>ดันล่าสุด (ค่าเริ่มต้น)</span>
+                      <Doodle name="rocket-bump" className="w-6 h-6 text-amber-500" />
+                      <span>{t('home.filters.sortBumpedDefault')}</span>
                     </div>
                   </SelectItem>
                   <SelectItem value="new" className="rounded-xl text-xs sm:text-sm font-medium py-2 cursor-pointer">
                     <div className="flex items-center gap-2">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                      <span>มาใหม่</span>
+                      {isChristmas ? (
+                        <ChristmasDoodle name="xmas-gift-star" className="w-6 h-6" />
+                      ) : (
+                        <Doodle name="sparkles-magic" className="w-6 h-6 text-amber-400" />
+                      )}
+                      <span>{t('home.filters.sortNewItem')}</span>
                     </div>
                   </SelectItem>
                   <SelectItem value="live_voice" className="rounded-xl text-xs sm:text-sm font-medium py-2 cursor-pointer">
                     <div className="flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                      <span>กำลังคุยสด</span>
+                      <span>{t('home.filters.sortLiveVoice')}</span>
                     </div>
                   </SelectItem>
                   <SelectItem value="popular" className="rounded-xl text-xs sm:text-sm font-medium py-2 cursor-pointer">
                     <div className="flex items-center gap-2">
-                      <FireIcon size={14} className="text-orange-500" />
-                      <span>ยอดนิยม</span>
+                      <Doodle name="flame-popular" className="w-6 h-6 text-orange-500" />
+                      <span>{t('home.filters.sortPopularItem')}</span>
                     </div>
                   </SelectItem>
                   <SelectItem value="recommendation" className="rounded-xl text-xs sm:text-sm font-medium py-2 cursor-pointer">
                     <div className="flex items-center gap-2">
-                      <StarIcon size={14} className="text-amber-400 fill-amber-400" />
-                      <span>{userState === 'ESTABLISHED' || userState === 'EARLY' ? 'แนะนำสำหรับคุณ' : 'คัดสรร'}</span>
+                      <Doodle name="star-rating" className="w-6 h-6 text-amber-400 fill-current" />
+                      <span>{userState === 'ESTABLISHED' || userState === 'EARLY' ? t('home.filters.sortRecPersonalItem') : t('home.filters.sortRecCuratedItem')}</span>
                     </div>
                   </SelectItem>
                 </SelectContent>
               </Select>
 
-              {/* My Only switch */}
+              {/* My Only switch + Owner Guide (Mobile/Tablet < lg; Desktop lg+ lives in Left Sidebar) */}
               {user && (
-                <label
-                  htmlFor="show-my-switch"
-                  className={cn(
-                    "flex items-center gap-2 shrink-0 rounded-2xl px-3 h-10 border transition-all cursor-pointer shadow-2xs select-none",
-                    showMyOnly
-                      ? "bg-amber-500/10 border-amber-500/40 text-amber-800 dark:text-amber-300"
-                      : "bg-card/80 dark:bg-[#181412] border-border/60 dark:border-[#2A221E] hover:bg-muted/40 text-muted-foreground"
+                <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+                  <label
+                    id={isMobile ? 'owner-my-switch-wrapper' : undefined}
+                    htmlFor="show-my-switch"
+                    className={cn(
+                      "flex items-center gap-2 shrink-0 rounded-xl px-3 h-10 border transition-all cursor-pointer select-none",
+                      showMyOnly
+                        ? "bg-amber-500/15 border-amber-500/50 text-amber-800 dark:text-amber-300"
+                        : "bg-[hsl(var(--cafe-paper))]/85 border-[hsl(var(--cafe-ink-soft))] hover:bg-[hsl(var(--cafe-kraft))] text-muted-foreground"
+                    )}
+                    title={t('home.filters.myServersTitle')}
+                  >
+                    <Switch
+                      id="show-my-switch"
+                      checked={showMyOnly}
+                      onCheckedChange={(val) => { setShowMyOnly(val); if (val) setShowSavedOnly(false); }}
+                    />
+                    <span className="text-xs font-medium whitespace-nowrap">{t('home.filters.myServers')}</span>
+                  </label>
+
+                  {myApprovedServers.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsOwnerTourOpen(true)}
+                      className="h-11 px-3 rounded-xl cafe-sticker-btn bg-[hsl(var(--cafe-note))] hover:bg-[hsl(var(--cafe-note))]/80 text-foreground shrink-0 gap-1.5 text-xs font-semibold"
+                      title={t('home.filters.ownerGuideTitle')}
+                    >
+                      {isChristmas ? (
+                        <ChristmasDoodle name="xmas-gift-star" className="w-6 h-6 shrink-0" />
+                      ) : (
+                        <Doodle name="sparkles-magic" className="w-6 h-6 text-primary shrink-0" />
+                      )}
+                      <span>{t('home.filters.ownerGuide')}</span>
+                    </Button>
                   )}
-                  title="แสดงเฉพาะเซิร์ฟเวอร์ที่คุณเป็นเจ้าของ"
-                >
-                  <Switch
-                    id="show-my-switch"
-                    checked={showMyOnly}
-                    onCheckedChange={(val) => { setShowMyOnly(val); if (val) setShowSavedOnly(false); }}
-                  />
-                  <span className="text-xs font-medium whitespace-nowrap">ของฉัน</span>
-                </label>
+                </div>
               )}
             </div>
           </div>
 
-          {/* Row 2: Horizontal Cafe Category Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar touch-pan-x">
-            {/* Chip: All */}
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCategory('all');
-                setShowSavedOnly(false);
-              }}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all shrink-0 cursor-pointer active:scale-95',
-                selectedCategory === 'all' && !showSavedOnly
-                  ? 'bg-[#8C6239] text-white shadow-xs font-semibold'
-                  : 'bg-card/70 dark:bg-[#181412] border border-border/60 dark:border-[#2A221E] text-muted-foreground hover:text-foreground hover:bg-muted/30'
-              )}
-            >
-              <span>🌐</span>
-              <span>ทั้งหมด</span>
-            </button>
-
-            {/* Chip: Saved */}
-            <button
-              type="button"
-              onClick={() => {
-                if (!isAuthenticated) {
-                  toast({
-                    title: 'กรุณาเข้าสู่ระบบก่อน',
-                    description: 'เข้าสู่ระบบด้วย Discord เพื่อดูเซิร์ฟเวอร์ที่คุณบันทึกไว้',
-                    variant: 'destructive',
-                  });
-                  return;
-                }
-                setShowSavedOnly(!showSavedOnly);
-                if (!showSavedOnly) {
-                  setSelectedCategory('all');
-                }
-              }}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all shrink-0 cursor-pointer active:scale-95',
-                showSavedOnly
-                  ? 'bg-rose-500 text-white shadow-xs font-semibold'
-                  : 'bg-card/70 dark:bg-[#181412] border border-border/60 dark:border-[#2A221E] text-muted-foreground hover:text-foreground hover:bg-muted/30'
-              )}
-            >
-              <Heart className={cn('w-3.5 h-3.5', showSavedOnly ? 'fill-white text-white' : 'text-rose-500')} />
-              <span>ที่บันทึกไว้</span>
-            </button>
-
-            {/* Chips: Categories from DB */}
-            {categories.map((cat) => {
-              const isSelected = selectedCategory === cat.id && !showSavedOnly;
-              return (
+          {/* Row 2: Horizontal Café Menu Category Chips (Mobile/Tablet < lg; Desktop lg+ lives in Left Sidebar) */}
+          <div className="relative lg:hidden">
+            {canScrollCatLeft && (
+              <>
+                <div className="pointer-events-none absolute left-0 top-0 bottom-1 w-10 bg-gradient-to-r from-[hsl(var(--cafe-paper-card))] via-[hsl(var(--cafe-paper-card))]/75 to-transparent z-10" />
                 <button
-                  key={cat.id}
                   type="button"
-                  onClick={() => {
-                    setSelectedCategory(isSelected ? 'all' : cat.id);
-                    setShowSavedOnly(false);
-                  }}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all shrink-0 cursor-pointer active:scale-95',
-                    isSelected
-                      ? 'bg-[#8C6239] text-white shadow-xs font-semibold'
-                      : 'bg-card/70 dark:bg-[#181412] border border-border/60 dark:border-[#2A221E] text-muted-foreground hover:text-foreground hover:bg-muted/30'
-                  )}
+                  onClick={() => scrollCategoriesBy(-220)}
+                  aria-label={t('home.filters.scrollCatLeftAria')}
+                  className="hidden sm:flex items-center justify-center absolute left-0 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-[hsl(var(--cafe-paper-card))] border border-[hsl(var(--cafe-ink-soft))] shadow-sm text-foreground hover:bg-[hsl(var(--cafe-kraft))] transition-colors cursor-pointer"
                 >
-                  <span>{cat.icon}</span>
-                  <span>{cat.name}</span>
+                  <Doodle name="chevron-left" className="w-7 h-7" />
                 </button>
-              );
-            })}
+              </>
+            )}
+
+            <div
+              ref={categoryScrollRef}
+              onScroll={updateCategoryScrollState}
+              className="flex items-center gap-1.5 overflow-x-auto py-0.5 no-scrollbar touch-pan-x"
+            >
+              {/* Chip: All */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('all');
+                  setShowSavedOnly(false);
+                }}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all shrink-0 cursor-pointer',
+                  selectedCategory === 'all' && !showSavedOnly
+                    ? 'cafe-sticker-btn bg-primary text-primary-foreground font-semibold'
+                    : 'bg-[hsl(var(--cafe-paper))]/80 border border-[hsl(var(--cafe-ink-soft))] text-muted-foreground hover:text-foreground hover:bg-[hsl(var(--cafe-kraft))]'
+                )}
+              >
+                <Doodle name="globe-all-categories" className="w-[18px] h-[18px] shrink-0" />
+                <span>{t('home.filters.chipAll')}</span>
+              </button>
+
+              {/* Chip: Saved */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isAuthenticated) {
+                    toast({
+                      title: 'กรุณาเข้าสู่ระบบก่อน',
+                      description: 'เข้าสู่ระบบด้วย Discord เพื่อดูเซิร์ฟเวอร์ที่คุณบันทึกไว้',
+                      variant: 'destructive',
+                    });
+                    return;
+                  }
+                  setShowSavedOnly(!showSavedOnly);
+                  if (!showSavedOnly) {
+                    setSelectedCategory('all');
+                  }
+                }}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all shrink-0 cursor-pointer',
+                  showSavedOnly
+                    ? 'cafe-sticker-btn bg-rose-500 text-white font-semibold'
+                    : 'bg-[hsl(var(--cafe-paper))]/80 border border-[hsl(var(--cafe-ink-soft))] text-muted-foreground hover:text-foreground hover:bg-[hsl(var(--cafe-kraft))]'
+                )}
+              >
+                <Doodle name="heart-save" className={cn('w-[18px] h-[18px] shrink-0', showSavedOnly ? 'fill-current text-white' : 'text-rose-500')} />
+                <span>{t('home.filters.chipSaved')}</span>
+              </button>
+
+              {/* Chips: Categories from DB */}
+              {categories.map((cat) => {
+                const isSelected = selectedCategory === cat.id && !showSavedOnly;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory(isSelected ? 'all' : cat.id);
+                      setShowSavedOnly(false);
+                    }}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all shrink-0 cursor-pointer',
+                      isSelected
+                        ? 'cafe-sticker-btn bg-primary text-primary-foreground font-semibold'
+                        : 'bg-[hsl(var(--cafe-paper))]/80 border border-[hsl(var(--cafe-ink-soft))] text-muted-foreground hover:text-foreground hover:bg-[hsl(var(--cafe-kraft))]'
+                    )}
+                  >
+                    <span>{cat.icon}</span>
+                    <span>{cat.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {canScrollCatRight && (
+              <>
+                <div className="pointer-events-none absolute right-0 top-0 bottom-1 w-10 bg-gradient-to-l from-[hsl(var(--cafe-paper-card))] via-[hsl(var(--cafe-paper-card))]/75 to-transparent z-10" />
+                <button
+                  type="button"
+                  onClick={() => scrollCategoriesBy(220)}
+                  aria-label={t('home.filters.scrollCatRightAria')}
+                  className="hidden sm:flex items-center justify-center absolute right-0 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-[hsl(var(--cafe-paper-card))] border border-[hsl(var(--cafe-ink-soft))] shadow-sm text-foreground hover:bg-[hsl(var(--cafe-kraft))] transition-colors cursor-pointer"
+                >
+                  <Doodle name="chevron-right" className="w-7 h-7" />
+                </button>
+              </>
+            )}
           </div>
+
+          {/* Row 3: Compact Café Menu Result Count & Quick Filter Reset */}
+          {!loading && (
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-dashed border-[hsl(var(--cafe-ink-soft))]/80 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                <span className="cafe-receipt-label text-primary/80 font-semibold hidden sm:inline">MENU •</span>
+                <span>
+                  {filteredServers.length > visibleCount ? (
+                    <>
+                      กำลังแสดง <strong className="text-foreground font-semibold">{visibleServers.length.toLocaleString()}</strong> จาก{' '}
+                      <strong className="text-foreground font-semibold">{filteredServers.length.toLocaleString()}</strong> เซิร์ฟเวอร์
+                    </>
+                  ) : (
+                    <>
+                      พบ <strong className="text-foreground font-semibold">{filteredServers.length.toLocaleString()}</strong> เซิร์ฟเวอร์
+                      {hasActiveFilters && activeServerCount > 0 && (
+                        <span className="text-muted-foreground/75"> (จากทั้งหมด {activeServerCount.toLocaleString()})</span>
+                      )}
+                    </>
+                  )}
+                </span>
+              </span>
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[hsl(var(--cafe-kraft))] hover:bg-muted border border-[hsl(var(--cafe-ink-soft))] text-foreground/85 hover:text-foreground font-medium transition-colors cursor-pointer shrink-0"
+                >
+                  <Doodle name="close-x" className="w-[18px] h-[18px]" />
+                  <span>{t('home.filters.clearFilters')}</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
             {/* Server Grid */}
             {loading ? (
               <div className="flex flex-col items-center justify-center py-20 gap-4">
-                <Loader2 className="w-10 h-10 animate-spin text-primary" />
-                <p className="text-muted-foreground animate-pulse text-sm">กำลังโหลดเซิร์ฟเวอร์น่าสนใจ...</p>
+                <Doodle name="loading-spinner" className="w-10 h-10 animate-spin text-primary" />
+                <p className="text-muted-foreground animate-pulse text-sm">{t('home.filters.loadingServers')}</p>
               </div>
             ) : filteredServers.length === 0 ? (
               showSavedOnly ? (
-                <div className="text-center py-12 sm:py-20 bg-white/30 dark:bg-card/20 rounded-3xl border-2 border-dashed border-latte/30 dark:border-coffee/30 space-y-3">
-                  <div className="w-12 h-12 mx-auto rounded-full bg-rose-50 dark:bg-rose-950/40 flex items-center justify-center text-rose-500">
-                    <Heart className="w-6 h-6" />
-                  </div>
+                <div className="text-center py-12 sm:py-16 px-4 bg-[hsl(var(--cafe-paper-card))] rounded-3xl border-[1.5px] border-dashed border-[hsl(var(--cafe-ink-soft))] space-y-3">
+                  {isChristmas ? (
+                    <ChristmasDoodle name="xmas-bear-scarf-empty" className="mx-auto w-[80px] h-[80px] sm:w-[96px] sm:h-[96px]" />
+                  ) : (
+                    <DoodleEmptyCup className="mx-auto text-foreground/80" />
+                  )}
                   <div className="space-y-1">
-                    <h3 className="text-base sm:text-lg font-semibold text-foreground">❤️ เซิร์ฟเวอร์ที่บันทึกไว้</h3>
-                    <p className="text-muted-foreground text-xs sm:text-sm max-w-sm mx-auto">
-                      ยังไม่มีเซิร์ฟเวอร์ที่บันทึกไว้ ลองค้นหาเซิร์ฟเวอร์ที่น่าสนใจดูสิคะ
+                    <p className="cafe-receipt-label text-primary/80 font-semibold">SAVED LIST • EMPTY</p>
+                    <h3 className="text-base sm:text-lg font-bold text-foreground">{t('home.empty.savedTitle')}</h3>
+                    <p className="text-muted-foreground text-xs sm:text-sm max-w-sm mx-auto leading-relaxed">
+                      {t('home.empty.savedDesc')}
                     </p>
                   </div>
                   <Button
                     size="sm"
                     onClick={() => setShowSavedOnly(false)}
-                    className="rounded-full px-4 text-xs sm:text-sm font-medium bg-primary hover:bg-primary/90 text-primary-foreground"
+                    className="rounded-full px-5 h-9 text-xs sm:text-sm font-semibold cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground"
                   >
-                    ค้นหาเซิร์ฟเวอร์
+                    {t('home.empty.savedCta')}
                   </Button>
                 </div>
               ) : sortMode === 'live_voice' ? (
-                <div className="text-center py-12 sm:py-20 bg-white/30 dark:bg-card/20 rounded-3xl border-2 border-dashed border-latte/30 dark:border-coffee/30 space-y-3">
-                  <div className="w-12 h-12 mx-auto rounded-full bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center text-emerald-500">
-                    <span className="w-3.5 h-3.5 rounded-full bg-emerald-500 animate-pulse" />
-                  </div>
+                <div className="text-center py-12 sm:py-16 px-4 bg-[hsl(var(--cafe-paper-card))] rounded-3xl border-[1.5px] border-dashed border-[hsl(var(--cafe-ink-soft))] space-y-3">
+                  {isChristmas ? (
+                    <ChristmasDoodle name="xmas-cozy-earmuffs-empty" className="mx-auto w-[80px] h-[80px] sm:w-[96px] sm:h-[96px]" />
+                  ) : (
+                    <DoodleHeadphones className="mx-auto text-foreground/80" />
+                  )}
                   <div className="space-y-1">
-                    <h3 className="text-base sm:text-lg font-semibold text-foreground">ขณะนี้ยังไม่มีเซิร์ฟเวอร์ที่กำลังคุยไมค์สด</h3>
-                    <p className="text-muted-foreground text-xs sm:text-sm max-w-sm mx-auto">
-                      ลองแวะเข้าเซิร์ฟเวอร์หลัก หรือสลับการจัดเรียงเพื่อดูเซิร์ฟเวอร์น่าสนใจอื่น ๆ ดูนะคะ
+                    <p className="cafe-receipt-label text-emerald-600 dark:text-emerald-400 font-semibold">LIVE VOICE • QUIET HOUR</p>
+                    <h3 className="text-base sm:text-lg font-bold text-foreground">{t('home.empty.liveVoiceTitle')}</h3>
+                    <p className="text-muted-foreground text-xs sm:text-sm max-w-sm mx-auto leading-relaxed">
+                      {t('home.empty.liveVoiceDesc')}
                     </p>
                   </div>
                   <Button
                     size="sm"
                     onClick={() => setSortMode('bumped')}
-                    className="rounded-full px-4 text-xs sm:text-sm font-medium"
+                    className="rounded-full px-5 h-9 text-xs sm:text-sm font-semibold cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground"
                   >
-                    ดูเซิร์ฟเวอร์ทั้งหมด
+                    {t('home.empty.liveVoiceCta')}
                   </Button>
                 </div>
               ) : (
-                <div className="text-center py-12 sm:py-20 bg-white/30 dark:bg-card/20 rounded-3xl border-2 border-dashed border-latte/30 dark:border-coffee/30">
-                  <Search className="w-10 h-10 text-muted-foreground opacity-30 mx-auto mb-3" />
-                  <h3 className="text-lg sm:text-xl font-semibold mb-2">ไม่พบเซิร์ฟเวอร์ที่ต้องการ</h3>
-                  <p className="text-muted-foreground text-sm mb-4">ลองเปลี่ยนคำค้นหา หรือหมวดหมู่ดูนะคะ</p>
-                  <Button size="sm" onClick={() => { setSearchQuery(''); setSelectedCategory('all'); setShowMyOnly(false); setShowSavedOnly(false); setSortMode('bumped'); }} className="font-medium">ล้างตัวกรองทั้งหมด</Button>
+                <div className="text-center py-12 sm:py-16 px-4 bg-[hsl(var(--cafe-paper-card))] rounded-3xl border-[1.5px] border-dashed border-[hsl(var(--cafe-ink-soft))] space-y-3">
+                  {isChristmas ? (
+                    <ChristmasDoodle name="xmas-snowglobe-search-empty" className="mx-auto w-[80px] h-[80px] sm:w-[96px] sm:h-[96px]" />
+                  ) : (
+                    <DoodleMagnifier className="mx-auto text-foreground/80" />
+                  )}
+                  <div className="space-y-1">
+                    <p className="cafe-receipt-label text-primary/80 font-semibold">MENU SEARCH • NO MATCH</p>
+                    <h3 className="text-base sm:text-lg font-bold text-foreground">{t('home.empty.searchTitle')}</h3>
+                    <p className="text-muted-foreground text-xs sm:text-sm max-w-sm mx-auto leading-relaxed">
+                      {t('home.empty.searchDesc')}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={resetAllFilters}
+                    className="rounded-full px-5 h-9 text-xs sm:text-sm font-semibold cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground"
+                  >
+                    {t('home.empty.searchCta')}
+                  </Button>
                 </div>
               )
             ) : (
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6 items-stretch">
-                {filteredServers.map((server, index) => (
-                  <motion.div key={server.id} className="h-full" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04, duration: 0.35 }}>
-                    <ServerCard
-                      server={server}
-                      user={user}
-                      userId={userId}
-                      sortMode={sortMode}
-                      getCategoryName={getCategoryName}
-                      getTimeSince={getTimeSince}
-                      handleClickJoin={handleClickJoin}
-                      handleBump={handleBump}
-                      bumpingId={bumpingId}
-                      handleRated={handleRated}
-                      onRefresh={handleRefreshServer}
-                      refreshingId={refreshingId}
-                      onEditLink={(s) => {
-                        setEditLinkServer(s);
-                        setIsEditLinkOpen(true);
+              <div className="space-y-6">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-5 xl:grid-cols-3 items-stretch">
+                  {visibleServers.map((server, index) => (
+                    <motion.div
+                      key={server.id}
+                      className="h-full"
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        delay: Math.min(index % PAGE_SIZE, 6) * 0.03,
+                        duration: 0.25,
+                        ease: 'easeOut',
                       }}
-                      onEditVibe={(s) => {
-                        setEditVibeServer(s);
-                        setIsEditVibeOpen(true);
-                      }}
-                      onDelete={(s) => setDeleteTarget(s)}
-                      onToggleSave={handleToggleSave}
-                      onOpenShopShowcase={(s) => {
-                        setShopShowcaseServer(s);
-                        setIsShopShowcaseOpen(true);
-                      }}
-                      onOpenActiveVoiceRooms={handleOpenActiveVoiceRooms}
-                      onOpenVoiceUpsell={handleOpenVoiceUpsell}
-                    />
-                  </motion.div>
-                ))}
+                    >
+                      <ServerCard
+                        server={server}
+                        user={user}
+                        userId={userId}
+                        sortMode={sortMode}
+                        getCategoryName={getCategoryName}
+                        getTimeSince={getTimeSince}
+                        handleClickJoin={handleClickJoin}
+                        handleBump={handleBump}
+                        bumpingId={bumpingId}
+                        handleRated={handleRated}
+                        onRefresh={handleRefreshServer}
+                        refreshingId={refreshingId}
+                        onEditLink={handleOpenEditLink}
+                        onEditVibe={handleOpenEditVibe}
+                        onDelete={handleDeleteTarget}
+                        onToggleSave={handleToggleSave}
+                        onOpenShopShowcase={handleOpenShopShowcase}
+                        onOpenKumaInvite={handleOpenKumaInvite}
+                        onOpenReviews={handleOpenReviews}
+                        onOpenDescription={setDescriptionTarget}
+                        onEditSlug={handleOpenEditSlug}
+                        onOpenKumaNotify={handleOpenKumaNotify}
+                      />
+                    </motion.div>
+                  ))}
+                </div>
+
+                {visibleCount < filteredServers.length && (
+                  <div className="flex flex-col items-center gap-2 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="lg"
+                      onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                      className="rounded-full px-6 h-11 text-xs sm:text-sm font-semibold cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))] text-foreground gap-2 cursor-pointer"
+                    >
+                      <Doodle name="chevron-down" className="w-7 h-7 text-primary" />
+                      <span>
+                        {t('home.filters.loadMore', { count: (filteredServers.length - visibleCount).toLocaleString() })}
+                      </span>
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
+          </div>
+        </div>
 
         {/* Owner rejected servers section — visible only to the server owner, placed at bottom to keep top hero clean */}
         {isAuthenticated && ownerRejectedServers.length > 0 && (
           <div id="owner-rejected-section" className="mt-8 sm:mt-12 scroll-mt-24">
             <div className="flex items-center gap-2 mb-4">
-              <XCircle className="w-5 h-5 text-red-500" aria-hidden="true" />
+              <Doodle name="status-rejected-circle" className="w-7 h-7 text-red-500" aria-hidden="true" />
               <h3 className="text-base sm:text-lg font-semibold text-foreground">
                 เซิร์ฟเวอร์ของคุณที่ไม่ผ่านการอนุมัติ <span className="text-xs sm:text-sm font-normal text-muted-foreground">({ownerRejectedServers.length} รายการ - สามารถแก้ไขเพื่อส่งตรวจสอบใหม่ได้)</span>
               </h3>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
               {ownerRejectedServers.map((srv) => (
-                <div key={srv.id} className="p-4 rounded-2xl bg-card/80 dark:bg-[#181412] border border-red-500/30 text-xs space-y-3 shadow-xs">
+                <div key={srv.id} className="p-4 rounded-2xl bg-card/90 border border-red-500/30 text-xs space-y-3 shadow-xs">
                   <div className="flex items-center justify-between font-semibold text-foreground">
                     <span className="text-sm font-medium">{srv.name}</span>
                     <Badge variant="destructive" className="text-[10px]">ไม่ผ่านการอนุมัติ</Badge>
@@ -2562,22 +3479,22 @@ export default function DiscordServersPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-8 text-xs rounded-xl text-destructive border-destructive/30 hover:bg-destructive/10 gap-1.5"
+                      className="h-9 text-xs rounded-xl text-destructive border-destructive/30 hover:bg-destructive/10 gap-1.5"
                       onClick={() => setDeleteTarget(srv)}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Doodle name="trash-bin" className="w-7 h-7" />
                       <span>ลบรายการนี้</span>
                     </Button>
                     <Button
                       size="sm"
-                      className="h-8 text-xs rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5"
+                      className="h-9 text-xs rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5"
                       onClick={() => {
-                        setInviteUrl(srv.invite_url || '');
-                        setCategoryId(srv.category_id || '');
+                        setAddInitialInvite(srv.invite_url || '');
+                        setAddInitialCategory(srv.category_id || '');
                         setIsAddOpen(true);
                       }}
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
+                      <Doodle name="refresh-sync" className="w-7 h-7" />
                       <span>แก้ไข & ส่งใหม่</span>
                     </Button>
                   </div>
@@ -2591,12 +3508,12 @@ export default function DiscordServersPage() {
         {isAuthenticated && ownerExpiredServers.length > 0 && (
           <div id="owner-expired-section" className="mt-8 sm:mt-12 scroll-mt-24">
             <div className="flex items-center gap-2 mb-4">
-              <AlertTriangle className="w-5 h-5 text-orange-500" aria-hidden="true" />
+              <Doodle name="warning-triangle" className="w-7 h-7 text-orange-500" aria-hidden="true" />
               <h3 className="text-base sm:text-lg font-semibold text-foreground">
                 เซิร์ฟเวอร์ของคุณที่ลิงก์หมดอายุ <span className="text-xs sm:text-sm font-normal text-muted-foreground">(ถูกซ่อนอยู่จนกว่าจะแก้ไขลิงก์)</span>
               </h3>
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
               {ownerExpiredServers.map((server) => (
                 <ExpiredServerCard
                   key={server.id}
@@ -2612,41 +3529,25 @@ export default function DiscordServersPage() {
           </div>
         )}
 
-        {/* Login prompt */}
-        {!isAuthenticated && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }} className="mt-8 sm:mt-12 text-center">
-            <div className="inline-flex flex-col items-center gap-3 bg-white/60 dark:bg-card/60 backdrop-blur-sm rounded-2xl p-6 border border-border/30">
-              <LogIn className="w-8 h-8 text-primary" />
-              <p className="text-sm text-muted-foreground">เข้าสู่ระบบเพื่อแปะเซิร์ฟเวอร์และให้คะแนน</p>
-              <Button onClick={() => navigate('/login')} className="rounded-full font-medium" size="sm">เข้าสู่ระบบ Discord</Button>
-            </div>
-          </motion.div>
-        )}
       </div>
 
       <Footer />
 
-      {/* Active Voice Rooms Modal — Exclusive for Bear Cafe (1144251788493602848) */}
-      <ActiveVoiceRoomsModal
-        open={activeVoiceModalOpen}
-        onOpenChange={setActiveVoiceModalOpen}
-        serverName={activeVoiceData.serverName}
-        serverBanner={activeVoiceData.serverBanner}
-        serverIcon={activeVoiceData.serverIcon}
-        guildId={activeVoiceData.guildId}
-        inviteUrl={activeVoiceData.inviteUrl}
-        initialRooms={activeVoiceData.rooms}
-        initialVoiceCount={activeVoiceData.voiceCount}
+      {/* Kuma Bot Showcase Modal — Interactive 13-game preview before inviting */}
+      <KumaBotShowcaseModal
+        open={isKumaShowcaseOpen}
+        onOpenChange={setIsKumaShowcaseOpen}
+        stats={kumaPublicStats}
       />
 
-      {/* Voice Premium Upsell Modal (59 THB / Month Promotion) */}
-      <VoicePremiumUpsellModal
-        open={isVoiceUpsellOpen}
-        onOpenChange={setIsVoiceUpsellOpen}
-        serverName={voiceUpsellServer?.name}
-        serverIcon={voiceUpsellServer?.icon_url}
-        serverBanner={voiceUpsellServer?.banner_url}
-        voiceCount={voiceUpsellServer?.live_voice_count || 0}
+      {/* Kuma Bot Invite Dialog */}
+      <KumaBotInviteDialog
+        open={isKumaInviteOpen}
+        onOpenChange={setIsKumaInviteOpen}
+        serverName={kumaInviteServer?.name}
+        serverIcon={kumaInviteServer?.icon_url}
+        discordId={kumaInviteServer?.discord_id}
+        hasKumaBot={Boolean(kumaInviteServer?.has_akari_bot)}
       />
 
       {/* EditLinkDialog — for owner to update expired invite links (Req 5.3–5.6, 6.1–6.9) */}
@@ -2699,20 +3600,31 @@ export default function DiscordServersPage() {
         }}
       />
 
+      {/* Kuma Notify Settings Modal — Configure Join & Review notifications on Web */}
+      <KumaNotifySettingsModal
+        server={kumaNotifyServer}
+        open={isKumaNotifyOpen}
+        onOpenChange={(open) => {
+          setIsKumaNotifyOpen(open);
+          if (!open) setKumaNotifyServer(null);
+        }}
+        onBotStatusSynced={handleKumaBotStatusSynced}
+      />
+
       {/* Delete Confirmation Dialog (Owner only) */}
       <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!isDeleting && !open) setDeleteTarget(null); }}>
         <DialogContent className="max-w-md rounded-3xl mx-2">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-destructive">
               <Trash2 className="h-5 w-5" />
-              ยืนยันการลบเซิร์ฟเวอร์
+              {t('home.deleteDialog.title')}
             </DialogTitle>
             <DialogDescription className="space-y-2 pt-2 text-left">
               <p className="text-sm">
                 คุณแน่ใจหรือไม่ว่าต้องการลบเซิร์ฟเวอร์ <span className="font-semibold text-foreground">"{deleteTarget?.name}"</span> ออกจากระบบ?
               </p>
               <p className="text-xs text-muted-foreground">
-                การกระทำนี้จะลบข้อมูลเซิร์ฟเวอร์ คะแนนรีวิว และสถิติทั้งหมดอย่างถาวร และไม่สามารถกู้คืนได้
+                {t('home.deleteDialog.warning')}
               </p>
             </DialogDescription>
           </DialogHeader>
@@ -2723,7 +3635,7 @@ export default function DiscordServersPage() {
               disabled={isDeleting}
               onClick={() => setDeleteTarget(null)}
             >
-              ยกเลิก
+              {t('home.deleteDialog.cancel')}
             </Button>
             <Button
               variant="destructive"
@@ -2732,191 +3644,22 @@ export default function DiscordServersPage() {
               onClick={handleConfirmDelete}
             >
               {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-              <span>{isDeleting ? 'กำลังลบ...' : 'ยืนยันลบเซิร์ฟเวอร์'}</span>
+              <span>{isDeleting ? t('home.deleteDialog.deleting') : t('home.deleteDialog.confirm')}</span>
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Add Server Dialog */}
-      <Dialog open={isAddOpen} onOpenChange={(open) => { setIsAddOpen(open); if (!open) resetForm(); }}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl mx-2">
-          <DialogHeader>
-            <DialogTitle className="text-xl sm:text-2xl font-semibold">แปะเซิร์ฟเวอร์ของคุณ</DialogTitle>
-            <DialogDescription className="text-xs sm:text-sm">วางลิงก์เชิญ Discord แล้วระบบจะดึงข้อมูลให้อัตโนมัติ ทีมงานจะตรวจสอบภายใน 24-48 ชม.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 sm:space-y-5 py-2">
-            <div className="space-y-2">
-              <Label className="font-medium text-sm">ลิงก์เชิญ (Invite Link) <span className="text-destructive">*</span></Label>
-              <div className="relative">
-                <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input placeholder="discord.gg/..." className="pl-10 rounded-xl text-sm" value={inviteUrl} onChange={(e) => setInviteUrl(e.target.value)} />
-              </div>
-              <p className="text-xs text-muted-foreground flex items-center gap-1 italic"><Info className="w-3 h-3" /> แนะนำให้ใช้ลิงก์ที่ไม่มีวันหมดอายุ</p>
-            </div>
-            <div className="space-y-2">
-              <Label className="font-medium text-sm">หมวดหมู่ <span className="text-destructive">*</span></Label>
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {categories.map((cat) => {
-                  const isSelected = categoryId === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setCategoryId(cat.id)}
-                      className={cn(
-                        'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all',
-                        isSelected
-                          ? 'border-amber-500 bg-amber-500/15 text-amber-900 dark:text-amber-200 ring-2 ring-amber-500/25 shadow-xs'
-                          : 'border-border/60 bg-muted/20 hover:bg-muted/50 text-muted-foreground hover:text-foreground'
-                      )}
-                    >
-                      <span>{cat.icon}</span>
-                      <span>{cat.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Vibe Profile: Primary Goal */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="font-medium text-sm">
-                  1. เป้าหมาย / จุดเด่นหลักของเซิร์ฟเวอร์
-                </Label>
-                <span className="text-xs text-muted-foreground">เลือก 1 ข้อ (ไม่บังคับ)</span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {VIBE_GOALS.map((goal) => {
-                  const isSelected = addPrimaryGoal === goal.id;
-                  return (
-                    <button
-                      key={goal.id}
-                      type="button"
-                      onClick={() => setAddPrimaryGoal(isSelected ? '' : goal.id)}
-                      className={cn(
-                        'p-2 rounded-xl border text-left transition-all flex items-center gap-2 relative',
-                        isSelected
-                          ? 'border-primary bg-primary/10 shadow-xs ring-1 ring-primary/30'
-                          : 'border-border/60 bg-muted/20 hover:bg-muted/40'
-                      )}
-                    >
-                      <span className="text-base shrink-0">{goal.icon}</span>
-                      <span className="text-xs font-medium text-foreground truncate flex-1">{goal.label}</span>
-                      {isSelected && <Check className="w-3 h-3 text-primary shrink-0 ml-auto" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Vibe Profile: Atmosphere */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="font-medium text-sm">
-                  2. บรรยากาศ & มู้ดในเซิร์ฟเวอร์
-                </Label>
-                <span className="text-xs text-muted-foreground">เลือก 1 ข้อ (ไม่บังคับ)</span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {VIBE_ATMOSPHERES.map((vibe) => {
-                  const isSelected = addAtmosphere === vibe.id;
-                  return (
-                    <button
-                      key={vibe.id}
-                      type="button"
-                      onClick={() => setAddAtmosphere(isSelected ? '' : vibe.id)}
-                      className={cn(
-                        'p-2 rounded-xl border text-left transition-all flex items-center gap-2 relative',
-                        isSelected
-                          ? 'border-amber-500 bg-amber-500/10 shadow-xs ring-1 ring-amber-500/30'
-                          : 'border-border/60 bg-muted/20 hover:bg-muted/40'
-                      )}
-                    >
-                      <span className="text-base shrink-0">{vibe.icon}</span>
-                      <span className="text-xs font-medium text-foreground truncate flex-1">{vibe.label}</span>
-                      {isSelected && <Check className="w-3 h-3 text-amber-500 shrink-0 ml-auto" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Vibe & Trait Tags Selector */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="font-medium text-sm">
-                  3. แท็ก Vibe & กิจกรรม
-                </Label>
-                <span className="text-xs text-muted-foreground font-mono">
-                  {selectedTraits.length}/7 แท็ก
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                เลือกแท็กที่ตรงกับกิจกรรมและสไตล์ของสมาชิก เพื่อให้ระบบ Find Your Vibe แนะนำได้แม่นยำ
-              </p>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {CURATED_TRAITS.map((trait) => {
-                  const isSelected = selectedTraits.includes(trait.id);
-                  return (
-                    <button
-                      key={trait.id}
-                      type="button"
-                      onClick={() => {
-                        if (isSelected) {
-                          setSelectedTraits(selectedTraits.filter((t) => t !== trait.id));
-                        } else {
-                          if (selectedTraits.length >= 7) {
-                            toast({
-                              title: 'เลือกได้สูงสุด 7 แท็ก',
-                              description: 'กรุณาเอาแท็กที่ไม่ต้องการออกก่อนเลือกแท็กใหม่',
-                              variant: 'destructive',
-                            });
-                            return;
-                          }
-                          setSelectedTraits([...selectedTraits, trait.id]);
-                        }
-                      }}
-                      className={cn(
-                        'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-all',
-                        isSelected
-                          ? 'border-primary/50 bg-primary/20 text-primary shadow-sm font-medium'
-                          : 'border-border/60 bg-background/50 text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-                      )}
-                    >
-                      <span>{trait.icon}</span>
-                      <span>{trait.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="bg-primary/5 dark:bg-primary/10 rounded-xl p-3 sm:p-4 text-xs space-y-2 border border-primary/10">
-              <p className="font-semibold text-foreground">✨ ระบบจะดึงข้อมูลให้อัตโนมัติ:</p>
-              <ul className="list-disc list-inside text-muted-foreground space-y-0.5"><li>ชื่อเซิร์ฟเวอร์ รูปไอคอน แบนเนอร์</li><li>จำนวนสมาชิก คำอธิบาย</li></ul>
-            </div>
-            <div className="bg-amber-50/80 dark:bg-amber-950/20 rounded-xl p-3 sm:p-4 border border-amber-200/50 dark:border-amber-800/30 space-y-2.5">
-              <p className="font-semibold text-xs sm:text-sm text-amber-800 dark:text-amber-200 flex items-center gap-2"><AlertTriangle className="w-4 h-4" />เงื่อนไขการแปะเซิร์ฟเวอร์</p>
-              <div className="space-y-2 text-xs text-amber-700 dark:text-amber-300/80">
-                <div className="flex items-start gap-2"><LinkIcon className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500" /><span><strong>ลิงก์เชิญหมดอายุ / พัง</strong> — เซิร์ฟเวอร์จะถูกซ่อนทันที</span></div>
-                <div className="flex items-start gap-2"><Timer className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500" /><span><strong>ไม่ดันเซิร์ฟภายใน 30 วัน</strong> — เซิร์ฟเวอร์จะถูกซ่อนอัตโนมัติ</span></div>
-                <div className="flex items-start gap-2"><Trash2 className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500" /><span><strong>เนื้อหาไม่เหมาะสม</strong> — ถูกลบถาวรโดยไม่แจ้งล่วงหน้า</span></div>
-              </div>
-            </div>
-            <div className="bg-blue-50/80 dark:bg-blue-950/20 rounded-xl p-3 border border-blue-200/50 dark:border-blue-800/30">
-              <p className="text-xs text-blue-700 dark:text-blue-300/80 flex items-start gap-2"><Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-blue-500" /><span>สามารถแปะได้เฉพาะเซิร์ฟเวอร์ที่คุณเป็น <strong>เจ้าของ (Owner)</strong> เท่านั้น</span></p>
-            </div>
-          </div>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => { setIsAddOpen(false); resetForm(); }} className="rounded-full font-medium" size="sm">ยกเลิก</Button>
-            <Button onClick={handleAddByInvite} disabled={isSubmitting || !categoryId || !inviteUrl} className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium" size="sm">
-              {isSubmitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              {isSubmitting ? 'กำลังดึงข้อมูล...' : 'ส่งให้ตรวจสอบ'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Add Server Dialog (Progressive Disclosure) */}
+      <AddServerDialog
+        open={isAddOpen}
+        onOpenChange={setIsAddOpen}
+        categories={categories}
+        user={user}
+        onSuccess={fetchData}
+        initialInviteUrl={addInitialInvite}
+        initialCategoryId={addInitialCategory}
+      />
 
       {/* Find Your Vibe Matchmaker Dialog (Phase 3) */}
       <FindYourVibeDialog
@@ -2934,6 +3677,107 @@ export default function DiscordServersPage() {
         isOwner={Boolean(user && shopShowcaseServer && shopShowcaseServer.owner_id === user.discord_id) || true}
         onJoinDiscord={handleClickJoin}
       />
+
+      {/* Edit Custom Slug Dialog (Kuma Premium) */}
+      <EditSlugDialog
+        open={isEditSlugOpen}
+        onOpenChange={setIsEditSlugOpen}
+        server={editSlugServer}
+        onSaved={handleSlugSaved}
+      />
+
+      {/* Community Server Reviews Dialog */}
+      <ServerReviewsDialog
+        open={isReviewDialogOpen}
+        onOpenChange={handleCloseReviews}
+        server={reviewTargetServer}
+        user={user}
+        categoryName={reviewTargetServer ? getCategoryName(reviewTargetServer.category_id) || undefined : undefined}
+        onReviewUpdated={handleReviewUpdated}
+      />
+
+      {/* Owner Onboarding & Product Tour */}
+      <OwnerOnboardingTour
+        open={isOwnerTourOpen}
+        onClose={handleCloseOwnerTour}
+        approvedServers={myApprovedServers}
+        onEnableMyOnly={() => {
+          setShowMyOnly(true);
+          setShowSavedOnly(false);
+        }}
+      />
+
+      {/* Full Server Description Dialog (Cozy Café Note Card) */}
+      <Dialog open={!!descriptionTarget} onOpenChange={(open) => !open && setDescriptionTarget(null)}>
+        <DialogContent className="max-w-lg rounded-3xl bg-[hsl(var(--cafe-paper-card))] border-[1.5px] border-[hsl(var(--cafe-ink-soft))] shadow-[5px_5px_0_0_var(--cafe-shadow-ink)]">
+          <DialogHeader>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full cafe-kraft-surface text-foreground/80 w-fit mb-1">
+              <DoodleCoffeeCup className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span className="cafe-receipt-label font-semibold">NOTE FROM • SERVER MENU</span>
+            </div>
+            <div className="flex items-center gap-3 min-w-0">
+              {descriptionTarget?.icon_url ? (
+                <img
+                  src={descriptionTarget.icon_url}
+                  alt={descriptionTarget.name}
+                  className="w-11 h-11 rounded-2xl object-cover border-[1.5px] border-[hsl(var(--cafe-ink-soft))] shrink-0"
+                />
+              ) : (
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 font-bold shrink-0">
+                  {descriptionTarget?.name?.slice(0, 2).toUpperCase() || 'DC'}
+                </div>
+              )}
+              <div className="min-w-0">
+                <DialogTitle className="text-base sm:text-lg font-bold truncate">
+                  {descriptionTarget?.name}
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground">
+                  {t('home.descriptionDialog.subtitle')}
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="max-h-[55vh] overflow-y-auto rounded-2xl cafe-note-surface p-4 text-xs sm:text-sm text-foreground/95 leading-relaxed whitespace-pre-wrap break-words">
+            {descriptionTarget?.description || t('home.descriptionDialog.empty')}
+          </div>
+
+          <DialogFooter className="pt-1">
+            {descriptionTarget && (
+              <Button
+                type="button"
+                onClick={() => {
+                  const target = descriptionTarget;
+                  setDescriptionTarget(null);
+                  handleClickJoin(target);
+                }}
+                className="w-full sm:w-auto rounded-xl h-9 text-xs cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-5"
+              >
+                {t('home.descriptionDialog.join')}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Floating Back-to-Top Button */}
+      <AnimatePresence>
+        {showBackToTop && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, scale: 0.85, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.85, y: 12 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label={t('home.filters.backToTop')}
+            title={t('home.filters.backToTop')}
+            className="fixed bottom-5 right-5 z-40 w-11 h-11 rounded-full cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground flex items-center justify-center cursor-pointer"
+          >
+            <Doodle name="arrow-up-bump" className="w-7 h-7" />
+          </motion.button>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

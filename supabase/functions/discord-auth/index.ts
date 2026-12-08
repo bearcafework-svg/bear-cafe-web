@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { verifyTurnstile } from "../_shared/turnstile.ts";
+import { checkRateLimit, getClientIp } from "../_shared/rate-limit.ts";
 
 type DiscordTokenResponse = {
   access_token: string;
@@ -458,9 +460,50 @@ serve(async (req: Request): Promise<Response> => {
 
     // ─── ACTION: Check guild membership on demand ───────────────────────────
     if (body?.action === "check_membership") {
-      const discordUserId = typeof body.discord_id === "string" ? body.discord_id : "";
-      if (!discordUserId) {
-        return jsonResponse({ ok: false, message: "Missing discord_id", debug_id: debugId }, 400);
+      const clientIp = getClientIp(req);
+      const rateCheck = checkRateLimit(`discord-auth:membership:${clientIp}`, 10, 60_000);
+      if (!rateCheck.allowed) {
+        return jsonResponse({ ok: false, message: "Too many requests", debug_id: debugId }, 429);
+      }
+
+      const authHeader = req.headers.get("Authorization") ?? "";
+      const jwt = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+      if (!jwt) {
+        return jsonResponse({ ok: false, message: "Unauthorized", debug_id: debugId }, 401);
+      }
+
+      const discordUserId = typeof body.discord_id === "string" ? body.discord_id.trim() : "";
+      if (!discordUserId || !/^\d{15,22}$/.test(discordUserId)) {
+        return jsonResponse({ ok: false, message: "Invalid or missing discord_id", debug_id: debugId }, 400);
+      }
+
+      const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+
+      const { data: { user: authUser }, error: authErr } = await supabaseAdmin.auth.getUser(jwt);
+      if (authErr || !authUser) {
+        return jsonResponse({ ok: false, message: "Unauthorized", debug_id: debugId }, 401);
+      }
+
+      const { data: callerProfile } = await supabaseAdmin
+        .from("profiles")
+        .select("discord_id")
+        .eq("id", authUser.id)
+        .maybeSingle();
+
+      const isSelf = callerProfile?.discord_id === discordUserId;
+      let isAdminOrOwner = false;
+      if (!isSelf) {
+        const { data: roleRows } = await supabaseAdmin
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", authUser.id);
+        isAdminOrOwner = (roleRows ?? []).some((r: { role: string }) => r.role === "owner" || r.role === "admin");
+      }
+
+      if (!isSelf && !isAdminOrOwner) {
+        return jsonResponse({ ok: false, message: "Forbidden", debug_id: debugId }, 403);
       }
 
       const member = await fetchGuildMember({
@@ -470,10 +513,6 @@ serve(async (req: Request): Promise<Response> => {
       });
 
       const isBearMember = Boolean(member);
-
-      const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-        auth: { autoRefreshToken: false, persistSession: false },
-      });
 
       await supabaseAdmin
         .from("profiles")
@@ -491,18 +530,20 @@ serve(async (req: Request): Promise<Response> => {
 
     // ─── MODE 1: Generate authUrl (frontend calls with turnstileToken) ───────
     if (!code && (turnstileToken !== null || !body?.code)) {
-      // Verify Turnstile if token provided
-      if (turnstileToken && turnstileToken !== 'TURNSTILE_BYPASS_DEV') {
-        const turnstileSecret = Deno.env.get("TURNSTILE_SECRET_KEY");
-        if (turnstileSecret) {
-          const form = new FormData();
-          form.append("secret", turnstileSecret);
-          form.append("response", turnstileToken);
-          const tsRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
-          const tsData = await tsRes.json();
-          if (!tsData.success) {
-            return jsonResponse({ ok: false, error_type: "internal_error", message: "Turnstile verification failed", debug_id: debugId }, 403);
-          }
+      const clientIp = getClientIp(req);
+      const rateCheck = checkRateLimit(`discord-auth:init:${clientIp}`, 20, 60_000);
+      if (!rateCheck.allowed) {
+        return jsonResponse({ ok: false, error_type: "rate_limited", message: "Too many login attempts", debug_id: debugId }, 429);
+      }
+
+      // Enforce Turnstile whenever TURNSTILE_SECRET_KEY is configured
+      if (Deno.env.get("TURNSTILE_SECRET_KEY")) {
+        const tsResult = await verifyTurnstile(turnstileToken);
+        if (!tsResult.success) {
+          return jsonResponse(
+            { ok: false, error_type: "internal_error", message: tsResult.error || "Turnstile verification failed", debug_id: debugId },
+            403
+          );
         }
       }
 

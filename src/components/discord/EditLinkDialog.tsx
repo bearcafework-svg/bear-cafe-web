@@ -90,7 +90,7 @@ export function EditLinkDialog({ server, open, onOpenChange, onSuccess }: EditLi
         onOpenChange(false);
         toast({
           title: 'ไม่สามารถตรวจสอบสถานะได้',
-          description: 'เกิดข้อผิดพลาดในการตรวจสอบสถานะลิงก์ กรุณาลองใหม่อีกครั้ง',
+          description: 'ตรวจสอบสถานะลิงก์ไม่สำเร็จ ลองใหม่อีกครั้งนะ',
           variant: 'destructive',
         });
       } finally {
@@ -108,7 +108,7 @@ export function EditLinkDialog({ server, open, onOpenChange, onSuccess }: EditLi
       const accessToken = sessionData?.session?.access_token;
 
       if (!accessToken) {
-        toast({ title: 'กรุณาเข้าสู่ระบบก่อน', variant: 'destructive' });
+        toast({ title: 'เข้าสู่ระบบก่อนนะ', variant: 'destructive' });
         return;
       }
 
@@ -160,7 +160,7 @@ export function EditLinkDialog({ server, open, onOpenChange, onSuccess }: EditLi
             แก้ไขลิงก์เชิญ
           </DialogTitle>
           <DialogDescription>
-            {server?.name} — ลิงก์เชิญปัจจุบันหมดอายุแล้ว กรุณากรอกลิงก์ใหม่
+            {server?.name} — ลิงก์เชิญปัจจุบันหมดอายุแล้ว ใส่ลิงก์ใหม่ที่นี่ได้เลยนะ
           </DialogDescription>
         </DialogHeader>
 
@@ -179,7 +179,7 @@ export function EditLinkDialog({ server, open, onOpenChange, onSuccess }: EditLi
               <div className="flex items-start gap-3 rounded-xl border border-orange-200/60 bg-orange-50/80 dark:bg-orange-950/20 dark:border-orange-800/30 p-3">
                 <AlertTriangle className="h-4 w-4 text-orange-500 shrink-0 mt-0.5" aria-hidden="true" />
                 <p className="text-xs text-orange-700 dark:text-orange-300/80 leading-relaxed">
-                  ลิงก์เชิญของเซิร์ฟเวอร์นี้หมดอายุแล้ว เซิร์ฟเวอร์จะถูกซ่อนจากรายการสาธารณะจนกว่าจะอัปเดตลิงก์ใหม่
+                  ลิงก์เชิญของเซิร์ฟเวอร์นี้หมดอายุแล้ว เซิร์ฟเวอร์จะถูกพักการแสดงไว้ชั่วคราว จนกว่าคุณจะอัปเดตลิงก์ใหม่นะ
                 </p>
               </div>
 
@@ -200,7 +200,7 @@ export function EditLinkDialog({ server, open, onOpenChange, onSuccess }: EditLi
                   />
                 </div>
                 <p className="text-[10px] text-muted-foreground italic">
-                  ระบบจะตรวจสอบว่าลิงก์ชี้ไปยังเซิร์ฟเวอร์เดิมก่อนอัปเดต
+                  เราจะช่วยเช็กให้ก่อนว่าลิงก์ใหม่นี้เป็นของเซิร์ฟเวอร์เดิมหรือไม่
                 </p>
               </div>
             </div>

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Ban, MessageCircle, ExternalLink } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { t } from '@/content';
 
 interface BannedPageProps {
   reason?: string | null;
@@ -48,12 +49,12 @@ export default function BannedPage({ reason, isBannedRole = false }: BannedPageP
             {/* Title */}
             <div className="text-center space-y-1.5 sm:space-y-2">
               <h1 className="text-lg sm:text-xl font-bold text-foreground">
-                {isBannedRole ? 'บัญชีถูกจำกัดการเข้าถึง' : 'บัญชีถูกระงับ'}
+                {isBannedRole ? t('banned.titleRole') : t('banned.titleAccount')}
               </h1>
               <p className="text-xs sm:text-sm text-muted-foreground">
                 {isBannedRole
-                  ? 'Role ของคุณในเซิร์ฟเวอร์ถูกจำกัดไม่ให้ใช้งานระบบนี้'
-                  : 'บัญชีของคุณถูกระงับการใช้งานชั่วคราว'}
+                  ? t('banned.descRole')
+                  : t('banned.descAccount')}
               </p>
             </div>
 
@@ -65,15 +66,15 @@ export default function BannedPage({ reason, isBannedRole = false }: BannedPageP
                 transition={{ delay: 0.3 }}
                 className="bg-muted/50 rounded-xl p-3 sm:p-4 border border-border"
               >
-                <p className="text-[10px] sm:text-xs text-muted-foreground mb-1 font-medium">เหตุผล</p>
+                <p className="text-[10px] sm:text-xs text-muted-foreground mb-1 font-medium">{t('banned.reasonLabel')}</p>
                 <p className="text-xs sm:text-sm text-foreground">{reason}</p>
               </motion.div>
             )}
 
             {/* Info */}
             <div className="text-center text-xs sm:text-sm text-muted-foreground space-y-0.5 sm:space-y-1">
-              <p>หากคุณเชื่อว่านี่เป็นข้อผิดพลาด</p>
-              <p>กรุณาติดต่อทีมงานเพื่อขอความช่วยเหลือ</p>
+              <p>{t('banned.mistakeLine1')}</p>
+              <p>{t('banned.mistakeLine2')}</p>
             </div>
 
             {/* Actions */}
@@ -83,7 +84,7 @@ export default function BannedPage({ reason, isBannedRole = false }: BannedPageP
                 className="w-full gap-2 bg-[#5865F2] hover:bg-[#4752C4] text-white text-sm sm:text-base h-10 sm:h-11"
               >
                 <MessageCircle className="w-4 h-4" />
-                <span className="truncate">#💌︰สอบถาม-แจ้งปัญหา</span>
+                <span className="truncate">{t('banned.contactChannel')}</span>
                 <ExternalLink className="w-3 h-3 ml-auto opacity-70 shrink-0" />
               </Button>
 
@@ -92,7 +93,7 @@ export default function BannedPage({ reason, isBannedRole = false }: BannedPageP
                 onClick={logout}
                 className="w-full text-sm sm:text-base h-10 sm:h-11"
               >
-                ออกจากระบบ
+                {t('banned.logout')}
               </Button>
             </div>
 

@@ -1,23 +1,35 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { supabase } from '@/integrations/supabase/client';
+import { getEdgeFunctionErrorMessage } from '@/lib/edge-error';
 import { useToast } from '@/hooks/use-toast';
 import { readRoleBanPayload } from '@/lib/role-ban';
 import { ShieldBan, Shield, Plus, Trash2, Search, AlertTriangle, Loader2, Pencil, Check, RefreshCw, CheckCircle2, ShieldCheck } from 'lucide-react';
-import { SearchBar } from '@/components/admin/SearchBar';
 import { useBulkSelection } from '@/hooks/useBulkSelection';
 import { BulkDeleteToolbar } from '@/components/admin/BulkDeleteToolbar';
+import {
+  AdminPageSection,
+  AdminSearch,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableRow,
+  AdminTableHead,
+  AdminTableCell,
+  AdminStatusBadge,
+  AdminConfirmDialog,
+  AdminSkeletonTable,
+  AdminEmptyState,
+} from '@/components/admin/ui';
 
 interface NonTransferableRole {
   id: string;
@@ -138,7 +150,11 @@ export function NonTransferableRolesManagement() {
       if (data?.roles) setDiscordRoles(data.roles);
     } catch (error) {
       console.error('Error fetching Discord roles:', error);
-      toast({ title: 'เกิดข้อผิดพลาด', description: 'ไม่สามารถดึง Roles จาก Discord ได้', variant: 'destructive' });
+      toast({
+        title: 'เกิดข้อผิดพลาด',
+        description: await getEdgeFunctionErrorMessage(error, 'ไม่สามารถดึง Roles จาก Discord ได้'),
+        variant: 'destructive',
+      });
     } finally {
       setLoadingDiscordRoles(false);
     }
@@ -174,7 +190,8 @@ export function NonTransferableRolesManagement() {
         if (roleBanPayload) { navigate('/banned-role', { replace: true }); return; }
 
         const msg = error.message || '';
-        if (msg.includes('429') || msg.toLowerCase().includes('rate')) {
+        const status = (error as { context?: { status?: number } })?.context?.status;
+        if (status === 429 || msg.includes('429') || msg.toLowerCase().includes('rate')) {
           toast({
             title: 'ติด Rate Limit ของ Discord',
             description: 'ระบบ Discord กำลังจำกัดอัตราการเรียก API กรุณารอสักครู่แล้วลองใหม่นะคะ',
@@ -204,11 +221,11 @@ export function NonTransferableRolesManagement() {
         setMissingRoles(missing);
         setMissingRolesDialogOpen(true);
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error verifying roles in Discord:', error);
       toast({
         title: 'เกิดข้อผิดพลาดในการตรวจสอบ',
-        description: error.message || 'ไม่สามารถเชื่อมต่อกับ Discord API ได้',
+        description: await getEdgeFunctionErrorMessage(error, 'ไม่สามารถเชื่อมต่อกับ Discord API ได้'),
         variant: 'destructive',
       });
       startCooldown(15);
@@ -373,122 +390,121 @@ export function NonTransferableRolesManagement() {
 
   return (
     <>
-      <Card className="admin-card">
-        <CardHeader className="pb-4">
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <CardTitle className="flex items-center gap-2 text-base font-semibold">
-              <ShieldBan className="w-4 h-4 text-honey" />
-              บทบาทห้ามย้าย
-            </CardTitle>
-            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-              <SearchBar value={searchQuery} onChange={setSearchQuery} placeholder="ค้นหา Role..." className="w-64" />
-              <Button
-                variant="outline"
-                onClick={handleVerifyRolesInDiscord}
-                disabled={isVerifying || verifyCooldown > 0 || roles.length === 0}
-                className="gap-2 border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-medium transition-all"
-                title={
-                  verifyCooldown > 0
-                    ? `กรุณารออีก ${verifyCooldown} วินาทีก่อนตรวจสอบซ้ำ (ป้องกัน Rate Limit)`
-                    : 'ยิง API ตรวจสอบว่า RoleID ทั้งหมดยังคงมีอยู่ใน Discord Server หรือไม่'
-                }
-              >
-                {isVerifying ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
-                ) : (
-                  <RefreshCw className={`w-4 h-4 text-amber-400 ${verifyCooldown > 0 ? 'opacity-50' : ''}`} />
-                )}
-                {isVerifying
-                  ? 'กำลังตรวจสอบ...'
-                  : verifyCooldown > 0
-                  ? `รอ ${verifyCooldown}s`
-                  : 'ตรวจสอบ Role ในเซิร์ฟเวอร์'}
-              </Button>
-              <Button onClick={openCreateDialog} className="gap-2 shrink-0">
-                <Plus className="w-4 h-4" />
-                เพิ่ม Role
-              </Button>
-            </div>
+      <AdminPageSection
+        title="บทบาทห้ามย้าย"
+        description="ใช้สำหรับป้องกัน Role สำคัญไม่ให้ถูกย้ายในระบบย้ายบทบาท"
+        icon={ShieldBan}
+        actions={
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            <AdminSearch value={searchQuery} onChange={setSearchQuery} placeholder="ค้นหา Role..." className="w-full sm:w-64" />
+            <Button
+              variant="outline"
+              onClick={handleVerifyRolesInDiscord}
+              disabled={isVerifying || verifyCooldown > 0 || roles.length === 0}
+              className="h-9 rounded-[var(--admin-radius-control)] gap-2 border-[var(--admin-status-warning-border)] bg-[var(--admin-status-warning-bg)] hover:opacity-90 text-[var(--admin-status-warning-text)] font-medium transition-all"
+              title={
+                verifyCooldown > 0
+                  ? `กรุณารออีก ${verifyCooldown} วินาทีก่อนตรวจสอบซ้ำ (ป้องกัน Rate Limit)`
+                  : 'ยิง API ตรวจสอบว่า RoleID ทั้งหมดยังคงมีอยู่ใน Discord Server หรือไม่'
+              }
+            >
+              {isVerifying ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <RefreshCw className={`w-4 h-4 ${verifyCooldown > 0 ? 'opacity-50' : ''}`} />
+              )}
+              {isVerifying
+                ? 'กำลังตรวจสอบ...'
+                : verifyCooldown > 0
+                ? `รอ ${verifyCooldown}s`
+                : 'ตรวจสอบ Role ในเซิร์ฟเวอร์'}
+            </Button>
+            <Button onClick={openCreateDialog} className="h-9 rounded-[var(--admin-radius-control)] gap-2 shrink-0">
+              <Plus className="w-4 h-4" />
+              เพิ่ม Role
+            </Button>
           </div>
-        </CardHeader>
-        <CardContent>
-          <div className="mb-4 p-4 bg-warning/10 border border-warning/30 rounded-lg flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
-            <div className="text-sm">
-              <p className="font-medium text-warning">Role ที่อยู่ในรายการนี้จะไม่สามารถถูกย้ายได้</p>
-              <p className="text-muted-foreground mt-1">ใช้สำหรับป้องกัน Role สำคัญไม่ให้ถูกย้ายในระบบ "ย้ายบทบาท"</p>
-            </div>
+        }
+      >
+        <div className="mb-4 p-4 rounded-[var(--admin-radius-card)] bg-[var(--admin-status-warning-bg)] border border-[var(--admin-status-warning-border)] flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-[var(--admin-status-warning-text)] shrink-0 mt-0.5" />
+          <div className="text-sm">
+            <p className="font-medium text-[var(--admin-status-warning-text)]">Role ที่อยู่ในรายการนี้จะไม่สามารถถูกย้ายได้</p>
+            <p className="text-xs text-[var(--admin-text-muted)] mt-1">ใช้สำหรับป้องกัน Role สำคัญไม่ให้ถูกย้ายในระบบ "ย้ายบทบาท"</p>
           </div>
+        </div>
 
-          <BulkDeleteToolbar selectedCount={selectedCount} onDelete={() => setBulkDeleteDialogOpen(true)} onClear={clearSelection} isDeleting={isDeleting} itemLabel="Role" />
+        <BulkDeleteToolbar selectedCount={selectedCount} onDelete={() => setBulkDeleteDialogOpen(true)} onClear={clearSelection} isDeleting={isDeleting} itemLabel="Role" />
 
-          {loading ? (
-            <div className="text-center py-8 text-muted-foreground">กำลังโหลด...</div>
-          ) : filteredRoles.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              {searchQuery ? 'ไม่พบ Role ที่ค้นหา' : 'ยังไม่มี Role ที่ห้ามย้าย'}
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-12">
+        {loading ? (
+          <AdminSkeletonTable rows={5} cols={6} />
+        ) : filteredRoles.length === 0 ? (
+          <AdminEmptyState
+            icon={ShieldBan}
+            title={searchQuery ? 'ไม่พบ Role ที่ค้นหา' : 'ยังไม่มี Role ที่ห้ามย้าย'}
+            description={searchQuery ? 'ลองเปลี่ยนคำค้นหา' : 'กด "เพิ่ม Role" เพื่อเพิ่มรายการแรก'}
+          />
+        ) : (
+          <AdminDataTable>
+            <AdminTable>
+              <AdminTableHeader>
+                <AdminTableRow>
+                  <AdminTableHead className="w-12">
                     <Checkbox checked={isAllSelected} onCheckedChange={toggleAll} aria-label="เลือกทั้งหมด"
                       className={isSomeSelected ? 'data-[state=checked]:bg-primary/50' : ''}
                       {...(isSomeSelected ? { 'data-state': 'checked' } : {})} />
-                  </TableHead>
-                  <TableHead>ชื่อ Role</TableHead>
-                  <TableHead>Discord Role ID</TableHead>
-                  <TableHead>เหตุผล</TableHead>
-                  <TableHead>วันที่เพิ่ม</TableHead>
-                  <TableHead className="text-right">จัดการ</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+                  </AdminTableHead>
+                  <AdminTableHead>ชื่อ Role</AdminTableHead>
+                  <AdminTableHead>Discord Role ID</AdminTableHead>
+                  <AdminTableHead>เหตุผล</AdminTableHead>
+                  <AdminTableHead>วันที่เพิ่ม</AdminTableHead>
+                  <AdminTableHead className="text-right">จัดการ</AdminTableHead>
+                </AdminTableRow>
+              </AdminTableHeader>
+              <AdminTableBody>
                 {filteredRoles.map(role => (
-                  <TableRow key={role.id} className={isSelected(role.id) ? 'bg-muted/50' : ''}>
-                    <TableCell>
+                  <AdminTableRow key={role.id} selected={isSelected(role.id)}>
+                    <AdminTableCell>
                       <Checkbox checked={isSelected(role.id)} onCheckedChange={() => toggleItem(role.id)} />
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className="gap-1 border-honey/50 text-honey">
-                        <ShieldBan className="w-3 h-3" />
+                    </AdminTableCell>
+                    <AdminTableCell>
+                      <AdminStatusBadge variant="warning" icon={<ShieldBan className="w-3 h-3" />}>
                         {role.role_name}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="font-mono text-sm text-muted-foreground">{role.discord_role_id}</TableCell>
-                    <TableCell className="max-w-xs truncate text-sm">{role.reason || '-'}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                      </AdminStatusBadge>
+                    </AdminTableCell>
+                    <AdminTableCell className="font-mono text-xs text-[var(--admin-text-muted)]">{role.discord_role_id}</AdminTableCell>
+                    <AdminTableCell className="max-w-xs truncate text-sm text-[var(--admin-text-primary)]">{role.reason || '-'}</AdminTableCell>
+                    <AdminTableCell className="text-xs text-[var(--admin-text-muted)]">
                       {new Date(role.created_at).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' })}
-                    </TableCell>
-                    <TableCell className="text-right">
+                    </AdminTableCell>
+                    <AdminTableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <Button variant="ghost" size="sm" onClick={() => openEditDialog(role)}>
+                        <Button variant="ghost" size="sm" onClick={() => openEditDialog(role)} className="h-8 w-8 p-0 rounded-[var(--admin-radius-control)]">
                           <Pencil className="w-4 h-4" />
                         </Button>
                         <Button variant="ghost" size="sm" onClick={() => { setDeletingRole(role); setDeleteDialogOpen(true); }}
-                          className="text-destructive hover:text-destructive hover:bg-destructive/10">
+                          className="h-8 w-8 p-0 rounded-[var(--admin-radius-control)] text-[var(--admin-status-danger-text)] hover:text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)]">
                           <Trash2 className="w-4 h-4" />
                         </Button>
                       </div>
-                    </TableCell>
-                  </TableRow>
+                    </AdminTableCell>
+                  </AdminTableRow>
                 ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+              </AdminTableBody>
+            </AdminTable>
+          </AdminDataTable>
+        )}
+      </AdminPageSection>
 
       {/* Add/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-primary)]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ShieldBan className="w-5 h-5 text-honey" />
+            <DialogTitle className="flex items-center gap-2 text-[var(--admin-text-primary)]">
+              <ShieldBan className="w-5 h-5 text-[var(--admin-accent-primary)]" />
               {editingRole ? 'แก้ไข Role ห้ามย้าย' : 'เพิ่ม Role ห้ามย้าย'}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               {editingRole
                 ? 'แก้ไขข้อมูล Role ห้ามย้าย'
                 : 'เลือก Role จาก Discord ที่ต้องการเพิ่มเข้ารายการห้ามย้าย (เลือกได้หลาย Role)'}
@@ -500,12 +516,12 @@ export function NonTransferableRolesManagement() {
               /* Edit mode */
               <>
                 <div className="space-y-2">
-                  <Label>ชื่อ Role</Label>
-                  <Input value={editFormData.role_name} onChange={e => setEditFormData({ ...editFormData, role_name: e.target.value })} />
+                  <Label className="text-xs text-[var(--admin-text-secondary)]">ชื่อ Role</Label>
+                  <Input className="h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-input)] border-[var(--admin-border-default)]" value={editFormData.role_name} onChange={e => setEditFormData({ ...editFormData, role_name: e.target.value })} />
                 </div>
                 <div className="space-y-2">
-                  <Label>เหตุผล (ไม่บังคับ)</Label>
-                  <Textarea placeholder="เหตุผลที่ห้ามย้าย..." value={editFormData.reason}
+                  <Label className="text-xs text-[var(--admin-text-secondary)]">เหตุผล (ไม่บังคับ)</Label>
+                  <Textarea className="rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-input)] border-[var(--admin-border-default)]" placeholder="เหตุผลที่ห้ามย้าย..." value={editFormData.reason}
                     onChange={e => setEditFormData({ ...editFormData, reason: e.target.value })} rows={3} maxLength={500} />
                 </div>
               </>
@@ -514,23 +530,23 @@ export function NonTransferableRolesManagement() {
               <>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label>เลือก Role จาก Discord</Label>
+                    <Label className="text-xs text-[var(--admin-text-secondary)]">เลือก Role จาก Discord</Label>
                     {selectedDiscordRoles.size > 0 && (
-                      <Badge variant="secondary">{selectedDiscordRoles.size} เลือกแล้ว</Badge>
+                      <AdminStatusBadge variant="info">{selectedDiscordRoles.size} เลือกแล้ว</AdminStatusBadge>
                     )}
                   </div>
                   <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--admin-text-muted)]" />
                     <Input placeholder="ค้นหา Role..." value={addSearchQuery}
-                      onChange={e => setAddSearchQuery(e.target.value)} className="pl-9" />
+                      onChange={e => setAddSearchQuery(e.target.value)} className="h-9 pl-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-input)] border-[var(--admin-border-default)]" />
                   </div>
-                  <ScrollArea className="h-64 rounded-md border">
+                  <ScrollArea className="h-64 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]">
                     {loadingDiscordRoles ? (
-                      <div className="flex items-center justify-center py-8 text-muted-foreground">
+                      <div className="flex items-center justify-center py-8 text-xs text-[var(--admin-text-muted)]">
                         <Loader2 className="w-4 h-4 animate-spin mr-2" /> กำลังโหลด...
                       </div>
                     ) : filteredAvailableRoles.length === 0 ? (
-                      <div className="py-8 text-center text-sm text-muted-foreground">
+                      <div className="py-8 text-center text-sm text-[var(--admin-text-muted)]">
                         {addSearchQuery ? 'ไม่พบ Role ที่ค้นหา' : 'ไม่มี Role ให้เลือก'}
                       </div>
                     ) : (
@@ -541,8 +557,8 @@ export function NonTransferableRolesManagement() {
                             <div
                               key={role.id}
                               onClick={() => toggleDiscordRole(role.id)}
-                              className={`flex items-center gap-3 p-2.5 rounded-md cursor-pointer transition-colors ${
-                                checked ? 'bg-honey/10 border border-honey/30' : 'hover:bg-muted/50 border border-transparent'
+                              className={`flex items-center gap-3 p-2.5 rounded-[var(--admin-radius-control)] cursor-pointer transition-colors ${
+                                checked ? 'bg-[var(--admin-accent-primary)]/10 border border-[var(--admin-accent-primary)]/40' : 'hover:bg-[var(--admin-surface-hover)] border border-transparent'
                               }`}
                             >
                               <Checkbox
@@ -554,15 +570,15 @@ export function NonTransferableRolesManagement() {
                                 {role.icon ? (
                                   <img src={role.icon} alt="" className="w-4 h-4 rounded-sm object-cover shrink-0" />
                                 ) : role.color ? (
-                                  <div className="w-3 h-3 rounded-full shrink-0 border border-border/40" style={{ backgroundColor: role.color }} />
+                                  <div className="w-3 h-3 rounded-full shrink-0 border border-[var(--admin-border-default)]" style={{ backgroundColor: role.color }} />
                                 ) : (
-                                  <Shield className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                                  <Shield className="w-3.5 h-3.5 text-[var(--admin-text-muted)] shrink-0" />
                                 )}
-                                <span className="text-sm font-medium truncate" style={{ color: role.color || undefined }}>
+                                <span className="text-sm font-medium truncate text-[var(--admin-text-primary)]" style={{ color: role.color || undefined }}>
                                   {role.name}
                                 </span>
                               </div>
-                              <span className="text-xs text-muted-foreground font-mono shrink-0">{role.id}</span>
+                              <span className="text-xs text-[var(--admin-text-muted)] font-mono shrink-0">{role.id}</span>
                             </div>
                           );
                         })}
@@ -571,17 +587,17 @@ export function NonTransferableRolesManagement() {
                   </ScrollArea>
                 </div>
                 <div className="space-y-2">
-                  <Label>เหตุผล (ไม่บังคับ - ใช้กับทุก Role ที่เลือก)</Label>
-                  <Textarea placeholder="เหตุผลที่ห้ามย้าย..." value={formReason}
+                  <Label className="text-xs text-[var(--admin-text-secondary)]">เหตุผล (ไม่บังคับ - ใช้กับทุก Role ที่เลือก)</Label>
+                  <Textarea className="rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-input)] border-[var(--admin-border-default)]" placeholder="เหตุผลที่ห้ามย้าย..." value={formReason}
                     onChange={e => setFormReason(e.target.value)} rows={3} maxLength={500} />
                 </div>
               </>
             )}
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>ยกเลิก</Button>
-            <Button onClick={handleSubmit} disabled={isSaving || (!editingRole && selectedDiscordRoles.size === 0)}>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDialogOpen(false)} className="h-9 rounded-[var(--admin-radius-control)]">ยกเลิก</Button>
+            <Button onClick={handleSubmit} disabled={isSaving || (!editingRole && selectedDiscordRoles.size === 0)} className="h-9 rounded-[var(--admin-radius-control)]">
               {isSaving && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               {editingRole ? 'บันทึก' : `เพิ่ม ${selectedDiscordRoles.size > 0 ? selectedDiscordRoles.size + ' Role' : ''}`}
             </Button>
@@ -590,77 +606,67 @@ export function NonTransferableRolesManagement() {
       </Dialog>
 
       {/* Delete Dialog */}
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>ยืนยันการลบ</AlertDialogTitle>
-            <AlertDialogDescription>ต้องการลบ "{deletingRole?.role_name}" ออกจากรายการห้ามย้ายหรือไม่?</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">ลบ</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AdminConfirmDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        title="ยืนยันการลบ"
+        description={`ต้องการลบ "${deletingRole?.role_name ?? ''}" ออกจากรายการห้ามย้ายหรือไม่?`}
+        confirmLabel="ลบ"
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        onConfirm={handleDelete}
+      />
 
       {/* Bulk Delete Dialog */}
-      <AlertDialog open={bulkDeleteDialogOpen} onOpenChange={setBulkDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>ยืนยันการลบ {selectedCount} รายการ</AlertDialogTitle>
-            <AlertDialogDescription>การดำเนินการนี้ไม่สามารถย้อนกลับได้</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
-            <AlertDialogAction onClick={handleBulkDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isDeleting}>
-              {isDeleting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-              ลบ {selectedCount} รายการ
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AdminConfirmDialog
+        open={bulkDeleteDialogOpen}
+        onOpenChange={setBulkDeleteDialogOpen}
+        title={`ยืนยันการลบ ${selectedCount} รายการ`}
+        description="การดำเนินการนี้ไม่สามารถย้อนกลับได้"
+        confirmLabel={`ลบ ${selectedCount} รายการ`}
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        loading={isDeleting}
+        onConfirm={handleBulkDelete}
+      />
 
       {/* Missing Roles from Discord Confirmation Dialog */}
       <Dialog open={missingRolesDialogOpen} onOpenChange={setMissingRolesDialogOpen}>
-        <DialogContent className="sm:max-w-lg rounded-3xl bg-[#14100E] border-[#2D231C] text-stone-100 shadow-2xl p-6">
-          <DialogHeader className="pb-3 border-b border-[#2A221E]">
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-rose-400">
-              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
+        <DialogContent className="sm:max-w-lg rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-primary)] shadow-2xl p-6">
+          <DialogHeader className="pb-3 border-b border-[var(--admin-border-default)]">
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--admin-status-danger-text)]">
+              <AlertTriangle className="w-5 h-5 text-[var(--admin-status-danger-text)] shrink-0" />
               พบ Role ที่ไม่มีอยู่ใน Discord Server ({missingRoles.length} รายการ)
             </DialogTitle>
-            <DialogDescription className="text-xs text-stone-400">
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               Role เหล่านี้ถูกลบออกจากเซิร์ฟเวอร์ Discord ไปแล้ว ต้องการลบออกจากตารางบทบาทห้ามย้ายโดยอัตโนมัติหรือไม่?
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-3">
-            <div className="text-xs text-stone-300 bg-rose-500/10 border border-rose-500/20 rounded-xl p-3 flex items-start gap-2.5">
-              <ShieldBan className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-[var(--admin-status-danger-text)] bg-[var(--admin-status-danger-bg)] border border-[var(--admin-status-danger-border)] rounded-[var(--admin-radius-card)] p-3 flex items-start gap-2.5">
+              <ShieldBan className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
                 รายการด้านล่างไม่พบ ID ในเซิร์ฟเวอร์ Discord ปัจจุบัน การลบออกจะช่วยให้ตารางข้อมูลสะอาดและไม่ค้าง ID ที่ไม่มีอยู่จริงค่ะ
               </span>
             </div>
 
-            <ScrollArea className="max-h-64 rounded-2xl border border-[#2A221E] bg-[#181412] p-2">
+            <ScrollArea className="max-h-64 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)] p-2">
               <div className="space-y-1.5">
                 {missingRoles.map((role) => (
                   <div
                     key={role.id}
-                    className="flex items-center justify-between p-2.5 rounded-xl border border-rose-500/20 bg-rose-950/20"
+                    className="flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-status-danger-border)] bg-[var(--admin-status-danger-bg)]"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <Badge
-                          variant="outline"
-                          className="border-rose-500/40 text-rose-300 text-xs font-semibold gap-1 bg-rose-500/10"
-                        >
-                          <ShieldBan className="w-3 h-3" />
+                        <AdminStatusBadge variant="danger" icon={<ShieldBan className="w-3 h-3" />}>
                           {role.role_name}
-                        </Badge>
-                        <span className="font-mono text-[11px] text-stone-400">{role.discord_role_id}</span>
+                        </AdminStatusBadge>
+                        <span className="font-mono text-xs text-[var(--admin-text-muted)]">{role.discord_role_id}</span>
                       </div>
                       {role.reason && (
-                        <p className="text-[11px] text-stone-400 truncate mt-1">เหตุผล: {role.reason}</p>
+                        <p className="text-xs text-[var(--admin-text-muted)] truncate mt-1">เหตุผล: {role.reason}</p>
                       )}
                     </div>
                   </div>
@@ -669,21 +675,20 @@ export function NonTransferableRolesManagement() {
             </ScrollArea>
           </div>
 
-          <DialogFooter className="pt-3 border-t border-[#2A221E] flex items-center justify-between gap-2">
+          <DialogFooter className="pt-3 border-t border-[var(--admin-border-default)] flex items-center justify-between gap-2">
             <Button
               variant="outline"
-              size="sm"
               onClick={() => setMissingRolesDialogOpen(false)}
               disabled={isCleaningMissing}
-              className="rounded-xl border-[#3A2C23] bg-[#1F1916] text-stone-300"
+              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)] text-[var(--admin-text-secondary)]"
             >
               ยกเลิก / ละเว้นไว้ก่อน
             </Button>
             <Button
-              size="sm"
+              variant="destructive"
               onClick={handleCleanMissingRoles}
               disabled={isCleaningMissing}
-              className="rounded-xl font-bold gap-1.5 bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-600/20"
+              className="h-9 rounded-[var(--admin-radius-control)] font-semibold gap-1.5"
             >
               {isCleaningMissing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

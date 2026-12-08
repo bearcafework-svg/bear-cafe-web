@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,16 +15,6 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -33,13 +22,19 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+  AdminPageSection,
+  AdminToolbar,
+  AdminSearch,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableHead,
+  AdminTableRow,
+  AdminTableCell,
+  AdminConfirmDialog,
+  AdminEmptyState,
+} from '@/components/admin/ui';
 import {
   Bot,
   Plus,
@@ -396,45 +391,46 @@ export function AIAssistantManagement() {
   return (
     <div className="space-y-6">
       {/* ─── Top Info Banner ─── */}
-      <Card className="border-[#EAD8C8] bg-gradient-to-r from-[#FAF6F0] via-white to-[#FDFBF7] dark:from-[#1E1B18] dark:to-[#171412] dark:border-[#2D2520] shadow-sm rounded-3xl overflow-hidden">
-        <CardContent className="p-5 sm:p-6">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 sm:p-6 shadow-sm">
+        <AdminToolbar
+          left={
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-primary/10 dark:bg-primary/20 flex items-center justify-center shrink-0 border border-primary/20">
-                <Bot className="w-6 h-6 text-primary" />
+              <div className="w-12 h-12 rounded-[var(--admin-radius-card)] bg-[var(--admin-accent-soft)] flex items-center justify-center shrink-0 border border-[var(--admin-border-default)]">
+                <Bot className="w-6 h-6 text-[var(--admin-accent-primary)]" />
               </div>
               <div>
-                <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                <h2 className="text-lg font-bold text-[var(--admin-text-primary)] flex items-center gap-2">
                   ระบบผู้ช่วย AI "พี่หมี" (Bear Cafe AI Assistant)
-                  <Badge variant="outline" className="bg-primary/5 text-primary border-primary/20 text-[10px] font-semibold">
+                  <Badge variant="outline" className="bg-[var(--admin-accent-soft)] text-[var(--admin-accent-primary)] border-[var(--admin-border-default)] text-xs font-semibold rounded-[var(--admin-radius-badge)]">
                     v2 Single-Pass
                   </Badge>
                 </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className="text-xs text-[var(--admin-text-muted)] mt-0.5">
                   จัดการคลังความรู้สำหรับตอบคำถาม (Knowledge Base) และคีย์เวิร์ดส่งสติกเกอร์ (Sticker Triggers)
                 </p>
               </div>
             </div>
-
-            <div className="flex items-center gap-2 bg-amber-500/10 border border-amber-500/20 px-3.5 py-2 rounded-2xl text-xs text-amber-800 dark:text-amber-300">
-              <Zap className="w-4 h-4 text-amber-500 shrink-0" />
+          }
+          actions={
+            <div className="flex items-center gap-2 bg-[var(--admin-status-warning-bg)] border border-[var(--admin-status-warning-border)] px-3.5 py-2 rounded-[var(--admin-radius-control)] text-xs text-[var(--admin-status-warning-text)]">
+              <Zap className="w-4 h-4 shrink-0" />
               <span>
                 เมื่อแก้ไขเสร็จ ให้พิมพ์ <strong>/ai-reload</strong> ใน Discord เพื่ออัปเดตเข้าสมองบอททันที
               </span>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          }
+        />
+      </div>
 
       {/* ─── Main Tabs ─── */}
       <Tabs defaultValue="knowledge" className="space-y-4">
-        <TabsList className="bg-[#FAF5EE] dark:bg-[#1E1B18] p-1 border border-[#EAD8C8] dark:border-[#2D2520] rounded-2xl">
-          <TabsTrigger value="knowledge" className="rounded-xl gap-2 text-xs font-semibold data-[state=active]:bg-white dark:data-[state=active]:bg-[#2A2420]">
-            <BookOpen className="w-4 h-4 text-primary" />
+        <TabsList className="bg-[var(--admin-surface-subtle)] p-1 border border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)]">
+          <TabsTrigger value="knowledge" className="rounded-[calc(var(--admin-radius-control)-4px)] gap-2 text-xs font-semibold data-[state=active]:bg-[var(--admin-surface-card)]">
+            <BookOpen className="w-4 h-4 text-[var(--admin-accent-primary)]" />
             คลังความรู้ ({knowledgeList.length})
           </TabsTrigger>
-          <TabsTrigger value="triggers" className="rounded-xl gap-2 text-xs font-semibold data-[state=active]:bg-white dark:data-[state=active]:bg-[#2A2420]">
-            <Smile className="w-4 h-4 text-amber-500" />
+          <TabsTrigger value="triggers" className="rounded-[calc(var(--admin-radius-control)-4px)] gap-2 text-xs font-semibold data-[state=active]:bg-[var(--admin-surface-card)]">
+            <Smile className="w-4 h-4 text-[var(--admin-status-warning-text)]" />
             คีย์เวิร์ดสติกเกอร์ ({triggersList.length})
           </TabsTrigger>
         </TabsList>
@@ -443,119 +439,115 @@ export function AIAssistantManagement() {
             TAB 1: KNOWLEDGE BASE
             ═══════════════════════════════════════════════════ */}
         <TabsContent value="knowledge" className="space-y-4">
-          <Card className="border-[#EAD8C8] bg-white dark:bg-[#1E1B18] dark:border-[#2D2520] shadow-sm rounded-3xl overflow-hidden">
-            <CardHeader className="p-4 sm:p-5 border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2 flex-1">
-                  <div className="relative flex-1 max-w-sm">
-                    <Search className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
-                    <Input
-                      value={knowledgeSearch}
-                      onChange={(e) => setKnowledgeSearch(e.target.value)}
-                      placeholder="ค้นหาตามหัวข้อ, เนื้อหา หรือ Tags..."
-                      className="pl-9 h-9 text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520]"
-                    />
-                  </div>
-                  <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-                    <SelectTrigger className="w-44 h-9 text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520]">
-                      <SelectValue placeholder="หมวดหมู่" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CATEGORY_OPTIONS.map((cat) => (
-                        <SelectItem key={cat.value} value={cat.value} className="text-xs">
-                          {cat.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={fetchKnowledge}
-                    className="h-9 px-3 text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520]"
-                    title="รีเฟรชข้อมูล"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loadingKnowledge ? 'animate-spin' : ''}`} />
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={handleOpenAddKnowledge}
-                    className="h-9 px-3.5 text-xs rounded-xl gap-1.5 font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
-                  >
-                    <Plus className="w-4 h-4" />
-                    เพิ่มความรู้ใหม่
-                  </Button>
-                </div>
+          <AdminPageSection
+            title="คลังความรู้ AI (Knowledge Base)"
+            description="ค้นหาตามหัวข้อ หมวดหมู่ หรือ Tags"
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={fetchKnowledge}
+                  className="h-9 px-3 text-xs rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+                  title="รีเฟรชข้อมูล"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingKnowledge ? 'animate-spin' : ''}`} />
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleOpenAddKnowledge}
+                  className="h-9 px-3.5 text-xs rounded-[var(--admin-radius-control)] gap-1.5 font-semibold bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white"
+                >
+                  <Plus className="w-4 h-4" />
+                  เพิ่มความรู้ใหม่
+                </Button>
               </div>
-            </CardHeader>
+            }
+          >
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 mb-4">
+              <div className="flex-1 max-w-sm">
+                <AdminSearch
+                  value={knowledgeSearch}
+                  onChange={setKnowledgeSearch}
+                  placeholder="ค้นหาตามหัวข้อ, เนื้อหา หรือ Tags..."
+                />
+              </div>
+              <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+                <SelectTrigger className="w-44 h-9 text-xs rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]">
+                  <SelectValue placeholder="หมวดหมู่" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CATEGORY_OPTIONS.map((cat) => (
+                    <SelectItem key={cat.value} value={cat.value} className="text-xs">
+                      {cat.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-            <CardContent className="p-0">
-              {loadingKnowledge ? (
-                <div className="text-center py-12 text-xs text-muted-foreground">กำลังโหลดคลังความรู้...</div>
-              ) : filteredKnowledge.length === 0 ? (
-                <div className="text-center py-12 text-xs text-muted-foreground">
-                  ไม่พบข้อมูลความรู้ในหมวดนี้
-                </div>
-              ) : (
-                <Table>
-                  <TableHeader className="bg-[#FAF5EE]/60 dark:bg-[#25201C]/60">
-                    <TableRow className="border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
-                      <TableHead className="w-24 text-xs">หมวดหมู่</TableHead>
-                      <TableHead className="text-xs">หัวข้อ & รายละเอียด</TableHead>
-                      <TableHead className="w-48 text-xs">Tags ค้นหา</TableHead>
-                      <TableHead className="w-24 text-xs text-center">สถานะ</TableHead>
-                      <TableHead className="w-24 text-xs text-right">จัดการ</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
+            {loadingKnowledge ? (
+              <div className="text-center py-12 text-xs text-[var(--admin-text-muted)]">กำลังโหลดคลังความรู้...</div>
+            ) : filteredKnowledge.length === 0 ? (
+              <AdminEmptyState icon={BookOpen} title="ไม่พบข้อมูลความรู้ในหมวดนี้" />
+            ) : (
+              <AdminDataTable>
+                <AdminTable>
+                  <AdminTableHeader>
+                    <AdminTableRow>
+                      <AdminTableHead className="w-24">หมวดหมู่</AdminTableHead>
+                      <AdminTableHead>หัวข้อ & รายละเอียด</AdminTableHead>
+                      <AdminTableHead className="w-48">Tags ค้นหา</AdminTableHead>
+                      <AdminTableHead className="w-24 text-center">สถานะ</AdminTableHead>
+                      <AdminTableHead className="w-24 text-right">จัดการ</AdminTableHead>
+                    </AdminTableRow>
+                  </AdminTableHeader>
+                  <AdminTableBody>
                     {filteredKnowledge.map((item) => (
-                      <TableRow key={item.id} className="border-b border-[#EAD8C8]/40 dark:border-[#2D2520]/40">
-                        <TableCell>
-                          <Badge variant="secondary" className="text-[10px] px-2 py-0.5 rounded-lg font-mono">
+                      <AdminTableRow key={item.id}>
+                        <AdminTableCell>
+                          <Badge variant="secondary" className="text-xs px-2 py-0.5 rounded-[var(--admin-radius-badge)] font-mono">
                             {item.category}
                           </Badge>
-                        </TableCell>
-                        <TableCell className="space-y-1 py-3">
-                          <div className="font-semibold text-xs text-foreground flex items-center gap-2">
+                        </AdminTableCell>
+                        <AdminTableCell className="space-y-1">
+                          <div className="font-semibold text-xs text-[var(--admin-text-primary)] flex items-center gap-2">
                             {item.title}
                           </div>
-                          <div className="text-xs text-muted-foreground line-clamp-2 max-w-xl">
+                          <div className="text-xs text-[var(--admin-text-muted)] line-clamp-2 max-w-xl">
                             {item.content}
                           </div>
-                        </TableCell>
-                        <TableCell>
+                        </AdminTableCell>
+                        <AdminTableCell>
                           <div className="flex flex-wrap gap-1">
                             {Array.isArray(item.tags) && item.tags.length > 0 ? (
                               item.tags.map((tag, idx) => (
                                 <span
                                   key={idx}
-                                  className="inline-flex items-center text-[10px] bg-[#FAF5EE] dark:bg-[#2A2420] text-[#8C6239] dark:text-[#EAD8C8] px-1.5 py-0.5 rounded-md border border-[#EFE8DD] dark:border-[#382F28]"
+                                  className="inline-flex items-center text-xs bg-[var(--admin-surface-subtle)] text-[var(--admin-accent-primary)] px-2 py-0.5 rounded-[var(--admin-radius-badge)] border border-[var(--admin-border-default)]"
                                 >
                                   #{tag}
                                 </span>
                               ))
                             ) : (
-                              <span className="text-[10px] text-muted-foreground">-</span>
+                              <span className="text-xs text-[var(--admin-text-muted)]">-</span>
                             )}
                           </div>
-                        </TableCell>
-                        <TableCell className="text-center">
+                        </AdminTableCell>
+                        <AdminTableCell className="text-center">
                           <Switch
                             checked={item.is_active}
                             onCheckedChange={() => handleToggleKnowledge(item)}
                             title={item.is_active ? 'เปิดใช้งานอยู่' : 'ปิดใช้งาน'}
                           />
-                        </TableCell>
-                        <TableCell className="text-right">
+                        </AdminTableCell>
+                        <AdminTableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
                             <Button
                               variant="ghost"
                               size="icon"
                               onClick={() => handleOpenEditKnowledge(item)}
-                              className="w-8 h-8 rounded-lg text-muted-foreground hover:text-foreground"
+                              className="w-8 h-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </Button>
@@ -563,120 +555,118 @@ export function AIAssistantManagement() {
                               variant="ghost"
                               size="icon"
                               onClick={() => setDeleteTarget({ type: 'knowledge', id: item.id, name: item.title })}
-                              className="w-8 h-8 rounded-lg text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+                              className="w-8 h-8 rounded-[var(--admin-radius-control)] text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)]"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </Button>
                           </div>
-                        </TableCell>
-                      </TableRow>
+                        </AdminTableCell>
+                      </AdminTableRow>
                     ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
+                  </AdminTableBody>
+                </AdminTable>
+              </AdminDataTable>
+            )}
+          </AdminPageSection>
         </TabsContent>
 
         {/* ═══════════════════════════════════════════════════
             TAB 2: STICKER TRIGGERS
             ═══════════════════════════════════════════════════ */}
         <TabsContent value="triggers" className="space-y-4">
-          <Card className="border-[#EAD8C8] bg-white dark:bg-[#1E1B18] dark:border-[#2D2520] shadow-sm rounded-3xl overflow-hidden">
-            <CardHeader className="p-4 sm:p-5 border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                <div className="relative flex-1 max-w-sm">
-                  <Search className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    value={triggerSearch}
-                    onChange={(e) => setTriggerSearch(e.target.value)}
-                    placeholder="ค้นหา Keyword หรือคำอธิบาย..."
-                    className="pl-9 h-9 text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520]"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={fetchTriggers}
-                    className="h-9 px-3 text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520]"
-                    title="รีเฟรชข้อมูล"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loadingTriggers ? 'animate-spin' : ''}`} />
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={handleOpenAddTrigger}
-                    className="h-9 px-3.5 text-xs rounded-xl gap-1.5 font-semibold bg-amber-600 hover:bg-amber-700 text-white"
-                  >
-                    <Plus className="w-4 h-4" />
-                    เพิ่ม Trigger ใหม่
-                  </Button>
-                </div>
+          <AdminPageSection
+            title="คีย์เวิร์ดสติกเกอร์ (Sticker Triggers)"
+            description="จัดการ Keyword และ Discord Sticker IDs"
+            actions={
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={fetchTriggers}
+                  className="h-9 px-3 text-xs rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+                  title="รีเฟรชข้อมูล"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingTriggers ? 'animate-spin' : ''}`} />
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleOpenAddTrigger}
+                  className="h-9 px-3.5 text-xs rounded-[var(--admin-radius-control)] gap-1.5 font-semibold bg-amber-600 hover:bg-amber-700 text-white"
+                >
+                  <Plus className="w-4 h-4" />
+                  เพิ่ม Trigger ใหม่
+                </Button>
               </div>
-            </CardHeader>
+            }
+          >
+            <div className="max-w-sm mb-4">
+              <AdminSearch
+                value={triggerSearch}
+                onChange={setTriggerSearch}
+                placeholder="ค้นหา Keyword หรือคำอธิบาย..."
+              />
+            </div>
 
-            <CardContent className="p-0">
-              {loadingTriggers ? (
-                <div className="text-center py-12 text-xs text-muted-foreground">กำลังโหลด Sticker Triggers...</div>
-              ) : filteredTriggers.length === 0 ? (
-                <div className="text-center py-12 text-xs text-muted-foreground">ไม่พบรายการ Trigger</div>
-              ) : (
-                <Table>
-                  <TableHeader className="bg-[#FAF5EE]/60 dark:bg-[#25201C]/60">
-                    <TableRow className="border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
-                      <TableHead className="w-36 text-xs">Keyword</TableHead>
-                      <TableHead className="w-28 text-xs">โหมดการส่ง</TableHead>
-                      <TableHead className="text-xs">Discord Sticker IDs & บริบท</TableHead>
-                      <TableHead className="w-24 text-xs text-center">สถานะ</TableHead>
-                      <TableHead className="w-24 text-xs text-right">จัดการ</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
+            {loadingTriggers ? (
+              <div className="text-center py-12 text-xs text-[var(--admin-text-muted)]">กำลังโหลด Sticker Triggers...</div>
+            ) : filteredTriggers.length === 0 ? (
+              <AdminEmptyState icon={Smile} title="ไม่พบรายการ Trigger" />
+            ) : (
+              <AdminDataTable>
+                <AdminTable>
+                  <AdminTableHeader>
+                    <AdminTableRow>
+                      <AdminTableHead className="w-36">Keyword</AdminTableHead>
+                      <AdminTableHead className="w-28">โหมดการส่ง</AdminTableHead>
+                      <AdminTableHead>Discord Sticker IDs & บริบท</AdminTableHead>
+                      <AdminTableHead className="w-24 text-center">สถานะ</AdminTableHead>
+                      <AdminTableHead className="w-24 text-right">จัดการ</AdminTableHead>
+                    </AdminTableRow>
+                  </AdminTableHeader>
+                  <AdminTableBody>
                     {filteredTriggers.map((item) => (
-                      <TableRow key={item.id} className="border-b border-[#EAD8C8]/40 dark:border-[#2D2520]/40">
-                        <TableCell>
-                          <span className="font-bold text-xs text-foreground bg-amber-500/10 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 px-2.5 py-1 rounded-lg border border-amber-500/20 font-mono">
+                      <AdminTableRow key={item.id}>
+                        <AdminTableCell>
+                          <span className="font-bold text-xs bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)] px-2.5 py-1 rounded-[var(--admin-radius-badge)] border border-[var(--admin-status-warning-border)] font-mono">
                             {item.keyword}
                           </span>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="text-[10px] font-mono">
+                        </AdminTableCell>
+                        <AdminTableCell>
+                          <Badge variant="outline" className="text-xs font-mono rounded-[var(--admin-radius-badge)]">
                             {item.mode}
                           </Badge>
-                        </TableCell>
-                        <TableCell className="space-y-1 py-3">
-                          <div className="text-xs text-muted-foreground">{item.description || 'ไม่มีคำอธิบาย'}</div>
+                        </AdminTableCell>
+                        <AdminTableCell className="space-y-1">
+                          <div className="text-xs text-[var(--admin-text-muted)]">{item.description || 'ไม่มีคำอธิบาย'}</div>
                           <div className="flex flex-wrap gap-1">
                             {Array.isArray(item.sticker_ids) && item.sticker_ids.length > 0 ? (
                               item.sticker_ids.map((id, idx) => (
                                 <span
                                   key={idx}
-                                  className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded font-mono"
+                                  className="text-xs bg-[var(--admin-surface-subtle)] text-[var(--admin-text-secondary)] px-2 py-0.5 rounded-[var(--admin-radius-badge)] font-mono"
                                 >
                                   ID: {id}
                                 </span>
                               ))
                             ) : (
-                              <span className="text-[10px] text-amber-500">ยังไม่ได้ระบุ Sticker ID</span>
+                              <span className="text-xs text-[var(--admin-status-warning-text)]">ยังไม่ได้ระบุ Sticker ID</span>
                             )}
                           </div>
-                        </TableCell>
-                        <TableCell className="text-center">
+                        </AdminTableCell>
+                        <AdminTableCell className="text-center">
                           <Switch
                             checked={item.is_active}
                             onCheckedChange={() => handleToggleTrigger(item)}
                             title={item.is_active ? 'เปิดใช้งานอยู่' : 'ปิดใช้งาน'}
                           />
-                        </TableCell>
-                        <TableCell className="text-right">
+                        </AdminTableCell>
+                        <AdminTableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
                             <Button
                               variant="ghost"
                               size="icon"
                               onClick={() => handleOpenEditTrigger(item)}
-                              className="w-8 h-8 rounded-lg text-muted-foreground hover:text-foreground"
+                              className="w-8 h-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </Button>
@@ -684,19 +674,19 @@ export function AIAssistantManagement() {
                               variant="ghost"
                               size="icon"
                               onClick={() => setDeleteTarget({ type: 'trigger', id: item.id, name: item.keyword })}
-                              className="w-8 h-8 rounded-lg text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+                              className="w-8 h-8 rounded-[var(--admin-radius-control)] text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)]"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </Button>
                           </div>
-                        </TableCell>
-                      </TableRow>
+                        </AdminTableCell>
+                      </AdminTableRow>
                     ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
+                  </AdminTableBody>
+                </AdminTable>
+              </AdminDataTable>
+            )}
+          </AdminPageSection>
         </TabsContent>
       </Tabs>
 
@@ -704,10 +694,10 @@ export function AIAssistantManagement() {
           MODAL: ADD / EDIT KNOWLEDGE
           ═══════════════════════════════════════════════════ */}
       <Dialog open={knowledgeDialogOpen} onOpenChange={setKnowledgeDialogOpen}>
-        <DialogContent className="max-w-xl rounded-3xl p-6">
+        <DialogContent className="max-w-xl rounded-[var(--admin-radius-modal)] p-6">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-foreground">
-              <BookOpen className="w-4 h-4 text-primary" />
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--admin-text-primary)]">
+              <BookOpen className="w-4 h-4 text-[var(--admin-accent-primary)]" />
               {editingKnowledge ? 'แก้ไขข้อมูลความรู้' : 'เพิ่มข้อมูลความรู้ใหม่'}
             </DialogTitle>
             <DialogDescription className="text-xs">
@@ -720,7 +710,7 @@ export function AIAssistantManagement() {
               <div className="space-y-1">
                 <Label className="text-xs font-semibold">หมวดหมู่</Label>
                 <Select value={formCategory} onValueChange={setFormCategory}>
-                  <SelectTrigger className="h-9 text-xs rounded-xl">
+                  <SelectTrigger className="h-9 text-xs rounded-[var(--admin-radius-control)]">
                     <SelectValue placeholder="เลือกหมวดหมู่" />
                   </SelectTrigger>
                   <SelectContent>
@@ -737,7 +727,7 @@ export function AIAssistantManagement() {
                 <Label className="text-xs font-semibold">สถานะ</Label>
                 <div className="flex items-center gap-2 h-9">
                   <Switch checked={formActive} onCheckedChange={setFormActive} />
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-xs text-[var(--admin-text-muted)]">
                     {formActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
                   </span>
                 </div>
@@ -750,7 +740,7 @@ export function AIAssistantManagement() {
                 value={formTitle}
                 onChange={(e) => setFormTitle(e.target.value)}
                 placeholder="เช่น กฎระเบียบเซิร์ฟเวอร์, ระบบร้านกาแฟ"
-                className="h-9 text-xs rounded-xl"
+                className="h-9 text-xs rounded-[var(--admin-radius-control)]"
               />
             </div>
 
@@ -760,7 +750,7 @@ export function AIAssistantManagement() {
                 value={formContent}
                 onChange={(e) => setFormContent(e.target.value)}
                 placeholder="ระบุข้อเท็จจริง กฎเกณฑ์ หรือขั้นตอนการทำงานอย่างชัดเจน..."
-                className="text-xs rounded-xl min-h-[140px] font-sans leading-relaxed"
+                className="text-xs rounded-[var(--admin-radius-control)] min-h-[140px] font-sans leading-relaxed"
               />
             </div>
 
@@ -770,23 +760,23 @@ export function AIAssistantManagement() {
                 value={formTags}
                 onChange={(e) => setFormTags(e.target.value)}
                 placeholder="เช่น rules, กฎ, ข้อห้าม, แต้ม, voice"
-                className="h-9 text-xs rounded-xl font-mono"
+                className="h-9 text-xs rounded-[var(--admin-radius-control)] font-mono"
               />
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-xs text-[var(--admin-text-muted)]">
                 AI จะดึงข้อมูลนี้เฉพาะเมื่อข้อความของผู้ใช้มีคำตรงกับ Tags เหล่านี้ (ช่วยประหยัด Input Tokens)
               </p>
             </div>
           </div>
 
           <DialogFooter className="pt-2">
-            <Button variant="outline" size="sm" onClick={() => setKnowledgeDialogOpen(false)} className="rounded-xl text-xs">
+            <Button variant="outline" size="sm" onClick={() => setKnowledgeDialogOpen(false)} className="h-9 rounded-[var(--admin-radius-control)] text-xs">
               ยกเลิก
             </Button>
             <Button
               size="sm"
               onClick={handleSaveKnowledge}
               disabled={savingKnowledge}
-              className="rounded-xl text-xs font-semibold bg-primary text-primary-foreground"
+              className="h-9 rounded-[var(--admin-radius-control)] text-xs font-semibold bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white"
             >
               {savingKnowledge ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}
             </Button>
@@ -798,10 +788,10 @@ export function AIAssistantManagement() {
           MODAL: ADD / EDIT TRIGGER
           ═══════════════════════════════════════════════════ */}
       <Dialog open={triggerDialogOpen} onOpenChange={setTriggerDialogOpen}>
-        <DialogContent className="max-w-md rounded-3xl p-6">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] p-6">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-foreground">
-              <Smile className="w-4 h-4 text-amber-500" />
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--admin-text-primary)]">
+              <Smile className="w-4 h-4 text-[var(--admin-status-warning-text)]" />
               {editingTrigger ? 'แก้ไข Sticker Trigger' : 'เพิ่ม Sticker Trigger ใหม่'}
             </DialogTitle>
             <DialogDescription className="text-xs">
@@ -816,7 +806,7 @@ export function AIAssistantManagement() {
                 value={formKeyword}
                 onChange={(e) => setFormKeyword(e.target.value)}
                 placeholder="เช่น อิอิว, โอโอเย, ไรเรย"
-                className="h-9 text-xs rounded-xl font-mono font-bold"
+                className="h-9 text-xs rounded-[var(--admin-radius-control)] font-mono font-bold"
               />
             </div>
 
@@ -826,7 +816,7 @@ export function AIAssistantManagement() {
                 value={formStickerIds}
                 onChange={(e) => setFormStickerIds(e.target.value)}
                 placeholder="เช่น 123456789012345678, 987654321098765432"
-                className="h-9 text-xs rounded-xl font-mono"
+                className="h-9 text-xs rounded-[var(--admin-radius-control)] font-mono"
               />
             </div>
 
@@ -836,7 +826,7 @@ export function AIAssistantManagement() {
                 value={formDescription}
                 onChange={(e) => setFormDescription(e.target.value)}
                 placeholder="เช่น สติกเกอร์ยิ้มกรุ้มกริ่ม, สติกเกอร์ดีใจเฮฮา"
-                className="h-9 text-xs rounded-xl"
+                className="h-9 text-xs rounded-[var(--admin-radius-control)]"
               />
             </div>
 
@@ -844,7 +834,7 @@ export function AIAssistantManagement() {
               <div className="space-y-1">
                 <Label className="text-xs font-semibold">โหมดการตัดสินใจ</Label>
                 <Select value={formMode} onValueChange={(val: any) => setFormMode(val)}>
-                  <SelectTrigger className="h-9 text-xs rounded-xl">
+                  <SelectTrigger className="h-9 text-xs rounded-[var(--admin-radius-control)]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -858,7 +848,7 @@ export function AIAssistantManagement() {
                 <Label className="text-xs font-semibold">สถานะ</Label>
                 <div className="flex items-center gap-2 h-9">
                   <Switch checked={formTriggerActive} onCheckedChange={setFormTriggerActive} />
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-xs text-[var(--admin-text-muted)]">
                     {formTriggerActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
                   </span>
                 </div>
@@ -867,14 +857,14 @@ export function AIAssistantManagement() {
           </div>
 
           <DialogFooter className="pt-2">
-            <Button variant="outline" size="sm" onClick={() => setTriggerDialogOpen(false)} className="rounded-xl text-xs">
+            <Button variant="outline" size="sm" onClick={() => setTriggerDialogOpen(false)} className="h-9 rounded-[var(--admin-radius-control)] text-xs">
               ยกเลิก
             </Button>
             <Button
               size="sm"
               onClick={handleSaveTrigger}
               disabled={savingTrigger}
-              className="rounded-xl text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
+              className="h-9 rounded-[var(--admin-radius-control)] text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
             >
               {savingTrigger ? 'กำลังบันทึก...' : 'บันทึก Trigger'}
             </Button>
@@ -885,27 +875,16 @@ export function AIAssistantManagement() {
       {/* ═══════════════════════════════════════════════════
           ALERT DIALOG: CONFIRM DELETE
           ═══════════════════════════════════════════════════ */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)}>
-        <AlertDialogContent className="rounded-3xl max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-base font-bold text-rose-600">
-              ยืนยันการลบข้อมูล
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs">
-              คุณแน่ใจหรือไม่ว่าต้องการลบ "{deleteTarget?.name}" ? การกระทำนี้ไม่สามารถย้อนกลับได้
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-xl text-xs">ยกเลิก</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleConfirmDelete}
-              className="rounded-xl text-xs bg-rose-600 hover:bg-rose-700 text-white font-semibold"
-            >
-              ยืนยันลบ
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AdminConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title="ยืนยันการลบข้อมูล"
+        description={`คุณแน่ใจหรือไม่ว่าต้องการลบ "${deleteTarget?.name ?? ''}" ? การกระทำนี้ไม่สามารถย้อนกลับได้`}
+        confirmLabel="ยืนยันลบ"
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

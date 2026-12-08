@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth-context';
 import { PolicyNavTabs } from '@/components/bear-cafe/PolicyNavTabs';
 import { CozyPageFooter } from '@/components/bear-cafe/CozyPageFooter';
+import { DoodleCoffeeCup } from '@/components/discord/CafeDoodles';
+import { t } from '@/content';
 
 export default function PrivacyPage() {
   const navigate = useNavigate();
@@ -29,16 +31,16 @@ export default function PrivacyPage() {
   const [activeSection, setActiveSection] = useState<string>('intro');
 
   const sections = [
-    { id: 'intro', title: '1. บทนำและความโปร่งใส' },
-    { id: 'collection', title: '2. ข้อมูลที่เราจัดเก็บ' },
-    { id: 'discord-permissions', title: '3. สิทธิ์ Discord และ OAuth Scopes' },
-    { id: 'bot-privacy', title: '4. ความเป็นส่วนตัวบนบอท (ไม่มีการอัดเสียง)' },
-    { id: 'web-privacy', title: '5. ความเป็นส่วนตัวบน Web Dashboard' },
-    { id: 'third-parties', title: '6. บริการภายนอกที่จำเป็น' },
-    { id: 'retention', title: '7. ระยะเวลาจัดเก็บ & Auto-Delete' },
-    { id: 'pdpa-rights', title: '8. สิทธิ์ของผู้ใช้งาน (PDPA Rights)' },
-    { id: 'security', title: '9. มาตรการรักษาความปลอดภัย' },
-    { id: 'contact', title: '10. การติดต่อและสอบถาม' },
+    { id: 'intro', title: t('legal.privacy.toc1') },
+    { id: 'collection', title: t('legal.privacy.toc2') },
+    { id: 'discord-permissions', title: t('legal.privacy.toc3') },
+    { id: 'bot-privacy', title: t('legal.privacy.toc4') },
+    { id: 'web-privacy', title: t('legal.privacy.toc5') },
+    { id: 'third-parties', title: t('legal.privacy.toc6') },
+    { id: 'retention', title: t('legal.privacy.toc7') },
+    { id: 'pdpa-rights', title: t('legal.privacy.toc8') },
+    { id: 'security', title: t('legal.privacy.toc9') },
+    { id: 'contact', title: t('legal.privacy.toc10') },
   ];
 
   // Scrollspy to highlight active section in TOC
@@ -59,9 +61,9 @@ export default function PrivacyPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors selection:bg-amber-500/30 selection:text-foreground flex flex-col font-sans">
-      {/* Top Header - Edge-to-Edge aligned with CozyNavbar */}
-      <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-card/85 border-b border-border shadow-xs">
+    <div className="min-h-screen cafe-paper-bg text-foreground transition-colors selection:bg-amber-500/30 selection:text-foreground flex flex-col font-sans">
+      {/* Top Header - Cozy Café Paper Bar */}
+      <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[hsl(var(--cafe-paper-card))]/92 border-b border-dashed border-[hsl(var(--cafe-ink-soft))]">
         <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div
             onClick={() => navigate('/')}
@@ -71,10 +73,10 @@ export default function PrivacyPage() {
               <BearLogo size="sm" noFloat />
             </div>
             <div>
-              <span className="font-semibold text-base sm:text-lg text-foreground tracking-tight flex items-center gap-1.5">
+              <span className="font-semibold text-base sm:text-lg text-foreground tracking-tight flex items-center gap-2">
                 Bear Café
-                <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-honey/15 text-bear-brown dark:text-honey border border-honey/25 hidden sm:inline-block">
-                  Privacy Policy
+                <span className="cafe-receipt-label font-semibold px-2.5 py-0.5 rounded-full cafe-kraft-surface text-foreground/80 hidden sm:inline-block">
+                  PRIVACY POLICY
                 </span>
               </span>
             </div>
@@ -86,10 +88,10 @@ export default function PrivacyPage() {
               variant="outline"
               size="sm"
               onClick={() => navigate(isAuthenticated ? '/' : '/login')}
-              className="rounded-xl border-border hover:bg-secondary text-xs sm:text-sm font-medium bg-card"
+              className="rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))] text-foreground text-xs sm:text-sm font-medium px-3.5"
             >
               <ArrowLeft className="w-4 h-4 mr-1.5" />
-              {isAuthenticated ? 'กลับหน้าหลัก' : 'เข้าสู่ระบบ'}
+              {isAuthenticated ? t('legal.common.backHome') : t('legal.common.login')}
             </Button>
           </div>
         </div>
@@ -97,26 +99,30 @@ export default function PrivacyPage() {
 
       {/* Main Content Layout */}
       <main className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6 px-4 py-6 sm:gap-8 sm:px-6 sm:py-8 lg:gap-8 flex-1">
-        {/* Main Page Style Hero Banner with Thai-first minimalist typography */}
+        {/* Cozy Café Doodle Hero Banner */}
         <motion.div
           initial={{ opacity: 0.92, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="relative h-[180px] overflow-hidden rounded-2xl bg-cover bg-center bg-no-repeat sm:h-[220px] sm:rounded-3xl lg:h-[240px]"
+          className="relative h-[190px] overflow-hidden rounded-2xl bg-cover bg-center bg-no-repeat sm:h-[225px] sm:rounded-3xl lg:h-[245px] border-[1.5px] border-[hsl(var(--cafe-ink-soft))] shadow-[4px_4px_0_0_var(--cafe-shadow-ink)]"
           style={{
             backgroundImage:
-              "linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.6) 50%, rgba(0,0,0,0.4) 100%), url('/banner/welcome_banner.jpg')",
+              "linear-gradient(to top, rgba(20,16,14,0.92) 0%, rgba(20,16,14,0.62) 55%, rgba(20,16,14,0.38) 100%), url('/banner/welcome_banner.jpg')",
           }}
         >
-          <div className="flex h-full flex-col justify-end gap-1.5 px-4 pb-4 sm:justify-center sm:gap-2 sm:px-6 sm:pb-0 lg:px-10">
+          <div className="flex h-full flex-col justify-end gap-2 px-4 pb-4 sm:justify-center sm:gap-2.5 sm:px-6 sm:pb-0 lg:px-10">
+            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-white/90 w-fit">
+              <DoodleCoffeeCup className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span className="cafe-receipt-label font-semibold">CAFÉ PRIVACY • PDPA</span>
+            </span>
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white tracking-tight">
               นโยบายความเป็นส่วนตัว & สิทธิ์ Discord / PDPA
             </h1>
             <div className="space-y-0.5 sm:space-y-1">
-              <p className="text-sm sm:text-base font-normal text-[#D6C3B5] leading-relaxed">
+              <p className="text-sm sm:text-base font-normal text-[#E8DACD] leading-relaxed">
                 Bear Café ให้ความสำคัญกับความโปร่งใสและการดูแลข้อมูลส่วนบุคคลของคุณ
               </p>
-              <p className="text-xs sm:text-sm font-normal text-[#D6C3B5]/80 line-clamp-2 sm:line-clamp-none">
+              <p className="text-xs sm:text-sm font-normal text-[#E8DACD]/80 line-clamp-2 sm:line-clamp-none">
                 ไม่มีการดักฟังหรือบันทึกเสียงสนทนาในห้องเสียง และเก็บเฉพาะข้อมูลที่จำเป็นตามโค้ดจริง
               </p>
             </div>
@@ -127,9 +133,9 @@ export default function PrivacyPage() {
         <PolicyNavTabs showBackToHome={false} />
 
         {/* Banner to Technical Permissions Page */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-card/70 border border-border/70 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="p-4 sm:p-5 rounded-2xl cafe-doodle-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-honey/20 text-honey flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-10 h-10 rounded-xl cafe-kraft-surface text-primary flex items-center justify-center shrink-0 mt-0.5">
               <Database className="w-5 h-5" />
             </div>
             <div>
@@ -142,7 +148,7 @@ export default function PrivacyPage() {
 
           <button
             onClick={() => navigate('/privacy/permissions')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-honey hover:bg-honey-dark text-bear-dark text-xs sm:text-sm font-medium transition-colors shrink-0 shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground text-xs sm:text-sm font-semibold shrink-0 cursor-pointer"
           >
             <span>เปิดหน้าตรวจสอบสิทธิ์และข้อมูล</span>
             <ArrowRight className="w-4 h-4" />
@@ -153,9 +159,9 @@ export default function PrivacyPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Table of Contents (Desktop Sticky) */}
           <aside className="hidden lg:block lg:col-span-4 sticky top-24 space-y-4">
-            <div className="p-4 rounded-2xl bg-card/70 border border-border/70 shadow-xs backdrop-blur-sm space-y-1">
-              <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5 pb-2 border-b border-border/70 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-honey" />
+            <div className="p-4 rounded-2xl bg-[hsl(var(--cafe-paper-card))] border-[1.5px] border-[hsl(var(--cafe-ink-soft))] shadow-[3px_3px_0_0_var(--cafe-shadow-ink)] space-y-1">
+              <h3 className="cafe-receipt-label font-semibold text-muted-foreground mb-2.5 pb-2 border-b border-dashed border-[hsl(var(--cafe-ink-soft))] flex items-center gap-2">
+                <FileText className="w-4 h-4 text-primary" />
                 <span>สารบัญนโยบาย</span>
               </h3>
 
@@ -166,8 +172,8 @@ export default function PrivacyPage() {
                     href={`#${sec.id}`}
                     className={`block px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-colors ${
                       activeSection === sec.id
-                        ? 'bg-amber-500/15 text-bear-brown dark:text-amber-300 font-semibold border border-amber-500/30 shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary/70'
+                        ? 'cafe-note-surface text-foreground font-semibold'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-[hsl(var(--cafe-kraft))]/60'
                     }`}
                   >
                     {sec.title}

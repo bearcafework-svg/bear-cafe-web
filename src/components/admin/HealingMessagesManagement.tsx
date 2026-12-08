@@ -3,10 +3,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/lib/auth-context';
 import { useHealingBatchJob } from '@/hooks/useHealingBatchJob';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -26,7 +24,6 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   Heart,
   Loader2,
   CheckCircle2,
@@ -36,9 +33,16 @@ import {
   Play,
   CheckSquare,
   Square,
-  AlertTriangle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import {
+  AdminToolbar,
+  AdminSearch,
+  AdminStatusBadge,
+  AdminConfirmDialog,
+  AdminSkeletonCards,
+  AdminEmptyState,
+} from '@/components/admin/ui';
 
 const MIN_LEN = 10;
 const MAX_LEN = 150;
@@ -356,15 +360,15 @@ export function HealingMessagesManagement() {
     <div className="space-y-5">
       {/* ── Active Background Batch Job Banner ── */}
       {batch.job && (
-        <Card className="rounded-2xl border-pink-500/30 bg-gradient-to-r from-pink-500/5 via-primary/5 to-amber-500/5 dark:bg-card shadow-sm overflow-hidden p-4 space-y-3">
+        <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] shadow-sm overflow-hidden p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5">
               <div
                 className={cn(
-                  'w-9 h-9 rounded-xl flex items-center justify-center shrink-0',
-                  batch.isRunning && 'bg-amber-500/15 text-amber-600',
-                  batch.isPaused && 'bg-slate-500/15 text-slate-600',
-                  batch.isCompleted && 'bg-emerald-500/15 text-emerald-600'
+                  'w-9 h-9 rounded-[var(--admin-radius-control)] flex items-center justify-center shrink-0',
+                  batch.isRunning && 'bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)]',
+                  batch.isPaused && 'bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)]',
+                  batch.isCompleted && 'bg-[var(--admin-status-success-bg)] text-[var(--admin-status-success-text)]'
                 )}
               >
                 {batch.isRunning && <Loader2 className="w-5 h-5 animate-spin" />}
@@ -372,32 +376,26 @@ export function HealingMessagesManagement() {
                 {batch.isCompleted && <CheckCircle2 className="w-5 h-5" />}
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-foreground">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-bold text-[var(--admin-text-primary)]">
                     {batch.job.action === 'approved'
                       ? 'ระบบกำลังอนุมัติข้อความในเบื้องหลัง'
                       : 'ระบบกำลังปฏิเสธข้อความในเบื้องหลัง'}
                   </h3>
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      'text-[10px] px-2 py-0.5 rounded-full font-semibold',
-                      batch.isRunning && 'bg-amber-500/10 text-amber-600 border-amber-500/30',
-                      batch.isPaused && 'bg-slate-500/10 text-slate-600 border-slate-500/30',
-                      batch.isCompleted && 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
-                    )}
+                  <AdminStatusBadge
+                    variant={batch.isRunning ? 'warning' : batch.isCompleted ? 'success' : 'neutral'}
                   >
                     {batch.isRunning && 'กำลังทำงาน'}
                     {batch.isPaused && 'หยุดชั่วคราว'}
                     {batch.isCompleted && 'เสร็จสิ้น'}
                     {batch.job.status === 'cancelled' && 'ยกเลิกแล้ว'}
-                  </Badge>
+                  </AdminStatusBadge>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-[var(--admin-text-muted)] mt-0.5">
                   ดำเนินการแล้ว {batch.processed} จาก {batch.total} รายการ ({batch.progressPercent}%) •{' '}
-                  <span className="text-emerald-600 font-medium">สำเร็จ {batch.completed}</span>
+                  <span className="text-[var(--admin-status-success-text)] font-medium">สำเร็จ {batch.completed}</span>
                   {batch.failed > 0 && (
-                    <span className="text-rose-500 font-medium"> • ล้มเหลว {batch.failed}</span>
+                    <span className="text-[var(--admin-status-danger-text)] font-medium"> • ล้มเหลว {batch.failed}</span>
                   )}
                 </p>
               </div>
@@ -410,7 +408,7 @@ export function HealingMessagesManagement() {
                     size="sm"
                     variant="outline"
                     onClick={batch.pauseJob}
-                    className="h-8 text-xs rounded-xl gap-1"
+                    className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1"
                   >
                     <Pause className="w-3.5 h-3.5" /> หยุดชั่วคราว
                   </Button>
@@ -418,7 +416,7 @@ export function HealingMessagesManagement() {
                     size="sm"
                     variant="ghost"
                     onClick={batch.cancelJob}
-                    className="h-8 text-xs rounded-xl text-rose-500 hover:text-rose-600 hover:bg-rose-500/10"
+                    className="h-8 text-xs rounded-[var(--admin-radius-control)] text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)]"
                   >
                     ยกเลิกงาน
                   </Button>
@@ -431,7 +429,7 @@ export function HealingMessagesManagement() {
                     size="sm"
                     variant="default"
                     onClick={batch.resumeJob}
-                    className="h-8 text-xs rounded-xl gap-1 bg-pink-600 hover:bg-pink-700 text-white"
+                    className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1"
                   >
                     <Play className="w-3.5 h-3.5" /> ทำงานต่อ
                   </Button>
@@ -439,7 +437,7 @@ export function HealingMessagesManagement() {
                     size="sm"
                     variant="ghost"
                     onClick={batch.cancelJob}
-                    className="h-8 text-xs rounded-xl text-rose-500 hover:text-rose-600 hover:bg-rose-500/10"
+                    className="h-8 text-xs rounded-[var(--admin-radius-control)] text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)]"
                   >
                     ยกเลิกงาน
                   </Button>
@@ -451,7 +449,7 @@ export function HealingMessagesManagement() {
                   size="sm"
                   variant="outline"
                   onClick={batch.dismissJob}
-                  className="h-8 text-xs rounded-xl"
+                  className="h-8 text-xs rounded-[var(--admin-radius-control)]"
                 >
                   ปิดการแจ้งเตือน
                 </Button>
@@ -460,48 +458,47 @@ export function HealingMessagesManagement() {
           </div>
 
           <Progress value={batch.progressPercent} className="h-2 rounded-full" />
-          <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+          <div className="flex items-center justify-between text-xs text-[var(--admin-text-muted)]">
             <span>💡 ทำงานต่อเนื่องในเบื้องหลัง ปลอดภัยแม้รีเฟรชเว็บหรือสลับไปหน้าอื่น</span>
-            <span className="font-mono font-bold text-primary">{batch.progressPercent}%</span>
+            <span className="font-mono font-bold text-[var(--admin-accent-primary)]">{batch.progressPercent}%</span>
           </div>
-        </Card>
+        </div>
       )}
 
-      {/* Header card info */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-pink-500/10 flex items-center justify-center">
-            <Heart className="w-5 h-5 text-pink-500 fill-pink-500/20" />
-          </div>
-          <div>
-            <h2 className="text-base font-extrabold text-[#8C6239] dark:text-[#EAD8C8]">
-              ข้อความให้กำลังใจ (Healing Messages)
-            </h2>
-            <p className="text-[10px] text-muted-foreground">
-              จัดการ ตรวจสอบ และอนุมัติ/ปฏิเสธแบบชุดพร้อมทำงานในเบื้องหลัง
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={load}
-            disabled={loading}
-            className="gap-1.5 rounded-xl text-xs h-9"
-          >
-            <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
-            รีเฟรช
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setAddOpen(true)}
-            className="gap-1.5 rounded-xl text-xs h-9 bg-pink-600 hover:bg-pink-700 text-white"
-          >
-            <Plus className="w-3.5 h-3.5" /> เพิ่มข้อความ
-          </Button>
-        </div>
+      {/* Header Section */}
+      <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 sm:p-6 shadow-sm">
+        <AdminToolbar
+          title={
+            <span className="flex items-center gap-2">
+              <Heart className="w-5 h-5 text-[var(--admin-accent-primary)]" />
+              <span>ข้อความให้กำลังใจ (Healing Messages)</span>
+            </span>
+          }
+          actions={
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={load}
+                disabled={loading}
+                className="gap-1.5 rounded-[var(--admin-radius-control)] text-xs h-9"
+              >
+                <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+                รีเฟรช
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => setAddOpen(true)}
+                className="gap-1.5 rounded-[var(--admin-radius-control)] text-xs h-9"
+              >
+                <Plus className="w-3.5 h-3.5" /> เพิ่มข้อความ
+              </Button>
+            </div>
+          }
+        />
+        <p className="text-xs text-[var(--admin-text-muted)] mt-1.5">
+          จัดการ ตรวจสอบ และอนุมัติ/ปฏิเสธแบบชุดพร้อมทำงานในเบื้องหลัง
+        </p>
       </div>
 
       {/* Filter Tabs and Search Bar */}
@@ -510,26 +507,26 @@ export function HealingMessagesManagement() {
         <div className="md:col-span-8 flex gap-1.5 flex-wrap">
           {(
             [
-              { key: 'all', label: 'ทั้งหมด', count: counts.all, cls: 'bg-muted/60 hover:bg-muted text-muted-foreground' },
-              { key: 'pending', label: 'รออนุมัติ', count: counts.pending, cls: 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-600' },
-              { key: 'approved', label: 'อนุมัติ', count: counts.approved, cls: 'bg-green-500/10 hover:bg-green-500/20 text-green-600' },
-              { key: 'rejected', label: 'ปฏิเสธ', count: counts.rejected, cls: 'bg-red-500/10 hover:bg-red-500/20 text-red-500' },
+              { key: 'all', label: 'ทั้งหมด', count: counts.all, cls: 'bg-[var(--admin-surface-subtle)] hover:bg-[var(--admin-surface-hover)] text-[var(--admin-text-secondary)]' },
+              { key: 'pending', label: 'รออนุมัติ', count: counts.pending, cls: 'bg-[var(--admin-status-warning-bg)] hover:opacity-90 text-[var(--admin-status-warning-text)]' },
+              { key: 'approved', label: 'อนุมัติ', count: counts.approved, cls: 'bg-[var(--admin-status-success-bg)] hover:opacity-90 text-[var(--admin-status-success-text)]' },
+              { key: 'rejected', label: 'ปฏิเสธ', count: counts.rejected, cls: 'bg-[var(--admin-status-danger-bg)] hover:opacity-90 text-[var(--admin-status-danger-text)]' },
             ] as const
           ).map(({ key, label, count, cls }) => (
             <button
               key={key}
               onClick={() => setFilterStatus(key as Status | 'all')}
               className={cn(
-                'rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all border flex items-center gap-1.5 shadow-sm',
+                'h-9 rounded-[var(--admin-radius-control)] px-3.5 text-xs font-semibold transition-all border flex items-center gap-1.5 shadow-sm cursor-pointer',
                 cls,
-                filterStatus === key ? 'ring-2 ring-primary border-primary/40' : 'border-border/40'
+                filterStatus === key ? 'ring-2 ring-[var(--admin-accent-primary)] border-[var(--admin-accent-primary)]' : 'border-[var(--admin-border-default)]'
               )}
             >
               {key === 'pending' && <Clock className="w-3.5 h-3.5" />}
               {key === 'approved' && <CheckCircle2 className="w-3.5 h-3.5" />}
               {key === 'rejected' && <XCircle className="w-3.5 h-3.5" />}
               <span>{label}</span>
-              <span className="ml-0.5 bg-background/60 dark:bg-black/25 px-1.5 py-0.5 rounded-full text-[10px] font-bold">
+              <span className="ml-0.5 bg-[var(--admin-surface-card)] px-1.5 py-0.5 rounded-full text-xs font-bold">
                 {count}
               </span>
             </button>
@@ -537,31 +534,30 @@ export function HealingMessagesManagement() {
         </div>
 
         {/* Search */}
-        <div className="md:col-span-4 relative">
-          <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
-          <Input
-            className="pl-9 h-9 text-xs rounded-xl border-latte/40 focus-visible:ring-pink-500"
-            placeholder="ค้นหาข้อความ, ชื่อ, Discord ID..."
+        <div className="md:col-span-4">
+          <AdminSearch
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={setSearch}
+            placeholder="ค้นหาข้อความ, ชื่อ, Discord ID..."
+            className="w-full"
           />
         </div>
       </div>
 
       {/* ── Multi-select Bulk Actions Bar ── */}
-      <div className="flex items-center justify-between flex-wrap gap-2.5 p-3 rounded-2xl bg-card border border-border/60 shadow-xs">
+      <div className="flex items-center justify-between flex-wrap gap-2.5 p-3 rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] shadow-xs">
         <div className="flex items-center gap-2">
           <Button
             size="sm"
             variant="outline"
             onClick={toggleSelectAllFiltered}
             disabled={filtered.length === 0}
-            className="h-8 text-xs rounded-xl gap-1.5 border-border/60"
+            className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1.5 border-[var(--admin-border-default)]"
           >
             {allFilteredSelected ? (
-              <CheckSquare className="w-3.5 h-3.5 text-pink-600" />
+              <CheckSquare className="w-3.5 h-3.5 text-[var(--admin-accent-primary)]" />
             ) : (
-              <Square className="w-3.5 h-3.5 text-muted-foreground" />
+              <Square className="w-3.5 h-3.5 text-[var(--admin-text-muted)]" />
             )}
             <span>
               {allFilteredSelected
@@ -571,7 +567,7 @@ export function HealingMessagesManagement() {
           </Button>
 
           {selectedIds.size > 0 && (
-            <Badge variant="secondary" className="text-xs px-2.5 py-1 rounded-xl">
+            <Badge variant="secondary" className="text-xs px-2.5 py-1 rounded-[var(--admin-radius-control)]">
               เลือกแล้ว {selectedIds.size} รายการ
             </Badge>
           )}
@@ -583,7 +579,7 @@ export function HealingMessagesManagement() {
               size="sm"
               variant="ghost"
               onClick={clearSelection}
-              className="h-8 text-xs rounded-xl text-muted-foreground hover:text-foreground"
+              className="h-8 text-xs rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]"
             >
               ยกเลิก
             </Button>
@@ -592,7 +588,7 @@ export function HealingMessagesManagement() {
               size="sm"
               onClick={() => setBulkConfirmAction('approved')}
               disabled={batch.isRunning}
-              className="h-8 text-xs rounded-xl gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+              className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1.5 bg-[var(--admin-status-success-text)] hover:opacity-90 text-white shadow-xs"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               อนุมัติที่เลือก ({selectedIds.size})
@@ -600,9 +596,10 @@ export function HealingMessagesManagement() {
 
             <Button
               size="sm"
+              variant="destructive"
               onClick={() => setBulkConfirmAction('rejected')}
               disabled={batch.isRunning}
-              className="h-8 text-xs rounded-xl gap-1.5 bg-rose-600 hover:bg-rose-700 text-white shadow-xs"
+              className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1.5 shadow-xs"
             >
               <XCircle className="w-3.5 h-3.5" />
               ปฏิเสธที่เลือก ({selectedIds.size})
@@ -613,32 +610,31 @@ export function HealingMessagesManagement() {
 
       {/* Grid List */}
       {loading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-        </div>
+        <AdminSkeletonCards count={4} />
       ) : filtered.length === 0 ? (
-        <div className="text-center py-16 border border-dashed rounded-2xl text-muted-foreground text-xs">
-          ไม่พบข้อความให้กำลังใจในขณะนี้ค่ะ
-        </div>
+        <AdminEmptyState
+          icon={Heart}
+          title="ไม่พบข้อความให้กำลังใจในขณะนี้ค่ะ"
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((row) => {
             const isSelected = selectedIds.has(row.id);
             return (
-              <Card
+              <div
                 key={row.id}
                 className={cn(
-                  'border-l-4 rounded-2xl bg-card shadow-sm hover:shadow transition-all overflow-hidden flex flex-col justify-between',
+                  'border border-l-4 rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-card)] shadow-sm hover:shadow transition-all overflow-hidden flex flex-col justify-between',
                   row.status === 'approved'
-                    ? 'border-l-green-500 border-border/40'
+                    ? 'border-l-[var(--admin-status-success-text)] border-[var(--admin-border-default)]'
                     : row.status === 'rejected'
-                    ? 'border-l-red-500 border-border/40'
-                    : 'border-l-amber-500 border-border/40',
+                    ? 'border-l-[var(--admin-status-danger-text)] border-[var(--admin-border-default)]'
+                    : 'border-l-[var(--admin-status-warning-text)] border-[var(--admin-border-default)]',
                   isSelected &&
-                    'ring-2 ring-pink-500/70 border-pink-500/40 bg-pink-500/5 dark:bg-pink-950/20'
+                    'ring-2 ring-[var(--admin-accent-primary)] border-[var(--admin-accent-primary)] bg-[var(--admin-accent-primary)]/5'
                 )}
               >
-                <CardContent className="p-4 space-y-3.5">
+                <div className="p-4 space-y-3.5">
                   {/* Author Info & Checkbox */}
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
@@ -646,20 +642,20 @@ export function HealingMessagesManagement() {
                         id={`select-${row.id}`}
                         checked={isSelected}
                         onCheckedChange={() => toggleSelect(row.id)}
-                        className="h-4 w-4 rounded-md border-border/80 data-[state=checked]:bg-pink-600 data-[state=checked]:border-pink-600 cursor-pointer"
+                        className="h-4 w-4 rounded-md border-[var(--admin-border-default)] cursor-pointer"
                         aria-label={`เลือกข้อความของ ${row.username || 'Unknown'}`}
                       />
 
                       <img
                         src={row.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'}
                         alt="avatar"
-                        className="w-8 h-8 rounded-full border border-latte/20 shrink-0"
+                        className="w-8 h-8 rounded-full border border-[var(--admin-border-default)] shrink-0"
                       />
                       <div className="flex flex-col text-left">
-                        <span className="text-xs font-bold text-foreground">
+                        <span className="text-xs font-bold text-[var(--admin-text-primary)]">
                           @{row.username || 'Unknown'}
                         </span>
-                        <span className="text-[10px] text-muted-foreground font-mono">
+                        <span className="text-xs text-[var(--admin-text-muted)] font-mono">
                           ID: {row.discord_id || '-'}
                         </span>
                       </div>
@@ -671,14 +667,14 @@ export function HealingMessagesManagement() {
                   {/* Message Box */}
                   <div
                     onClick={() => toggleSelect(row.id)}
-                    className="p-3 bg-secondary/30 hover:bg-secondary/40 transition-colors rounded-xl border border-latte/10 text-xs text-foreground leading-relaxed italic break-words cursor-pointer select-none"
+                    className="p-3 bg-[var(--admin-surface-subtle)] hover:bg-[var(--admin-surface-hover)] transition-colors rounded-[var(--admin-radius-control)] border border-[var(--admin-border-subtle)] text-xs text-[var(--admin-text-primary)] leading-relaxed italic break-words cursor-pointer select-none"
                     title="คลิกเพื่อเลือกหรือยกเลิกเลือกรายการนี้"
                   >
                     "{row.message}"
                   </div>
 
                   {/* Date & Actions */}
-                  <div className="flex items-center justify-between border-t border-latte/15 pt-2.5 text-[10px] text-muted-foreground">
+                  <div className="flex items-center justify-between border-t border-[var(--admin-border-subtle)] pt-2.5 text-xs text-[var(--admin-text-muted)] flex-wrap gap-2">
                     <span>
                       สร้างเมื่อ:{' '}
                       {new Date(row.created_at).toLocaleString('th-TH', {
@@ -697,25 +693,25 @@ export function HealingMessagesManagement() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-7 px-2 text-green-600 hover:bg-green-500/10 rounded-lg text-[10px] font-bold"
+                            className="h-8 px-2.5 text-[var(--admin-status-success-text)] hover:bg-[var(--admin-status-success-bg)] rounded-[var(--admin-radius-control)] text-xs font-semibold"
                             disabled={updatingId === row.id}
                             onClick={() => updateStatus(row.id, 'approved')}
                           >
                             {updatingId === row.id ? (
-                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : (
-                              <Check className="w-3 h-3 mr-1" />
+                              <Check className="w-3.5 h-3.5 mr-1" />
                             )}
                             อนุมัติ
                           </Button>
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-7 px-2 text-red-500 hover:bg-red-500/10 rounded-lg text-[10px] font-bold"
+                            className="h-8 px-2.5 text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)] rounded-[var(--admin-radius-control)] text-xs font-semibold"
                             disabled={updatingId === row.id}
                             onClick={() => updateStatus(row.id, 'rejected')}
                           >
-                            <X className="w-3 h-3 mr-1" />
+                            <X className="w-3.5 h-3.5 mr-1" />
                             ปฏิเสธ
                           </Button>
                         </>
@@ -724,11 +720,11 @@ export function HealingMessagesManagement() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-7 px-2 text-amber-600 hover:bg-amber-500/10 rounded-lg text-[10px] font-bold"
+                          className="h-8 px-2.5 text-[var(--admin-status-warning-text)] hover:bg-[var(--admin-status-warning-bg)] rounded-[var(--admin-radius-control)] text-xs font-semibold"
                           disabled={updatingId === row.id}
                           onClick={() => updateStatus(row.id, 'rejected')}
                         >
-                          <X className="w-3 h-3 mr-1" />
+                          <X className="w-3.5 h-3.5 mr-1" />
                           ระงับอนุมัติ
                         </Button>
                       )}
@@ -736,102 +732,75 @@ export function HealingMessagesManagement() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-7 px-2 text-green-600 hover:bg-green-500/10 rounded-lg text-[10px] font-bold"
+                          className="h-8 px-2.5 text-[var(--admin-status-success-text)] hover:bg-[var(--admin-status-success-bg)] rounded-[var(--admin-radius-control)] text-xs font-semibold"
                           disabled={updatingId === row.id}
                           onClick={() => updateStatus(row.id, 'approved')}
                         >
-                          <Check className="w-3 h-3 mr-1" />
+                          <Check className="w-3.5 h-3.5 mr-1" />
                           อนุมัติใหม่
                         </Button>
                       )}
 
-                      <span className="w-px h-3.5 bg-latte/30 mx-0.5" />
+                      <span className="w-px h-4 bg-[var(--admin-border-subtle)] mx-0.5" />
 
                       {/* Edit / Delete */}
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-7 w-7 text-muted-foreground hover:text-primary rounded-lg"
+                        className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-primary)] rounded-[var(--admin-radius-control)]"
                         onClick={() => openEdit(row)}
                       >
-                        <Pencil className="w-3 h-3" />
+                        <Pencil className="w-3.5 h-3.5" />
                       </Button>
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-7 w-7 text-muted-foreground hover:text-destructive rounded-lg"
+                        className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger-text)] rounded-[var(--admin-radius-control)]"
                         onClick={() => setDeleteTarget(row)}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
                     </div>
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             );
           })}
         </div>
       )}
 
       {/* ── Bulk Confirmation Dialog ── */}
-      <Dialog open={!!bulkConfirmAction} onOpenChange={(o) => !o && setBulkConfirmAction(null)}>
-        <DialogContent className="max-w-md bg-[#FDFBF7] dark:bg-[hsl(var(--card))] border-[#EAD8C8] rounded-3xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-foreground">
-              {bulkConfirmAction === 'approved' ? (
-                <>
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                  ยืนยันอนุมัติแบบกลุ่ม ({selectedIds.size} ข้อความ)
-                </>
-              ) : (
-                <>
-                  <XCircle className="w-5 h-5 text-rose-500" />
-                  ยืนยันปฏิเสธแบบกลุ่ม ({selectedIds.size} ข้อความ)
-                </>
-              )}
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground pt-1">
-              ระบบจะทำการ
-              {bulkConfirmAction === 'approved' ? 'อนุมัติ' : 'ปฏิเสธ'} ข้อความที่เลือกจำนวน{' '}
-              <span className="font-bold text-foreground">{selectedIds.size}</span> รายการ
-              ในเบื้องหลัง
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-2.5 my-2 p-3 bg-secondary/30 rounded-2xl border border-border/50 text-xs">
-            <div className="flex items-start gap-2 text-muted-foreground">
-              <span className="text-amber-500 text-sm">💡</span>
+      <AdminConfirmDialog
+        open={!!bulkConfirmAction}
+        onOpenChange={(o) => !o && setBulkConfirmAction(null)}
+        title={
+          bulkConfirmAction === 'approved'
+            ? `ยืนยันอนุมัติแบบกลุ่ม (${selectedIds.size} ข้อความ)`
+            : `ยืนยันปฏิเสธแบบกลุ่ม (${selectedIds.size} ข้อความ)`
+        }
+        description={
+          <div className="space-y-2.5 text-xs">
+            <p>
+              ระบบจะทำการ{bulkConfirmAction === 'approved' ? 'อนุมัติ' : 'ปฏิเสธ'} ข้อความที่เลือกจำนวน{' '}
+              <span className="font-bold text-[var(--admin-text-primary)]">{selectedIds.size}</span> รายการในเบื้องหลัง
+            </p>
+            <div className="p-3 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-subtle)] flex items-start gap-2">
+              <span>💡</span>
               <p className="leading-relaxed">
-                การทำงานนี้จะประมวลผลเป็นพื้นหลังอัตโนมัติ คุณสามารถรีเฟรชหน้าเว็บ สลับแท็บ
-                หรือไปใช้งานหน้าอื่นได้ทันทีโดยไม่สูญเสียความคืบหน้าค่ะ
+                การทำงานนี้จะประมวลผลเป็นพื้นหลังอัตโนมัติ คุณสามารถรีเฟรชหน้าเว็บ สลับแท็บ หรือไปใช้งานหน้าอื่นได้ทันทีโดยไม่สูญเสียความคืบหน้าค่ะ
               </p>
             </div>
           </div>
-
-          <DialogFooter className="gap-2">
-            <Button
-              variant="ghost"
-              onClick={() => setBulkConfirmAction(null)}
-              className="rounded-xl text-xs"
-            >
-              ยกเลิก
-            </Button>
-            <Button
-              onClick={handleExecuteBulk}
-              className={cn(
-                'rounded-xl text-xs text-white',
-                bulkConfirmAction === 'approved'
-                  ? 'bg-emerald-600 hover:bg-emerald-700'
-                  : 'bg-rose-600 hover:bg-rose-700'
-              )}
-            >
-              {bulkConfirmAction === 'approved'
-                ? `เริ่มอนุมัติ ${selectedIds.size} รายการ`
-                : `เริ่มปฏิเสธ ${selectedIds.size} รายการ`}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        }
+        confirmLabel={
+          bulkConfirmAction === 'approved'
+            ? `เริ่มอนุมัติ ${selectedIds.size} รายการ`
+            : `เริ่มปฏิเสธ ${selectedIds.size} รายการ`
+        }
+        cancelLabel="ยกเลิก"
+        variant={bulkConfirmAction === 'rejected' ? 'destructive' : 'default'}
+        onConfirm={handleExecuteBulk}
+      />
 
       {/* ── Add Dialog ── */}
       <Dialog
@@ -841,10 +810,10 @@ export function HealingMessagesManagement() {
           if (!o) setAddText('');
         }}
       >
-        <DialogContent className="max-w-md bg-[#FDFBF7] dark:bg-[hsl(var(--card))] border-[#EAD8C8] rounded-3xl">
+        <DialogContent className="max-w-md bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-primary)] rounded-[var(--admin-radius-modal)]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[#8C6239] dark:text-[#EAD8C8]">
-              <Heart className="w-4 h-4 text-pink-500 fill-pink-500/20" />
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--admin-text-primary)]">
+              <Heart className="w-4 h-4 text-[var(--admin-accent-primary)]" />
               เพิ่มข้อความกำลังใจ (แอดมิน)
             </DialogTitle>
             <DialogDescription className="sr-only">
@@ -853,16 +822,16 @@ export function HealingMessagesManagement() {
           </DialogHeader>
 
           <div className="space-y-3 my-2 text-xs">
-            <Label className="text-xs font-semibold">ข้อความ ({MIN_LEN}–{MAX_LEN} ตัวอักษร)</Label>
+            <Label className="text-xs font-semibold text-[var(--admin-text-secondary)]">ข้อความ ({MIN_LEN}–{MAX_LEN} ตัวอักษร)</Label>
             <Textarea
               value={addText}
               onChange={(e) => setAddText(e.target.value)}
               placeholder="เขียนข้อความให้กำลังใจ..."
-              className="min-h-[100px] resize-none border-latte/40 rounded-xl"
+              className="min-h-[100px] resize-none border-[var(--admin-border-default)] bg-[var(--admin-surface-input)] rounded-[var(--admin-radius-control)]"
               maxLength={MAX_LEN}
             />
-            <div className="flex justify-between text-[10px] text-muted-foreground font-semibold">
-              <span className={addText.trim().length < MIN_LEN ? 'text-amber-500' : 'text-green-500'}>
+            <div className="flex justify-between text-xs text-[var(--admin-text-muted)] font-semibold">
+              <span className={addText.trim().length < MIN_LEN ? 'text-[var(--admin-status-warning-text)]' : 'text-[var(--admin-status-success-text)]'}>
                 {addText.trim().length} / {MAX_LEN} ตัวอักษร
               </span>
               <span>ขั้นต่ำ {MIN_LEN} ตัวอักษร</span>
@@ -870,13 +839,13 @@ export function HealingMessagesManagement() {
           </div>
 
           <DialogFooter className="gap-2">
-            <Button variant="ghost" onClick={() => setAddOpen(false)} className="rounded-xl">
+            <Button variant="ghost" onClick={() => setAddOpen(false)} className="h-9 rounded-[var(--admin-radius-control)]">
               ยกเลิก
             </Button>
             <Button
               onClick={handleAdd}
               disabled={addSaving || addText.trim().length < MIN_LEN}
-              className="rounded-xl bg-pink-600 text-white hover:bg-pink-700"
+              className="h-9 rounded-[var(--admin-radius-control)]"
             >
               {addSaving && <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />}เพิ่ม (อนุมัติทันที)
             </Button>
@@ -886,24 +855,24 @@ export function HealingMessagesManagement() {
 
       {/* ── Edit Dialog ── */}
       <Dialog open={!!editTarget} onOpenChange={(o) => !o && setEditTarget(null)}>
-        <DialogContent className="max-w-md bg-[#FDFBF7] dark:bg-[hsl(var(--card))] border-[#EAD8C8] rounded-3xl">
+        <DialogContent className="max-w-md bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-primary)] rounded-[var(--admin-radius-modal)]">
           <DialogHeader>
-            <DialogTitle className="text-base font-bold text-[#8C6239] dark:text-[#EAD8C8]">
+            <DialogTitle className="text-base font-bold text-[var(--admin-text-primary)]">
               แก้ไขข้อความ
             </DialogTitle>
             <DialogDescription className="sr-only">แอดมินพิมพ์แก้ไขข้อความ</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 my-2 text-xs">
-            <Label className="text-xs font-semibold">ข้อความ ({MIN_LEN}–{MAX_LEN} ตัวอักษร)</Label>
+            <Label className="text-xs font-semibold text-[var(--admin-text-secondary)]">ข้อความ ({MIN_LEN}–{MAX_LEN} ตัวอักษร)</Label>
             <Textarea
               value={editText}
               onChange={(e) => setEditText(e.target.value)}
-              className="min-h-[100px] resize-none border-latte/40 rounded-xl"
+              className="min-h-[100px] resize-none border-[var(--admin-border-default)] bg-[var(--admin-surface-input)] rounded-[var(--admin-radius-control)]"
               maxLength={MAX_LEN}
             />
-            <div className="flex justify-between text-[10px] text-muted-foreground font-semibold">
-              <span className={editText.trim().length < MIN_LEN ? 'text-amber-500' : 'text-green-500'}>
+            <div className="flex justify-between text-xs text-[var(--admin-text-muted)] font-semibold">
+              <span className={editText.trim().length < MIN_LEN ? 'text-[var(--admin-status-warning-text)]' : 'text-[var(--admin-status-success-text)]'}>
                 {editText.trim().length} / {MAX_LEN} ตัวอักษร
               </span>
               <span>ขั้นต่ำ {MIN_LEN} ตัวอักษร</span>
@@ -911,13 +880,13 @@ export function HealingMessagesManagement() {
           </div>
 
           <DialogFooter className="gap-2">
-            <Button variant="ghost" onClick={() => setEditTarget(null)} className="rounded-xl">
+            <Button variant="ghost" onClick={() => setEditTarget(null)} className="h-9 rounded-[var(--admin-radius-control)]">
               ยกเลิก
             </Button>
             <Button
               onClick={handleEdit}
               disabled={editSaving || editText.trim().length < MIN_LEN}
-              className="rounded-xl"
+              className="h-9 rounded-[var(--admin-radius-control)]"
             >
               {editSaving && <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />}บันทึก
             </Button>
@@ -926,45 +895,27 @@ export function HealingMessagesManagement() {
       </Dialog>
 
       {/* ── Delete Dialog ── */}
-      <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <DialogContent className="max-w-sm bg-[#FDFBF7] dark:bg-[hsl(var(--card))] border-[#EAD8C8] rounded-3xl">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-destructive flex items-center gap-1.5">
-              <Trash2 className="w-4 h-4" />ยืนยันการลบข้อความ
-            </DialogTitle>
-            <DialogDescription className="sr-only">แอดมินยืนยันลบข้อความถาวร</DialogDescription>
-          </DialogHeader>
-
-          <div className="my-2 text-xs leading-relaxed text-muted-foreground">
+      <AdminConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="ยืนยันการลบข้อความ"
+        description={
+          <div className="text-xs leading-relaxed space-y-2">
             <p>ลบข้อความนี้ถาวร?</p>
-            <div className="my-2 p-3 bg-secondary/50 rounded-xl font-medium text-foreground italic break-words">
+            <div className="p-3 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-control)] font-medium text-[var(--admin-text-primary)] italic break-words">
               "{deleteTarget?.message}"
             </div>
-            <p className="text-[10px] text-red-500 leading-normal">
+            <p className="text-xs text-[var(--admin-status-danger-text)]">
               * การดำเนินการนี้ไม่สามารถยกเลิกภายหลังได้ค่ะ
             </p>
           </div>
-
-          <DialogFooter className="gap-2">
-            <Button
-              variant="ghost"
-              onClick={() => setDeleteTarget(null)}
-              className="rounded-xl"
-              disabled={deleting}
-            >
-              ยกเลิก
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDelete}
-              disabled={deleting}
-              className="rounded-xl"
-            >
-              {deleting && <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />}ลบถาวร
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        }
+        confirmLabel="ลบถาวร"
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        loading={deleting}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

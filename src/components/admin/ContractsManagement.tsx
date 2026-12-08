@@ -19,18 +19,28 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { getEdgeFunctionErrorMessage } from '@/lib/edge-error';
 import { useAuth } from '@/lib/auth-context';
 import { PRESET_DISCORD_ROLES } from '@/lib/discord-roles-preset';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
 import { RichSelect, type RichSelectItem } from '@/components/ui/rich-select';
+import {
+  AdminPageSection,
+  AdminToolbar,
+  AdminSearch,
+  AdminFilterBar,
+  AdminStatusBadge,
+  AdminPagination,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminSkeletonCards,
+} from '@/components/admin/ui';
 import {
   Plus, Home, User, Clock, Bell, Edit2, Search, RefreshCw,
   Loader2, CheckCircle2, X, Star, Link, Hash, Users, Calendar,
@@ -473,16 +483,25 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
           }
         });
         if (syncErr || !syncRes?.success) {
+          const syncErrorMsg =
+            syncRes?.message ||
+            (syncErr
+              ? await getEdgeFunctionErrorMessage(syncErr, 'โปรดตรวจสอบสิทธิ์บอท Discord ในเซิร์ฟเวอร์')
+              : 'โปรดตรวจสอบสิทธิ์บอท Discord ในเซิร์ฟเวอร์');
           toast({
             title: 'บันทึกสัญญาสำเร็จ แต่ไม่สามารถมอบยศ Discord ได้',
-            description: syncRes?.message || syncErr?.message || 'โปรดตรวจสอบสิทธิ์บอท Discord ในเซิร์ฟเวอร์',
+            description: syncErrorMsg,
             variant: 'destructive',
           });
         } else {
           toast({ title: 'เพิ่มสัญญาและมอบยศ Discord ให้สมาชิกสำเร็จ 🎉' });
         }
-      } catch {
-        toast({ title: 'เพิ่มสัญญาสำเร็จ แต่เกิดข้อผิดพลาดขณะเชื่อมต่อ Discord API', variant: 'destructive' });
+      } catch (err) {
+        toast({
+          title: 'เพิ่มสัญญาสำเร็จ แต่เกิดข้อผิดพลาดขณะเชื่อมต่อ Discord API',
+          description: await getEdgeFunctionErrorMessage(err),
+          variant: 'destructive',
+        });
       }
     } else {
       toast({ title: 'เพิ่มสัญญาสำเร็จ' });
@@ -492,28 +511,28 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
 
   return (
     <Dialog open={open} onOpenChange={v => !v && handleClose()}>
-      <DialogContent className="max-w-lg bg-[#FDFAF7] dark:bg-[#1A1816] border-2 border-[#F4EEE5] dark:border-[#2D2520] rounded-3xl p-6 shadow-xl">
+      <DialogContent className="max-w-lg bg-[var(--admin-surface-section)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-modal)] p-6 shadow-xl">
         <DialogHeader>
-          <DialogTitle className="text-xl font-extrabold text-[#4E3F30] dark:text-[#E8E1D9] flex items-center gap-2.5">
-            <Plus className="w-6 h-6 text-[#8C6239]" />
+          <DialogTitle className="text-xl font-extrabold text-[var(--admin-text-heading)] flex items-center gap-2.5">
+            <Plus className="w-6 h-6 text-[var(--admin-accent-amber)]" />
             เพิ่มสัญญาเช่าใหม่
           </DialogTitle>
-          <DialogDescription className="text-sm text-[#827160] dark:text-[#A89889]">
+          <DialogDescription className="text-sm text-[var(--admin-text-muted)]">
             ระบุประเภทและรายละเอียดสัญญาเพื่อลงทะเบียนในระบบ
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           {/* Card Selector for Contract Type */}
-          <div className="grid grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <button
               type="button"
               onClick={() => setType('house')}
               className={cn(
-                'flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border-2 transition-all text-center justify-center min-h-[80px] cursor-pointer',
+                'flex flex-col items-center gap-1.5 p-2.5 rounded-[var(--admin-radius-card)] border-2 transition-all text-center justify-center min-h-[80px] cursor-pointer',
                 type === 'house'
-                  ? 'border-[#8C6239] bg-[#8C6239]/10 text-[#8C6239] shadow-sm font-bold'
-                  : 'border-[#F4EEE5] dark:border-[#2D2520] bg-white dark:bg-[#201D1A] text-[#827160] hover:border-[#EFE7DC] dark:hover:border-stone-850'
+                  ? 'border-[var(--admin-accent-amber)] bg-[var(--admin-accent-amber-soft)] text-[var(--admin-text-heading)] shadow-sm font-bold'
+                  : 'border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-muted)] hover:border-[var(--admin-accent-amber)]/50'
               )}
             >
               <span className="text-2xl shrink-0 select-none">🏡</span>
@@ -524,10 +543,10 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
               type="button"
               onClick={() => setType('personal_role')}
               className={cn(
-                'flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border-2 transition-all text-center justify-center min-h-[80px] cursor-pointer',
+                'flex flex-col items-center gap-1.5 p-2.5 rounded-[var(--admin-radius-card)] border-2 transition-all text-center justify-center min-h-[80px] cursor-pointer',
                 type === 'personal_role'
-                  ? 'border-[#D97706] bg-[#D97706]/10 text-[#D97706] shadow-sm font-bold'
-                  : 'border-[#F4EEE5] dark:border-[#2D2520] bg-white dark:bg-[#201D1A] text-[#827160] hover:border-[#EFE7DC] dark:hover:border-stone-850'
+                  ? 'border-[var(--admin-status-warning)] bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning)] shadow-sm font-bold'
+                  : 'border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-muted)] hover:border-[var(--admin-status-warning-border)]'
               )}
             >
               <span className="text-2xl shrink-0 select-none">🏅</span>
@@ -538,10 +557,10 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
               type="button"
               onClick={() => setType('boost_role')}
               className={cn(
-                'flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border-2 transition-all text-center justify-center min-h-[80px] cursor-pointer',
+                'flex flex-col items-center gap-1.5 p-2.5 rounded-[var(--admin-radius-card)] border-2 transition-all text-center justify-center min-h-[80px] cursor-pointer',
                 type === 'boost_role'
-                  ? 'border-purple-500 bg-purple-500/10 text-purple-600 shadow-sm font-bold'
-                  : 'border-[#F4EEE5] dark:border-[#2D2520] bg-white dark:bg-[#201D1A] text-[#827160] hover:border-[#EFE7DC] dark:hover:border-stone-850'
+                  ? 'border-purple-500 bg-purple-500/10 text-purple-600 dark:text-purple-300 shadow-sm font-bold'
+                  : 'border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-muted)] hover:border-purple-400/50'
               )}
             >
               <span className="text-2xl shrink-0 select-none">🌸</span>
@@ -552,10 +571,10 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
               type="button"
               onClick={() => setType('ad')}
               className={cn(
-                'flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border-2 transition-all text-center justify-center min-h-[80px] cursor-pointer',
+                'flex flex-col items-center gap-1.5 p-2.5 rounded-[var(--admin-radius-card)] border-2 transition-all text-center justify-center min-h-[80px] cursor-pointer',
                 type === 'ad'
-                  ? 'border-[#6366F1] bg-[#6366F1]/10 text-[#6366F1] shadow-sm font-bold'
-                  : 'border-[#F4EEE5] dark:border-[#2D2520] bg-white dark:bg-[#201D1A] text-[#827160] hover:border-[#EFE7DC] dark:hover:border-stone-850'
+                  ? 'border-[var(--admin-status-info)] bg-[var(--admin-status-info-bg)] text-[var(--admin-status-info)] shadow-sm font-bold'
+                  : 'border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-muted)] hover:border-[var(--admin-status-info-border)]'
               )}
             >
               <span className="text-2xl shrink-0 select-none">📢</span>
@@ -566,40 +585,40 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
           {/* Form Fields */}
           <div className="space-y-4 pt-1">
             <div className="space-y-1.5">
-              <Label className="text-sm font-bold text-[#4E3F30] dark:text-[#E8E1D9]">Discord Member ID</Label>
+              <Label className="text-sm font-bold text-[var(--admin-text-heading)]">Discord Member ID</Label>
               <Input
                 value={memberId}
                 onChange={e => setMemberId(e.target.value)}
                 placeholder="ป้อน Discord User ID (ตัวเลข)"
-                className="bg-white dark:bg-[#221F1D] border-[#EFE7DC] dark:border-[#382F28] rounded-xl focus-visible:ring-[#8C6239] h-10 text-sm font-medium focus-visible:ring-offset-0"
+                className="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] h-9 text-sm font-medium"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-sm font-bold text-[#4E3F30] dark:text-[#E8E1D9]">วันที่เริ่มต้นสัญญา</Label>
+              <Label className="text-sm font-bold text-[var(--admin-text-heading)]">วันที่เริ่มต้นสัญญา</Label>
               <DateTimePicker
                 value={startAt}
                 onChange={setStartAt}
-                className="bg-white dark:bg-[#221F1D] border-[#EFE7DC] dark:border-[#382F28]"
+                className="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
               />
             </div>
 
             {/* End Date Dual Input Mode */}
-            <div className="space-y-2 pt-2 border-t border-dashed border-border/60">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-bold text-[#4E3F30] dark:text-[#E8E1D9]">วันที่สิ้นสุดสัญญา (ถ้ามี)</Label>
-                <div className="flex items-center gap-1 bg-[#FAF6F0] dark:bg-[#25201C] p-1 rounded-xl border border-[#F0E8DC] dark:border-[#382F28]">
+            <div className="space-y-2 pt-2 border-t border-dashed border-[var(--admin-border-subtle)]">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <Label className="text-sm font-bold text-[var(--admin-text-heading)]">วันที่สิ้นสุดสัญญา (ถ้ามี)</Label>
+                <div className="flex items-center gap-1 bg-[var(--admin-surface-subtle)] p-1 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-subtle)]">
                   <button
                     type="button"
                     onClick={() => setEndMode('picker')}
-                    className={cn('px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer', endMode === 'picker' ? 'bg-white dark:bg-[#1E1B18] shadow-sm text-foreground' : 'text-muted-foreground')}
+                    className={cn('px-2.5 py-1 rounded-[var(--admin-radius-control)] text-xs font-bold transition-all cursor-pointer', endMode === 'picker' ? 'bg-[var(--admin-surface-card)] shadow-sm text-[var(--admin-text-heading)]' : 'text-[var(--admin-text-muted)]')}
                   >
                     📅 เลือกปฏิทิน
                   </button>
                   <button
                     type="button"
                     onClick={() => setEndMode('days')}
-                    className={cn('px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer', endMode === 'days' ? 'bg-white dark:bg-[#1E1B18] shadow-sm text-foreground' : 'text-muted-foreground')}
+                    className={cn('px-2.5 py-1 rounded-[var(--admin-radius-control)] text-xs font-bold transition-all cursor-pointer', endMode === 'days' ? 'bg-[var(--admin-surface-card)] shadow-sm text-[var(--admin-text-heading)]' : 'text-[var(--admin-text-muted)]')}
                   >
                     ⏱️ ระบุจำนวนวัน
                   </button>
@@ -610,10 +629,10 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                 <DateTimePicker
                   value={endAt}
                   onChange={setEndAt}
-                  className="bg-white dark:bg-[#221F1D] border-[#EFE7DC] dark:border-[#382F28]"
+                  className="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                 />
               ) : (
-                <div className="space-y-2.5 bg-[#FAF6F0]/60 dark:bg-[#25201C]/60 p-3 rounded-2xl border border-[#F0E8DC] dark:border-[#382F28]">
+                <div className="space-y-2.5 bg-[var(--admin-surface-subtle)] p-3 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-subtle)]">
                   <div className="flex items-center gap-2">
                     <Input
                       type="number"
@@ -621,9 +640,9 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                       placeholder="เช่น 2 หรือ 7 หรือ 30"
                       value={daysInput}
                       onChange={e => handleDaysChange(e.target.value)}
-                      className="bg-white dark:bg-[#221F1D] border-[#EFE7DC] text-sm h-9 w-40 font-bold"
+                      className="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] text-sm h-9 w-40 font-bold"
                     />
-                    <span className="text-sm font-bold text-foreground">วัน</span>
+                    <span className="text-sm font-bold text-[var(--admin-text-heading)]">วัน</span>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {[1, 2, 3, 7, 14, 30, 90, 365].map((d) => (
@@ -633,14 +652,14 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                         variant="outline"
                         size="sm"
                         onClick={() => handleDaysChange(String(d))}
-                        className={cn('h-7 px-2.5 text-xs font-bold rounded-lg cursor-pointer', daysInput === String(d) ? 'bg-[#8C6239] text-white border-[#8C6239]' : 'border-[#EFE7DC] dark:border-[#382F28]')}
+                        className={cn('h-8 px-2.5 text-xs font-bold rounded-[var(--admin-radius-control)] cursor-pointer', daysInput === String(d) ? 'bg-[var(--admin-accent-amber)] text-white border-[var(--admin-accent-amber)]' : 'border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]')}
                       >
                         +{d} วัน
                       </Button>
                     ))}
                   </div>
                   {endAt && (
-                    <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold pt-0.5">
+                    <p className="text-xs text-[var(--admin-status-success)] font-bold pt-0.5">
                       ✓ วันสิ้นสุด: {formatDateThai(endAt, true)}
                     </p>
                   )}
@@ -651,21 +670,21 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
             {/* Fields for House */}
             {type === 'house' && (
               <div className="space-y-1.5">
-                <Label className="text-sm font-bold text-[#4E3F30] dark:text-[#E8E1D9]">Room Link (ช่อง Discord)</Label>
+                <Label className="text-sm font-bold text-[var(--admin-text-heading)]">Room Link (ช่อง Discord)</Label>
                 <Input
                   value={roomLink}
                   onChange={e => setRoomLink(e.target.value)}
                   placeholder="https://discord.com/channels/..."
-                  className="bg-white dark:bg-[#221F1D] border-[#EFE7DC] dark:border-[#382F28] rounded-xl text-sm font-medium h-10 focus-visible:ring-[#8C6239] focus-visible:ring-offset-0"
+                  className="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] text-sm font-medium h-9"
                 />
               </div>
             )}
 
             {/* Fields for Ad */}
             {type === 'ad' && (
-              <div className="space-y-3 bg-[#6366F1]/5 dark:bg-[#6366F1]/10 p-3.5 rounded-2xl border border-[#6366F1]/20">
+              <div className="space-y-3 bg-[var(--admin-status-info-bg)] p-3.5 rounded-[var(--admin-radius-card)] border border-[var(--admin-status-info-border)]">
                 <div className="space-y-1.5">
-                  <Label className="text-sm font-bold text-[#4E3F30] dark:text-[#E8E1D9]">ชื่อแพ็กเกจโฆษณา</Label>
+                  <Label className="text-sm font-bold text-[var(--admin-text-heading)]">ชื่อแพ็กเกจโฆษณา</Label>
                   {promoPackages.length > 0 && !isCustomPackage ? (
                     <div className="space-y-1.5">
                       <RichSelect
@@ -680,7 +699,7 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                           }
                         }}
                         placeholder="เลือกแพ็กเกจจาก Catalog..."
-                        triggerClassName="bg-white dark:bg-[#221F1D] border-[#EFE7DC] dark:border-[#382F28] rounded-xl text-sm h-10 font-bold"
+                        triggerClassName="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] text-sm h-9 font-bold"
                       />
                     </div>
                   ) : (
@@ -690,7 +709,7 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                           <button
                             type="button"
                             onClick={() => setIsCustomPackage(false)}
-                            className="text-xs text-blue-500 hover:underline font-bold"
+                            className="text-xs text-[var(--admin-status-info)] hover:underline font-bold"
                           >
                             ← เลือกแพ็กเกจจาก Catalog
                           </button>
@@ -700,7 +719,7 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                         value={packageName}
                         onChange={e => setPackageName(e.target.value)}
                         placeholder="เช่น แพ็ก Banner A"
-                        className="bg-white dark:bg-[#221F1D] border-[#EFE7DC] dark:border-[#382F28] rounded-xl h-10 text-sm font-medium focus-visible:ring-[#8C6239] focus-visible:ring-offset-0"
+                        className="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] h-9 text-sm font-medium"
                       />
                     </div>
                   )}
@@ -708,19 +727,19 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <Label className="text-sm font-bold text-[#4E3F30] dark:text-[#E8E1D9] flex items-center gap-1.5">
-                      <Hash className="w-4 h-4 text-[#6366F1]" />
+                    <Label className="text-sm font-bold text-[var(--admin-text-heading)] flex items-center gap-1.5">
+                      <Hash className="w-4 h-4 text-[var(--admin-status-info)]" />
                       Discord Channel ID (ห้องโฆษณา)
                     </Label>
-                    <span className="text-[11px] text-muted-foreground font-medium">ไม่บังคับ</span>
+                    <span className="text-xs text-[var(--admin-text-muted)] font-medium">ไม่บังคับ</span>
                   </div>
                   <Input
                     value={channelId}
                     onChange={e => setChannelId(e.target.value)}
                     placeholder="เช่น 123456789012345678"
-                    className="bg-white dark:bg-[#221F1D] border-[#EFE7DC] dark:border-[#382F28] rounded-xl text-sm font-mono h-10 focus-visible:ring-[#6366F1] focus-visible:ring-offset-0"
+                    className="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] text-sm font-mono h-9"
                   />
-                  <p className="text-[11px] text-[#827160] dark:text-[#A89889]">
+                  <p className="text-xs text-[var(--admin-text-muted)]">
                     💡 เมื่อถึงเวลาสิ้นสุดสัญญา ระบบจะทำการลบห้อง Discord นี้ทิ้งโดยอัตโนมัติทันที
                   </p>
                 </div>
@@ -729,9 +748,9 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
 
             {/* Fields for Personal Role & Boost Role */}
             {(type === 'personal_role' || type === 'boost_role') && (
-              <div className="space-y-3 bg-[#FAF6F0] dark:bg-[#24201E] p-3.5 rounded-2xl border border-[#F0E8DC] dark:border-[#3C322A]">
-                <div className="flex items-center justify-between">
-                  <Label className="text-sm font-bold text-[#4E3F30] dark:text-[#E8E1D9]">
+              <div className="space-y-3 bg-[var(--admin-surface-subtle)] p-3.5 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-subtle)]">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <Label className="text-sm font-bold text-[var(--admin-text-heading)]">
                     เชื่อมโยงยศ Discord ({type === 'boost_role' ? 'ยศบูสต์' : 'ยศส่วนตัว'})
                   </Label>
                   <Button
@@ -740,7 +759,7 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                     size="sm"
                     onClick={fetchDiscordRoles}
                     disabled={rolesLoading}
-                    className="h-7.5 text-xs font-bold gap-1.5 px-2.5 border-[#DFD5C0] dark:border-[#3E3229] hover:bg-white text-[#827160] cursor-pointer"
+                    className="h-8 rounded-[var(--admin-radius-control)] text-xs font-bold gap-1.5 px-2.5 border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-muted)] cursor-pointer"
                   >
                     <RefreshCw className={cn('w-3.5 h-3.5', rolesLoading && 'animate-spin')} />
                     ซิงค์ยศจาก Discord
@@ -748,9 +767,9 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                 </div>
 
                 <div className="relative">
-                  <Search className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
+                  <Search className="absolute left-3 top-2.5 w-4 h-4 text-[var(--admin-text-muted)]" />
                   <Input
-                    className="pl-9 h-9 text-xs font-medium bg-white dark:bg-[#1E1B18] border-[#EFE7DC] dark:border-[#3E3229]"
+                    className="pl-9 h-9 text-xs font-medium bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)]"
                     placeholder="ค้นหาชื่อบทบาท/ยศ หรือพิมพ์ Role ID..."
                     value={roleSearch}
                     onChange={e => setRoleSearch(e.target.value)}
@@ -764,13 +783,13 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                       const booster = discordRoles.find(r => r.id === '1144577398583599218');
                       if (booster) setSelectedDiscordRole(booster);
                     }}
-                    className="w-full flex items-center justify-between p-2.5 rounded-xl bg-fuchsia-500/10 border border-fuchsia-500/30 text-fuchsia-800 dark:text-fuchsia-300 hover:bg-fuchsia-500/20 text-xs font-bold transition-all cursor-pointer"
+                    className="w-full flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] bg-fuchsia-500/10 border border-fuchsia-500/30 text-fuchsia-800 dark:text-fuchsia-300 hover:bg-fuchsia-500/20 text-xs font-bold transition-all cursor-pointer"
                   >
                     <span className="flex items-center gap-1.5 truncate">
                       <span className="text-base">🌸</span>
-                      ยศบูสต์เซิร์ฟเวอร์หลัก: <span className="font-semibold text-fuchsia-700 dark:text-fuchsia-300">① 𝐁𝐎𝐎𝐒𝐓𝐄𝐑 — นายทุนคาเฟ่หมี ✦</span>
+                      ยศบูสต์เซิร์ฟเวอร์หลัก: <span className="font-semibold">① 𝐁𝐎𝐎𝐒𝐓𝐄𝐑 — นายทุนคาเฟ่หมี ✦</span>
                     </span>
-                    <span className="text-[11px] font-bold text-fuchsia-600 dark:text-fuchsia-400 shrink-0">คลิกเลือกทันที</span>
+                    <span className="text-xs font-bold shrink-0">คลิกเลือกทันที</span>
                   </button>
                 )}
 
@@ -779,24 +798,24 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                     type="button"
                     disabled={isResolvingCustomRole}
                     onClick={() => handleResolveDirectRoleId(roleSearch.trim())}
-                    className="w-full flex items-center justify-between p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 text-xs font-bold transition-all cursor-pointer"
+                    className="w-full flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-warning-bg)] border border-[var(--admin-status-warning-border)] text-[var(--admin-status-warning)] hover:opacity-90 text-xs font-bold transition-all cursor-pointer"
                   >
                     <span className="flex items-center gap-1.5 truncate">
-                      {isResolvingCustomRole ? <Loader2 className="w-4 h-4 animate-spin text-amber-600 shrink-0" /> : <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0" />}
+                      {isResolvingCustomRole ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
                       ใช้ Role ID นี้โดยตรง: <span className="font-mono">{roleSearch.trim()}</span>
                     </span>
-                    <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 shrink-0">คลิกเพื่อเลือกและดึงข้อมูลยศ</span>
+                    <span className="text-xs font-semibold shrink-0">คลิกเพื่อเลือกและดึงข้อมูลยศ</span>
                   </button>
                 )}
 
                 {rolesLoading ? (
                   <div className="flex justify-center py-5">
-                    <Loader2 className="w-6 h-6 animate-spin text-[#8C6239]" />
+                    <Loader2 className="w-6 h-6 animate-spin text-[var(--admin-accent-amber)]" />
                   </div>
                 ) : (
-                  <div className="max-h-40 overflow-y-auto rounded-xl border bg-white dark:bg-[#1E1B18] border-[#EAD8C8] dark:border-[#2D2520] divide-y divide-[#EAD8C8] dark:divide-[#2D2520] text-sm">
+                  <div className="max-h-40 overflow-y-auto rounded-[var(--admin-radius-control)] border bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] divide-y divide-[var(--admin-border-subtle)] text-sm">
                     {filteredDiscordRoles.length === 0 ? (
-                      <p className="text-xs text-muted-foreground text-center py-5">
+                      <p className="text-xs text-[var(--admin-text-muted)] text-center py-5">
                         {discordRoles.length === 0 ? 'กดปุ่มซิงค์ด้านบนเพื่อโหลดยศ' : 'ไม่พบยศที่ตรงกัน'}
                       </p>
                     ) : filteredDiscordRoles.map(r => (
@@ -805,18 +824,18 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                         type="button"
                         onClick={() => setSelectedDiscordRole(r)}
                         className={cn(
-                          'w-full flex items-center gap-2.5 px-3.5 py-2 text-left hover:bg-accent transition-colors cursor-pointer',
-                          selectedDiscordRole?.id === r.id && 'bg-[#D97706]/15 font-bold'
+                          'w-full flex items-center gap-2.5 px-3.5 py-2 text-left hover:bg-[var(--admin-surface-subtle)] transition-colors cursor-pointer',
+                          selectedDiscordRole?.id === r.id && 'bg-[var(--admin-accent-amber-soft)] font-bold'
                         )}
                       >
                         {r.color ? (
                           <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r.color }} />
                         ) : (
-                          <span className="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-[var(--admin-border-default)] shrink-0" />
                         )}
                         <span className="truncate flex-1 font-semibold text-sm">{r.name}</span>
                         {selectedDiscordRole?.id === r.id && (
-                          <CheckCircle2 className="w-4 h-4 text-[#D97706] shrink-0" />
+                          <CheckCircle2 className="w-4 h-4 text-[var(--admin-accent-amber)] shrink-0" />
                         )}
                       </button>
                     ))}
@@ -824,11 +843,11 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
                 )}
 
                 {selectedDiscordRole && (
-                  <div className="text-xs font-bold text-[#827160] flex items-center gap-2">
+                  <div className="text-xs font-bold text-[var(--admin-text-muted)] flex items-center gap-2">
                     <span>ยศที่เลือก:</span>
-                    <Badge className="bg-[#D97706]/15 hover:bg-[#D97706]/20 text-[#A66E2E] border-[#FAE3C1] font-bold text-xs rounded-lg px-2 py-0.5">
+                    <AdminStatusBadge variant="warning" size="sm">
                       {selectedDiscordRole.name}
-                    </Badge>
+                    </AdminStatusBadge>
                   </div>
                 )}
               </div>
@@ -837,20 +856,13 @@ function AddDialog({ open, onClose, onSaved, operatorId, operatorName }: AddDial
         </div>
 
         <DialogFooter className="gap-2 pt-3">
-          <Button variant="outline" onClick={handleClose} className="rounded-xl border-[#EFE7DC] dark:border-[#2D2520] h-10 px-4 text-sm font-bold cursor-pointer">ยกเลิก</Button>
+          <Button variant="outline" onClick={handleClose} className="rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] h-9 px-4 text-sm font-bold cursor-pointer">ยกเลิก</Button>
           <Button
             onClick={handleSave}
             disabled={saving}
-            className={cn(
-              'rounded-xl text-white font-bold h-10 px-5 shadow-sm transition-all cursor-pointer',
-              type === 'house'
-                ? 'bg-[#8C6239] hover:bg-[#76522E] text-white'
-                : type === 'personal_role'
-                  ? 'bg-[#D97706] hover:bg-[#B45F06] text-white'
-                  : 'bg-[#6366F1] hover:bg-[#4F46E5] text-white'
-            )}
+            className="rounded-[var(--admin-radius-control)] font-bold h-9 px-5 shadow-sm transition-all cursor-pointer"
           >
-            {saving && <Loader2 className="w-4 h-4 mr-1.5 animate-spin text-white" />}
+            {saving && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
             บันทึกสัญญา
           </Button>
         </DialogFooter>
@@ -903,13 +915,12 @@ function EditDialog({ contract, onClose, onSaved, operatorName, operatorAvatar }
   }
 
   const isAd = contract.type === 'ad';
-  const themeColor = isAd ? 'bg-[#6366F1] hover:bg-[#4F46E5]' : 'bg-[#8C6239] hover:bg-[#76522E]';
 
   return (
     <Dialog open onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-md bg-[#FDFAF7] dark:bg-[#1A1816] border-2 border-[#F4EEE5] dark:border-[#2D2520] rounded-3xl p-6 shadow-xl">
+      <DialogContent className="max-w-md bg-[var(--admin-surface-section)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-modal)] p-6 shadow-xl">
         <DialogHeader>
-          <DialogTitle className="text-xl font-extrabold text-[#4E3F30] dark:text-[#E8E1D9] flex items-center gap-2.5">
+          <DialogTitle className="text-xl font-extrabold text-[var(--admin-text-heading)] flex items-center gap-2.5">
             <span className="text-xl select-none">{CONTRACT_EMOJIS[contract.type as ContractType] || '📜'}</span>
             {contract.type === 'house'
               ? 'แก้ไขสัญญาเช่าบ้าน'
@@ -919,67 +930,67 @@ function EditDialog({ contract, onClose, onSaved, operatorName, operatorAvatar }
                   ? 'แก้ไขสัญญายศบูสต์'
                   : 'แก้ไขสัญญาโฆษณา'}
           </DialogTitle>
-          <DialogDescription className="text-sm font-semibold text-[#827160]">
+          <DialogDescription className="text-sm font-semibold text-[var(--admin-text-muted)]">
             สมาชิก ID: {contract.member_id}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
-            <Label className="text-sm font-bold text-[#4E3F30] dark:text-[#E8E1D9]">วันที่สิ้นสุดสัญญา</Label>
+            <Label className="text-sm font-bold text-[var(--admin-text-heading)]">วันที่สิ้นสุดสัญญา</Label>
             <DateTimePicker
               value={endAt}
               onChange={setEndAt}
-              className="bg-white dark:bg-[#221F1D] border-[#EFE7DC] dark:border-[#382F28]"
+              className="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
             />
           </div>
           
           {!isAd ? (
             <div className="space-y-1.5">
-              <Label className="text-sm font-bold text-[#4E3F30] dark:text-[#E8E1D9]">Room Link (ช่อง Discord)</Label>
+              <Label className="text-sm font-bold text-[var(--admin-text-heading)]">Room Link (ช่อง Discord)</Label>
               <Input
                 value={roomLink}
                 onChange={e => setRoomLink(e.target.value)}
                 placeholder="https://discord.com/channels/..."
-                className="bg-white dark:bg-[#221F1D] border-[#EFE7DC] dark:border-[#382F28] rounded-xl text-sm font-medium h-10 focus-visible:ring-[#8C6239] focus-visible:ring-offset-0"
+                className="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] text-sm font-medium h-9"
               />
             </div>
           ) : (
-            <div className="space-y-3 bg-[#6366F1]/5 dark:bg-[#6366F1]/10 p-3.5 rounded-2xl border border-[#6366F1]/20">
+            <div className="space-y-3 bg-[var(--admin-status-info-bg)] p-3.5 rounded-[var(--admin-radius-card)] border border-[var(--admin-status-info-border)]">
               <div className="space-y-1.5">
-                <Label className="text-sm font-bold text-[#4E3F30] dark:text-[#E8E1D9]">ชื่อแพ็กเกจโฆษณา</Label>
+                <Label className="text-sm font-bold text-[var(--admin-text-heading)]">ชื่อแพ็กเกจโฆษณา</Label>
                 <Input
                   value={packageName}
                   onChange={e => setPackageName(e.target.value)}
                   placeholder="เช่น แพ็ก Banner A"
-                  className="bg-white dark:bg-[#221F1D] border-[#EFE7DC] dark:border-[#382F28] rounded-xl text-sm font-medium h-10 focus-visible:ring-[#8C6239] focus-visible:ring-offset-0"
+                  className="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] text-sm font-medium h-9"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label className="text-sm font-bold text-[#4E3F30] dark:text-[#E8E1D9] flex items-center gap-1.5">
-                    <Hash className="w-4 h-4 text-[#6366F1]" />
+                  <Label className="text-sm font-bold text-[var(--admin-text-heading)] flex items-center gap-1.5">
+                    <Hash className="w-4 h-4 text-[var(--admin-status-info)]" />
                     Discord Channel ID (ห้องโฆษณา)
                   </Label>
                   {contract.channel_deleted_at && (
-                    <Badge variant="outline" className="bg-rose-500/10 text-rose-600 border-rose-500/25 text-[10px] font-bold">
+                    <AdminStatusBadge variant="danger" size="sm">
                       ลบห้องแล้ว
-                    </Badge>
+                    </AdminStatusBadge>
                   )}
                 </div>
                 <Input
                   value={channelId}
                   onChange={e => setChannelId(e.target.value)}
                   placeholder="เช่น 123456789012345678"
-                  className="bg-white dark:bg-[#221F1D] border-[#EFE7DC] dark:border-[#382F28] rounded-xl text-sm font-mono h-10 focus-visible:ring-[#6366F1] focus-visible:ring-offset-0"
+                  className="bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] text-sm font-mono h-9"
                 />
                 {contract.channel_deleted_at ? (
-                  <p className="text-[11px] text-rose-500 font-medium">
+                  <p className="text-xs text-[var(--admin-status-danger)] font-medium">
                     🗑️ ห้องนี้ถูกลบเรียบร้อยแล้วเมื่อ {formatDateThai(contract.channel_deleted_at, true)}
                   </p>
                 ) : (
-                  <p className="text-[11px] text-[#827160] dark:text-[#A89889]">
+                  <p className="text-xs text-[var(--admin-text-muted)]">
                     💡 จะถูกลบอัตโนมัติเมื่อสิ้นสุดสัญญา
                   </p>
                 )}
@@ -989,9 +1000,9 @@ function EditDialog({ contract, onClose, onSaved, operatorName, operatorAvatar }
         </div>
 
         <DialogFooter className="gap-2 pt-3">
-          <Button variant="outline" onClick={onClose} className="rounded-xl border-[#EFE7DC] dark:border-[#2D2520] h-10 px-4 text-sm font-bold cursor-pointer">ยกเลิก</Button>
-          <Button onClick={handleSave} disabled={saving} className={cn("text-white rounded-xl font-bold h-10 px-5 shadow-sm transition-all cursor-pointer", themeColor)}>
-            {saving && <Loader2 className="w-4 h-4 mr-1.5 animate-spin text-white" />}บันทึก
+          <Button variant="outline" onClick={onClose} className="rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] h-9 px-4 text-sm font-bold cursor-pointer">ยกเลิก</Button>
+          <Button onClick={handleSave} disabled={saving} className="rounded-[var(--admin-radius-control)] font-bold h-9 px-5 shadow-sm transition-all cursor-pointer">
+            {saving && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}บันทึก
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1011,25 +1022,25 @@ function EditLogDialog({ contract, onClose }: EditLogDialogProps) {
 
   return (
     <Dialog open onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-md bg-[#FDFAF7] dark:bg-[#1A1816] border-2 border-[#F4EEE5] dark:border-[#2D2520] rounded-3xl p-6">
+      <DialogContent className="max-w-md bg-[var(--admin-surface-section)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-modal)] p-6">
         <DialogHeader>
-          <DialogTitle className="text-base font-bold text-[#4E3F30] dark:text-[#E8E1D9] flex items-center gap-2">
-            <History className="w-4.5 h-4.5 text-[#8C6239]" />
+          <DialogTitle className="text-base font-bold text-[var(--admin-text-heading)] flex items-center gap-2">
+            <History className="w-4 h-4 text-[var(--admin-accent-amber)]" />
             ประวัติการแก้ไขสัญญา
           </DialogTitle>
-          <DialogDescription className="text-xs text-[#827160]">
+          <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
             บันทึกการปรับปรุงข้อมูลของ สมาชิก ID: {contract.member_id}
           </DialogDescription>
         </DialogHeader>
 
         <div className="py-2 max-h-60 overflow-y-auto pr-1">
           {logs.length === 0 ? (
-            <p className="text-xs text-muted-foreground text-center py-6">ไม่มีประวัติการแก้ไขข้อมูลสำหรับสัญญานี้</p>
+            <p className="text-xs text-[var(--admin-text-muted)] text-center py-6">ไม่มีประวัติการแก้ไขข้อมูลสำหรับสัญญานี้</p>
           ) : (
-            <div className="relative border-l border-[#EFE7DC] dark:border-[#382F28] ml-3.5 pl-6 space-y-4">
+            <div className="relative border-l border-[var(--admin-border-default)] ml-3.5 pl-6 space-y-4">
               {logs.map((log, index) => (
                 <div key={index} className="relative">
-                  <span className="absolute -left-[30px] top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-[#FAF5EE] dark:bg-[#201D1A] border border-[#8C6239]/40 text-[#8C6239] text-[9px] font-bold">
+                  <span className="absolute -left-[32px] top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--admin-surface-subtle)] border border-[var(--admin-accent-amber)]/40 text-[var(--admin-accent-amber)] text-xs font-bold">
                     {index + 1}
                   </span>
                   <div className="flex flex-col gap-0.5">
@@ -1037,14 +1048,14 @@ function EditLogDialog({ contract, onClose }: EditLogDialogProps) {
                       {log.avatar ? (
                         <img src={log.avatar} alt={log.editor} className="w-4 h-4 rounded-full object-cover shrink-0" />
                       ) : (
-                        <div className="w-4 h-4 rounded-full bg-[#8C6239]/20 text-[#8C6239] flex items-center justify-center text-[9px] font-bold uppercase shrink-0">
+                        <div className="w-4 h-4 rounded-full bg-[var(--admin-accent-amber-soft)] text-[var(--admin-accent-amber)] flex items-center justify-center text-xs font-bold uppercase shrink-0">
                           {log.editor.slice(0, 1)}
                         </div>
                       )}
-                      <span className="text-xs font-semibold text-[#4E3F30] dark:text-[#E8E1D9]">{log.editor}</span>
-                      <span className="text-[10px] text-muted-foreground ml-auto">{formatDateThai(log.timestamp, true)}</span>
+                      <span className="text-xs font-semibold text-[var(--admin-text-heading)]">{log.editor}</span>
+                      <span className="text-xs text-[var(--admin-text-muted)] ml-auto">{formatDateThai(log.timestamp, true)}</span>
                     </div>
-                    <p className="text-[11px] text-[#827160] dark:text-[#A89889] bg-white dark:bg-[#221F1D] px-2.5 py-1.5 rounded-lg border border-[#F4EEE5] dark:border-[#302B27] mt-1 inline-block w-fit">
+                    <p className="text-xs text-[var(--admin-text-body)] bg-[var(--admin-surface-card)] px-2.5 py-1.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-subtle)] mt-1 inline-block w-fit">
                       ทำรายการปรับปรุงรายละเอียดและบันทึกข้อมูลสัญญาใหม่
                     </p>
                   </div>
@@ -1055,7 +1066,7 @@ function EditLogDialog({ contract, onClose }: EditLogDialogProps) {
         </div>
 
         <DialogFooter className="pt-2">
-          <Button onClick={onClose} className="bg-[#8C6239] hover:bg-[#76522E] text-white rounded-xl w-full">
+          <Button onClick={onClose} className="h-9 rounded-[var(--admin-radius-control)] w-full">
             ปิดหน้านี้
           </Button>
         </DialogFooter>
@@ -1093,8 +1104,8 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
       if (error) throw error;
       toast({ title: 'ลบห้องโฆษณาสำเร็จ', description: data?.message || 'ห้องถูกลบเรียบร้อยแล้ว' });
       onRefresh();
-    } catch (e: any) {
-      toast({ title: 'ลบห้องไม่สำเร็จ', description: e.message, variant: 'destructive' });
+    } catch (e: unknown) {
+      toast({ title: 'ลบห้องไม่สำเร็จ', description: await getEdgeFunctionErrorMessage(e), variant: 'destructive' });
     } finally {
       setDeletingChannel(false);
     }
@@ -1137,9 +1148,14 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
         }
       });
       if (error || !data?.success) {
+        const errMsg =
+          data?.message ||
+          (error
+            ? await getEdgeFunctionErrorMessage(error, 'ไม่สามารถติดต่อ Discord API ได้')
+            : 'ไม่สามารถติดต่อ Discord API ได้');
         toast({
           title: 'ซิงค์ยศไม่สำเร็จ',
-          description: data?.message || error?.message || 'ไม่สามารถติดต่อ Discord API ได้',
+          description: errMsg,
           variant: 'destructive',
         });
       } else {
@@ -1149,8 +1165,8 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
         });
         onRefresh();
       }
-    } catch (err: any) {
-      toast({ title: 'เกิดข้อผิดพลาดในการเชื่อมต่อ', description: err.message, variant: 'destructive' });
+    } catch (err: unknown) {
+      toast({ title: 'เกิดข้อผิดพลาดในการเชื่อมต่อ', description: await getEdgeFunctionErrorMessage(err), variant: 'destructive' });
     } finally {
       setSyncingRole(false);
     }
@@ -1250,25 +1266,24 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
   const hasEndAt = Boolean(contract.end_at);
 
   const cardBorder =
-    !hasEndAt ? 'border-[#F4EEE5] dark:border-[#382F28]' :
-      isExpired ? 'border-red-300 dark:border-red-900/60 shadow-red-50/30' :
-        isUrgent ? 'border-rose-300 dark:border-rose-900/60 shadow-rose-50/30' :
-          isWarning ? 'border-amber-300 dark:border-amber-900/60' :
-            'border-[#F4EEE5] dark:border-[#382F28]';
+    !hasEndAt ? 'border-[var(--admin-border-default)]' :
+      isExpired ? 'border-[var(--admin-status-danger-border)]' :
+        isUrgent ? 'border-[var(--admin-status-danger-border)]' :
+          isWarning ? 'border-[var(--admin-status-warning-border)]' :
+            'border-[var(--admin-border-default)]';
 
   const cardBackground =
-    !hasEndAt ? 'bg-white dark:bg-[#1E1B18]' :
-      isExpired ? 'bg-red-50/20 dark:bg-red-950/20' :
-        isUrgent ? 'bg-rose-50/25 dark:bg-rose-950/20' :
-          isWarning ? 'bg-amber-50/20 dark:bg-amber-950/20' :
-            'bg-white dark:bg-[#1E1B18]';
+    !hasEndAt ? 'bg-[var(--admin-surface-card)]' :
+      isExpired ? 'bg-[var(--admin-status-danger-bg)]/40' :
+        isUrgent ? 'bg-[var(--admin-status-danger-bg)]/50' :
+          isWarning ? 'bg-[var(--admin-status-warning-bg)]/40' :
+            'bg-[var(--admin-surface-card)]';
 
-  const statusBadgeColor =
-    !hasEndAt ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:bg-emerald-950/40 dark:text-emerald-400' :
-      isExpired ? 'bg-red-100 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 font-bold' :
-        isUrgent ? 'bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 font-bold animate-pulse' :
-          isWarning ? 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 font-semibold' :
-            'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:bg-emerald-950/40 dark:text-emerald-400';
+  const statusVariant: 'success' | 'danger' | 'warning' =
+    !hasEndAt ? 'success' :
+      isExpired || isUrgent ? 'danger' :
+        isWarning ? 'warning' :
+          'success';
 
   const statusText =
     !hasEndAt ? 'ถาวร/ไม่กำหนด' :
@@ -1283,14 +1298,9 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
     contract.type === 'boost_role' ? 'สัญญายศบูสต์' :
     'สัญญาโฆษณา';
 
-  const typeBadgeStyle =
-    contract.type === 'house'
-      ? 'bg-[#8B5E3C]/10 text-[#8B5E3C] border-[#8B5E3C]/20 dark:bg-[#36261A]/40 dark:text-[#B8956A]'
-      : contract.type === 'personal_role'
-        ? 'bg-[#D97706]/10 text-[#D97706] border-[#D97706]/30 dark:bg-[#3A2208]/40 dark:text-[#E9A84E]'
-        : contract.type === 'boost_role'
-          ? 'bg-purple-500/10 text-purple-600 border-purple-500/30 dark:bg-purple-950/40 dark:text-purple-300'
-          : 'bg-[#6366F1]/10 text-[#6366F1] border-[#6366F1]/20 dark:bg-[#1E1B4B]/40 dark:text-[#A5B4FC]';
+  const typeBadgeVariant: 'neutral' | 'warning' | 'info' =
+    contract.type === 'personal_role' ? 'warning' :
+    contract.type === 'ad' ? 'info' : 'neutral';
 
 
   const profile = memberProfiles[contract.member_id];
@@ -1313,8 +1323,8 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
       });
       if (error) throw error;
       toast({ title: 'ส่งการแจ้งเตือนสำเร็จ' });
-    } catch (e: any) {
-      toast({ title: 'ส่งไม่สำเร็จ', description: e.message, variant: 'destructive' });
+    } catch (e: unknown) {
+      toast({ title: 'ส่งไม่สำเร็จ', description: await getEdgeFunctionErrorMessage(e), variant: 'destructive' });
     } finally {
       setSending(false); setNotifyOpen(false);
     }
@@ -1329,10 +1339,9 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
   }
 
   const progressBarColor =
-    isExpired ? 'bg-red-500' :
-      isUrgent ? 'bg-rose-500' :
-        isWarning ? 'bg-amber-500' :
-          'bg-[#50A582]';
+    isExpired || isUrgent ? 'bg-[var(--admin-status-danger)]' :
+      isWarning ? 'bg-[var(--admin-status-warning)]' :
+        'bg-[var(--admin-status-success)]';
 
   const copyToClipboard = () => {
     navigator.clipboard.writeText(contract.member_id);
@@ -1342,7 +1351,7 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
   return (
     <>
       <div className={cn(
-        'group relative rounded-3xl border-2 p-5 flex flex-col justify-between gap-4 transition-all duration-300 shadow-sm hover:shadow-md hover:scale-[1.01] h-full',
+        'group relative rounded-[var(--admin-radius-card)] border p-5 flex flex-col justify-between gap-4 transition-all duration-200 shadow-sm hover:shadow-md h-full',
         cardBorder,
         cardBackground
       )}>
@@ -1350,34 +1359,36 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
         <div className="space-y-3.5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="shrink-0 w-12 h-12 rounded-2xl bg-[#FAF6F0] dark:bg-[#2C241E] flex items-center justify-center border border-[#F0E8DC] dark:border-[#42352B] text-2xl shadow-inner select-none">
+              <div className="shrink-0 w-12 h-12 rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-subtle)] flex items-center justify-center border border-[var(--admin-border-subtle)] text-2xl select-none">
                 {CONTRACT_EMOJIS[contract.type as ContractType] || '📜'}
               </div>
               <div className="min-w-0">
-                <Badge variant="outline" className={cn('text-[10px] px-2 py-0.5 rounded-full font-bold mb-1', typeBadgeStyle)}>
-                  {typeLabel}
-                </Badge>
+                <div className="mb-1">
+                  <AdminStatusBadge variant={typeBadgeVariant} size="sm">
+                    {typeLabel}
+                  </AdminStatusBadge>
+                </div>
                 {discordName ? (
-                  <p className="text-xs font-bold text-foreground truncate max-w-[150px]">@{discordName}</p>
+                  <p className="text-xs font-bold text-[var(--admin-text-heading)] truncate max-w-[150px]">@{discordName}</p>
                 ) : (
-                  <p className="text-xs font-bold text-muted-foreground italic">ผู้ใช้ท่านนี้ยังไม่ได้ล็อคอิน</p>
+                  <p className="text-xs font-bold text-[var(--admin-text-muted)] italic">ผู้ใช้ท่านนี้ยังไม่ได้ล็อคอิน</p>
                 )}
               </div>
             </div>
 
-            <Badge className={cn('text-[10px] font-bold px-2.5 py-0.5 border rounded-full shrink-0 shadow-sm', statusBadgeColor)}>
+            <AdminStatusBadge variant={statusVariant} size="sm" className="shrink-0">
               {statusText}
-            </Badge>
+            </AdminStatusBadge>
           </div>
 
-          <div className="flex items-center justify-between gap-2 bg-[#FAF5EE] dark:bg-[#2B231D] px-3 py-1.5 rounded-xl border border-[#EFE7DC] dark:border-[#3E3229]">
-            <span className="font-mono font-bold text-xs text-[#8C6239] dark:text-[#B8956A] truncate">
+          <div className="flex items-center justify-between gap-2 bg-[var(--admin-surface-subtle)] px-3 py-1.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-subtle)]">
+            <span className="font-mono font-bold text-xs text-[var(--admin-text-heading)] truncate">
               ID: {contract.member_id}
             </span>
             <button
               onClick={copyToClipboard}
               title="คัดลอก Member ID"
-              className="text-muted-foreground hover:text-[#8C6239] transition-colors p-1 cursor-pointer shrink-0"
+              className="text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-amber)] transition-colors p-1 cursor-pointer shrink-0"
             >
               <Copy className="w-3.5 h-3.5" />
             </button>
@@ -1388,21 +1399,19 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
             {contract.type === 'ad' && (
               <div className="space-y-1.5">
                 {contract.package_name && (
-                  <Badge variant="secondary" className="bg-[#FAF5EE] dark:bg-[#25201C] text-[#6366F1] dark:text-[#A5B4FC] border border-[#6366F1]/20 text-xs px-2.5 py-1 rounded-xl font-bold flex items-center gap-1.5 shadow-sm w-fit">
-                    <Megaphone className="w-3.5 h-3.5 text-[#6366F1]" />
+                  <AdminStatusBadge variant="info" size="sm" icon={<Megaphone className="w-3.5 h-3.5" />}>
                     {contract.package_name}
-                  </Badge>
+                  </AdminStatusBadge>
                 )}
                 {contract.channel_id && (
                   <div className="flex items-center gap-2 flex-wrap">
                     {contract.channel_deleted_at ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                        <Trash2 className="w-3 h-3 text-rose-500" />
+                      <AdminStatusBadge variant="danger" size="sm" icon={<Trash2 className="w-3 h-3" />}>
                         ลบห้องแล้ว ({contract.channel_id})
-                      </span>
+                      </AdminStatusBadge>
                     ) : (
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-mono font-medium px-2 py-0.5 rounded-lg bg-[#6366F1]/10 text-[#6366F1] dark:text-[#A5B4FC] border border-[#6366F1]/20">
+                        <span className="inline-flex items-center gap-1 text-xs font-mono font-medium px-2 py-0.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-info-bg)] text-[var(--admin-status-info)] border border-[var(--admin-status-info-border)]">
                           <Hash className="w-3 h-3" />
                           {contract.channel_id}
                         </span>
@@ -1412,7 +1421,7 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
                             variant="outline"
                             onClick={handleDeleteChannelNow}
                             disabled={deletingChannel}
-                            className="h-6 px-2 text-[10px] font-bold rounded-lg border-rose-300 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                            className="h-8 px-2.5 text-xs font-bold rounded-[var(--admin-radius-control)] border-[var(--admin-status-danger-border)] text-[var(--admin-status-danger)] hover:bg-[var(--admin-status-danger-bg)] cursor-pointer"
                           >
                             {deletingChannel ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Trash2 className="w-3 h-3 mr-1" />}
                             ลบห้องทันที
@@ -1428,22 +1437,15 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
             {(contract.type === 'personal_role' || contract.type === 'boost_role') && (
               <div className="flex items-center gap-2 flex-wrap">
                 {(discordRoleName || contract.role_name) && (
-                  <Badge variant="secondary" className="bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs px-2.5 py-1 rounded-xl font-extrabold flex items-center gap-1.5 shadow-sm">
-                    <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                  <AdminStatusBadge variant="warning" size="sm" icon={<Star className="w-3.5 h-3.5 fill-current" />}>
                     {discordRoleName || contract.role_name}
-                  </Badge>
+                  </AdminStatusBadge>
                 )}
 
                 {roleTotal !== null && (
-                  <span className={cn(
-                    'text-[10px] font-extrabold px-2 py-0.5 rounded-lg flex items-center gap-1 border',
-                    roleTotal > 5
-                      ? 'bg-red-100 text-red-700 border-red-300'
-                      : 'bg-emerald-100 text-emerald-700 border-emerald-300'
-                  )}>
-                    <Users className="w-3 h-3 shrink-0" />
-                    <span>{roleTotal} / 5 คน</span>
-                  </span>
+                  <AdminStatusBadge variant={roleTotal > 5 ? 'danger' : 'success'} size="sm" icon={<Users className="w-3 h-3" />}>
+                    {roleTotal} / 5 คน
+                  </AdminStatusBadge>
                 )}
               </div>
             )}
@@ -1453,22 +1455,22 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
                 href={contract.room_link}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs bg-[#FAF5EE] dark:bg-[#25201C] text-[#8B5E3C] dark:text-[#D4B28C] border border-[#EFE8DD] dark:border-[#382F28] hover:bg-[#8B5E3C]/10 transition-all font-bold shadow-sm w-fit truncate max-w-full"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--admin-radius-control)] text-xs bg-[var(--admin-surface-subtle)] text-[var(--admin-text-heading)] border border-[var(--admin-border-subtle)] hover:bg-[var(--admin-accent-amber-soft)] transition-all font-bold w-fit truncate max-w-full"
               >
-                <Link className="w-3.5 h-3.5 shrink-0" />
+                <Link className="w-3.5 h-3.5 shrink-0 text-[var(--admin-accent-amber)]" />
                 <span className="truncate">{houseChannelName ?? channelName ?? 'ดูช่อง Discord'}</span>
               </a>
             )}
 
             {/* Date range display */}
-            <div className="space-y-1 text-muted-foreground text-[11px] font-medium pt-1 border-t border-border/40">
+            <div className="space-y-1 text-[var(--admin-text-muted)] text-xs font-medium pt-1.5 border-t border-[var(--admin-border-subtle)]">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1"><Calendar className="w-3 h-3 text-[#8C6239]" /> เริ่มต้น:</span>
-                <span className="font-semibold text-foreground">{formatDateThai(contract.start_at)}</span>
+                <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> เริ่มต้น:</span>
+                <span className="font-semibold text-[var(--admin-text-heading)]">{formatDateThai(contract.start_at)}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1"><Clock className="w-3 h-3 text-[#8C6239]" /> สิ้นสุด:</span>
-                <span className="font-semibold text-foreground">{contract.end_at ? formatDateThai(contract.end_at) : 'ถาวร/ไม่กำหนด'}</span>
+                <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> สิ้นสุด:</span>
+                <span className="font-semibold text-[var(--admin-text-heading)]">{contract.end_at ? formatDateThai(contract.end_at) : 'ถาวร/ไม่กำหนด'}</span>
               </div>
             </div>
 
@@ -1476,14 +1478,14 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
             {contract.end_at && (
               <div className="space-y-1.5 pt-1.5">
                 <div className="flex justify-between items-center text-xs font-semibold">
-                  <span className="text-muted-foreground flex items-center gap-1 text-[11px]">
-                    <Clock className="w-3 h-3 text-amber-500" /> เวลาคงเหลือ:
+                  <span className="text-[var(--admin-text-muted)] flex items-center gap-1 text-xs">
+                    <Clock className="w-3.5 h-3.5 text-[var(--admin-status-warning)]" /> เวลาคงเหลือ:
                   </span>
-                  <span className={cn('font-bold text-xs', isExpired ? 'text-red-500' : 'text-[#827160] dark:text-[#C5B4A5]')}>
+                  <span className={cn('font-bold text-xs', isExpired ? 'text-[var(--admin-status-danger)]' : 'text-[var(--admin-text-body)]')}>
                     {formatRemaining(contract.end_at)}
                   </span>
                 </div>
-                <div className="w-full bg-[#EFE8DD] dark:bg-[#302720] h-1.5 rounded-full overflow-hidden shadow-inner">
+                <div className="w-full bg-[var(--admin-surface-subtle)] h-1.5 rounded-full overflow-hidden">
                   <div
                     className={cn('h-full transition-all duration-500 rounded-full', progressBarColor)}
                     style={{ width: `${progressPercent}%` }}
@@ -1495,15 +1497,15 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
         </div>
 
         {/* Bottom Action Footer */}
-        <div className="space-y-2 pt-2 border-t border-[#F4EEE5] dark:border-[#2D2520]">
-          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-            <span>ผู้บันทึก: <strong className="text-foreground">{contract.operator_name ?? '—'}</strong></span>
+        <div className="space-y-2 pt-2 border-t border-[var(--admin-border-subtle)]">
+          <div className="flex items-center justify-between text-xs text-[var(--admin-text-muted)]">
+            <span>ผู้บันทึก: <strong className="text-[var(--admin-text-heading)]">{contract.operator_name ?? '—'}</strong></span>
             {contract.edit_log && contract.edit_log.length > 0 && (
               <button
                 onClick={() => onShowLogs(contract)}
-                className="flex items-center gap-1 text-[#8C6239] dark:text-[#B8956A] hover:underline font-bold"
+                className="flex items-center gap-1 text-[var(--admin-accent-amber)] hover:underline font-bold"
               >
-                <History className="w-3 h-3" />
+                <History className="w-3.5 h-3.5" />
                 ประวัติ ({contract.edit_log.length})
               </button>
             )}
@@ -1515,12 +1517,12 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-7 px-2.5 gap-1.5 border-purple-300 dark:border-purple-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-[11px] font-bold rounded-lg shadow-sm cursor-pointer"
+                  className="h-8 px-2.5 gap-1.5 border-purple-300 dark:border-purple-800 hover:bg-purple-500/10 text-purple-700 dark:text-purple-300 text-xs font-bold rounded-[var(--admin-radius-control)] cursor-pointer"
                   disabled={syncingRole}
                   onClick={handleSyncRole}
                   title="ซิงค์ยศกับ Discord ทันที (มอบยศถ้าสัญญาปกติ หรือถอดยศถ้าหมดอายุ)"
                 >
-                  <Shield className={cn('w-3 h-3 text-purple-600', syncingRole && 'animate-spin')} />
+                  <Shield className={cn('w-3.5 h-3.5', syncingRole && 'animate-spin')} />
                   {syncingRole ? 'กำลังซิงค์...' : 'ซิงค์ยศ'}
                 </Button>
               )}
@@ -1529,24 +1531,24 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-7 px-2 gap-1 border-rose-300 hover:bg-rose-50 text-rose-600 text-[11px] rounded-lg shadow-sm cursor-pointer"
+                  className="h-8 px-2.5 gap-1 border-[var(--admin-status-danger-border)] hover:bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger)] text-xs rounded-[var(--admin-radius-control)] cursor-pointer"
                   disabled={sending}
                   onClick={() => setNotifyOpen(true)}
                 >
-                  <Bell className={cn('w-3 h-3 text-rose-500', sending && 'animate-spin')} />
+                  <Bell className={cn('w-3.5 h-3.5', sending && 'animate-spin')} />
                   แจ้งเตือน
                 </Button>
               )}
             </div>
 
-            <div className="flex items-center gap-1 bg-[#FAF5EE] dark:bg-[#25201C] p-0.5 rounded-xl border border-[#EFE8DD] dark:border-[#382F28]">
+            <div className="flex items-center gap-1 bg-[var(--admin-surface-subtle)] p-0.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-subtle)]">
               <Button size="icon" variant="ghost"
-                className="h-7 w-7 text-muted-foreground hover:text-[#8C6239] hover:bg-white dark:hover:bg-[#1E1B18] rounded-lg cursor-pointer"
+                className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-amber)] hover:bg-[var(--admin-surface-card)] rounded-[var(--admin-radius-control)] cursor-pointer"
                 onClick={() => onEdit(contract)}>
                 <Edit2 className="w-3.5 h-3.5" />
               </Button>
               <Button size="icon" variant="ghost"
-                className="h-7 w-7 text-muted-foreground hover:text-red-600 hover:bg-white dark:hover:bg-[#1E1B18] rounded-lg cursor-pointer"
+                className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger)] hover:bg-[var(--admin-surface-card)] rounded-[var(--admin-radius-control)] cursor-pointer"
                 onClick={() => setDeleteOpen(true)}>
                 <X className="w-3.5 h-3.5" />
               </Button>
@@ -1556,47 +1558,40 @@ function ContractCard({ contract, memberProfiles, onEdit, onRefresh, onShowLogs 
       </div>
 
       {/* Delete confirm dialog */}
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent className="max-w-sm bg-[#FDFAF7] dark:bg-[#1A1816] border-2 border-[#F4EEE5] dark:border-[#2D2520] rounded-3xl p-6">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-600 font-bold text-base">
-              <AlertTriangle className="w-5 h-5" />
-              ยืนยันการลบสัญญา
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              การลบไม่สามารถย้อนกลับรายการได้
-            </DialogDescription>
-          </DialogHeader>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            คุณแน่ใจหรือไม่ว่าต้องการลบสัญญาเช่า <span className="font-bold text-foreground">{typeLabel}</span> ของ สมาชิก ID: <span className="font-mono text-foreground">{contract.member_id}</span>?
-            <br />
-            <span className="text-red-500 font-medium">คำเตือน: ข้อมูลและประวัติสัญญาจะถูกลบออกจากฐานข้อมูลทันที</span>
-          </p>
-          <DialogFooter className="gap-2 pt-2">
-            <Button variant="outline" onClick={() => setDeleteOpen(false)} disabled={deleting} className="rounded-xl border-[#EFE7DC]">ยกเลิก</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={deleting} className="rounded-xl">
-              {deleting && <Loader2 className="w-4 h-4 mr-1 animate-spin" />}ยืนยันการลบ
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AdminConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="ยืนยันการลบสัญญา"
+        description={
+          <>
+            คุณแน่ใจหรือไม่ว่าต้องการลบสัญญาเช่า <strong>{typeLabel}</strong> ของ สมาชิก ID:{' '}
+            <span className="font-mono font-semibold">{contract.member_id}</span>? ข้อมูลและประวัติสัญญาจะถูกลบออกจากฐานข้อมูลทันที
+          </>
+        }
+        confirmLabel="ยืนยันการลบ"
+        onConfirm={handleDelete}
+        loading={deleting}
+        variant="destructive"
+      />
 
       {/* Notify confirm dialog */}
       <Dialog open={notifyOpen} onOpenChange={setNotifyOpen}>
-        <DialogContent className="max-w-sm bg-[#FDFAF7] dark:bg-[#1A1816] border-2 border-[#F4EEE5] dark:border-[#2D2520] rounded-3xl p-6">
+        <DialogContent className="max-w-sm bg-[var(--admin-surface-section)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-modal)] p-6">
           <DialogHeader>
-            <DialogTitle className="text-base font-bold text-[#4E3F30] flex items-center gap-2">
-              <Bell className="w-4.5 h-4.5 text-rose-500" />
+            <DialogTitle className="text-base font-bold text-[var(--admin-text-heading)] flex items-center gap-2">
+              <Bell className="w-4 h-4 text-[var(--admin-status-danger)]" />
               ยืนยันการส่งข้อความแจ้งเตือน
             </DialogTitle>
-            <DialogDescription className="text-xs" />
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
+              ระบบจะส่งข้อความแจ้งเตือนไปยัง Discord ของสมาชิก
+            </DialogDescription>
           </DialogHeader>
-          <p className="text-xs text-[#827160] leading-relaxed">
+          <p className="text-xs text-[var(--admin-text-body)] leading-relaxed">
             ระบบจะส่งข้อความแจ้งเตือนสัญญาเช่าบ้านใกล้หมดอายุไปยัง สมาชิก ID: <span className="font-mono font-semibold">{contract.member_id}</span> ผ่านระบบแจ้งเตือนของ Discord
           </p>
           <DialogFooter className="gap-2 pt-2">
-            <Button variant="outline" onClick={() => setNotifyOpen(false)} className="rounded-xl border-[#EFE7DC]">ยกเลิก</Button>
-            <Button onClick={sendNotify} disabled={sending} className="bg-rose-500 hover:bg-rose-600 text-white rounded-xl">
+            <Button variant="outline" onClick={() => setNotifyOpen(false)} className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]">ยกเลิก</Button>
+            <Button variant="destructive" onClick={sendNotify} disabled={sending} className="h-9 rounded-[var(--admin-radius-control)]">
               {sending && <Loader2 className="w-4 h-4 mr-1 animate-spin" />}ส่งข้อความทันที
             </Button>
           </DialogFooter>
@@ -1718,8 +1713,8 @@ export function ContractsManagement() {
         className: 'bg-emerald-600 text-white',
       });
       fetchContracts();
-    } catch (e: any) {
-      toast({ title: 'เกิดข้อผิดพลาดในการตรวจสอบยศ', description: e.message, variant: 'destructive' });
+    } catch (e: unknown) {
+      toast({ title: 'เกิดข้อผิดพลาดในการตรวจสอบยศ', description: await getEdgeFunctionErrorMessage(e), variant: 'destructive' });
     } finally {
       setCleaningRoles(false);
     }
@@ -1735,8 +1730,8 @@ export function ContractsManagement() {
         description: data?.message || `ลบห้องที่หมดอายุเรียบร้อยแล้ว (${data?.deletedCount ?? 0} ห้อง)`,
       });
       fetchContracts();
-    } catch (e: any) {
-      toast({ title: 'เกิดข้อผิดพลาดในการตรวจสอบห้อง', description: e.message, variant: 'destructive' });
+    } catch (e: unknown) {
+      toast({ title: 'เกิดข้อผิดพลาดในการตรวจสอบห้อง', description: await getEdgeFunctionErrorMessage(e), variant: 'destructive' });
     } finally {
       setCleaningChannels(false);
     }
@@ -1804,86 +1799,95 @@ export function ContractsManagement() {
 
   return (
     <div className="space-y-5">
-      {/* ── Header Banner Card (Cozy Bear Cafe Style) ── */}
-      <div className="rounded-3xl bg-[#FDFAF7] dark:bg-[#1E1B18] border-2 border-[#F4EEE5] dark:border-[#382F28] p-6 shadow-sm hover:shadow transition-all duration-300">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 flex-wrap">
-          <div className="space-y-1">
-            <h2 className="text-xl font-bold text-[#4E3F30] dark:text-[#E8E1D9] flex items-center gap-2">
-              <span className="text-xl">📜</span>
+      {/* ── Header Banner ── */}
+      <div className="rounded-[var(--admin-radius-section)] bg-[var(--admin-surface-section)] border border-[var(--admin-border-default)] p-5 sm:p-6 shadow-sm">
+        <AdminToolbar
+          title={
+            <span className="flex items-center gap-2 text-lg sm:text-xl font-bold text-[var(--admin-text-heading)]">
+              <span>📜</span>
               ระบบจัดการสัญญาเช่า
-            </h2>
-            <p className="text-xs text-[#827160] dark:text-[#A89889]">
+            </span>
+          }
+          left={
+            <p className="text-xs text-[var(--admin-text-muted)] w-full">
               ลงทะเบียน ดูแล และบันทึกสัญญาเช่าบ้าน สัญญายศส่วนตัว ยศบูสต์ และโฆษณา
             </p>
-          </div>
-
-          <div className="flex items-center gap-2.5 flex-wrap self-stretch md:self-auto">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleCleanupExpiredAdChannels}
-              disabled={cleaningChannels}
-              className="gap-1.5 h-9 rounded-xl border-[#6366F1]/30 hover:bg-[#6366F1]/10 text-[#6366F1] dark:text-[#A5B4FC] font-bold cursor-pointer"
-              title="ตรวจและลบห้อง Discord โฆษณาที่ครบกำหนดเวลาแล้ว"
-            >
-              <Trash2 className={cn('w-3.5 h-3.5', cleaningChannels && 'animate-spin')} />
-              ลบห้องโฆษณาหมดอายุ
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleCleanupExpiredRoles}
-              disabled={cleaningRoles}
-              className="gap-1.5 h-9 rounded-xl border-purple-400/30 hover:bg-purple-500/10 text-purple-600 dark:text-purple-300 font-bold cursor-pointer"
-              title="ตรวจและถอดยศ Discord ของสัญญาเช่ายศส่วนตัวและยศบูสต์ที่หมดอายุแล้ว"
-            >
-              <Shield className={cn('w-3.5 h-3.5', cleaningRoles && 'animate-spin')} />
-              ถอดยศสัญญาหมดอายุ
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={fetchContracts}
-              disabled={loading}
-              className="gap-1.5 h-9 rounded-xl border-[#EFE7DC] text-[#827160] cursor-pointer"
-            >
-              <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
-              รีเฟรช
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => setAddOpen(true)}
-              className="gap-1.5 h-9 rounded-xl bg-[#8C6239] hover:bg-[#74502D] text-white font-medium cursor-pointer"
-            >
-              <Plus className="w-4 h-4 text-white" />
-              เพิ่มสัญญาใหม่
-            </Button>
-          </div>
-        </div>
+          }
+          actions={
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCleanupExpiredAdChannels}
+                disabled={cleaningChannels}
+                className="gap-1.5 h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-status-info-border)] hover:bg-[var(--admin-status-info-bg)] text-[var(--admin-status-info)] font-bold cursor-pointer"
+                title="ตรวจและลบห้อง Discord โฆษณาที่ครบกำหนดเวลาแล้ว"
+              >
+                <Trash2 className={cn('w-3.5 h-3.5', cleaningChannels && 'animate-spin')} />
+                ลบห้องโฆษณาหมดอายุ
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCleanupExpiredRoles}
+                disabled={cleaningRoles}
+                className="gap-1.5 h-9 rounded-[var(--admin-radius-control)] border-purple-400/30 hover:bg-purple-500/10 text-purple-600 dark:text-purple-300 font-bold cursor-pointer"
+                title="ตรวจและถอดยศ Discord ของสัญญาเช่ายศส่วนตัวและยศบูสต์ที่หมดอายุแล้ว"
+              >
+                <Shield className={cn('w-3.5 h-3.5', cleaningRoles && 'animate-spin')} />
+                ถอดยศสัญญาหมดอายุ
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={fetchContracts}
+                disabled={loading}
+                className="gap-1.5 h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-muted)] cursor-pointer"
+              >
+                <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+                รีเฟรช
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => setAddOpen(true)}
+                className="gap-1.5 h-9 rounded-[var(--admin-radius-control)] font-medium cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                เพิ่มสัญญาใหม่
+              </Button>
+            </div>
+          }
+        />
       </div>
 
       {/* ── Stats Panel (Interactive Quick Filters) ── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {([
-          { key: 'all', label: 'สัญญาทั้งหมด', count: contracts.length, color: 'bg-white dark:bg-[#1E1B18] text-[#4E3F30] dark:text-[#E8E1D9] border-[#F4EEE5] dark:border-[#2D2520] hover:border-[#DFD5C0]', activeBg: 'border-[#8C6239] bg-[#8C6239]/5 text-[#8C6239]', emoji: '📜' },
-          { key: 'house', label: 'สัญญาเช่าบ้าน', count: countByType.house, color: 'bg-white dark:bg-[#1E1B18] text-[#4E3F30] dark:text-[#E8E1D9] border-[#F4EEE5] dark:border-[#2D2520] hover:border-[#DFD5C0]', activeBg: 'border-[#8B5E3C] bg-[#8B5E3C]/5 text-[#8B5E3C]', emoji: '🏡' },
-          { key: 'personal_role', label: 'สัญญายศส่วนตัว', count: countByType.personal_role, color: 'bg-white dark:bg-[#1E1B18] text-[#4E3F30] dark:text-[#E8E1D9] border-[#F4EEE5] dark:border-[#2D2520] hover:border-[#DFD5C0]', activeBg: 'border-[#D97706] bg-[#D97706]/5 text-[#D97706]', emoji: '🏅' },
-          { key: 'boost_role', label: 'สัญญายศบูสต์', count: countByType.boost_role, color: 'bg-white dark:bg-[#1E1B18] text-[#4E3F30] dark:text-[#E8E1D9] border-[#F4EEE5] dark:border-[#2D2520] hover:border-[#DFD5C0]', activeBg: 'border-purple-500 bg-purple-500/5 text-purple-600', emoji: '🌸' },
-          { key: 'ad', label: 'สัญญาโฆษณา', count: countByType.ad, color: 'bg-white dark:bg-[#1E1B18] text-[#4E3F30] dark:text-[#E8E1D9] border-[#F4EEE5] dark:border-[#2D2520] hover:border-[#DFD5C0]', activeBg: 'border-[#6366F1] bg-[#6366F1]/5 text-[#6366F1]', emoji: '📢' },
-          { key: 'urgent', label: 'ใกล้หมดอายุ/หมดอายุ', count: urgentCount, color: 'bg-white dark:bg-[#1E1B18] text-[#C23B51] dark:text-red-400 border-[#F4EEE5] dark:border-[#2D2520] hover:border-red-200', activeBg: 'border-red-500 bg-red-500/5 text-red-600', emoji: '⚠️' },
-        ] as const).map(({ key, label, count, color, activeBg, emoji }) => {
+          { key: 'all', label: 'สัญญาทั้งหมด', count: contracts.length, isDanger: false, emoji: '📜' },
+          { key: 'house', label: 'สัญญาเช่าบ้าน', count: countByType.house, isDanger: false, emoji: '🏡' },
+          { key: 'personal_role', label: 'สัญญายศส่วนตัว', count: countByType.personal_role, isDanger: false, emoji: '🏅' },
+          { key: 'boost_role', label: 'สัญญายศบูสต์', count: countByType.boost_role, isDanger: false, emoji: '🌸' },
+          { key: 'ad', label: 'สัญญาโฆษณา', count: countByType.ad, isDanger: false, emoji: '📢' },
+          { key: 'urgent', label: 'ใกล้หมดอายุ/หมดอายุ', count: urgentCount, isDanger: true, emoji: '⚠️' },
+        ] as const).map(({ key, label, count, isDanger, emoji }) => {
           const isActive = filterType === key;
           return (
             <button
               key={key}
               onClick={() => { setFilterType(key); setPage(1); }}
               className={cn(
-                'rounded-2xl p-3.5 text-left transition-all border-2 flex flex-col gap-2 relative overflow-hidden shadow-sm hover:scale-[1.01] active:scale-[0.99] duration-200 cursor-pointer',
-                isActive ? activeBg : color
+                'rounded-[var(--admin-radius-card)] p-3.5 text-left transition-all border flex flex-col gap-2 relative overflow-hidden shadow-sm duration-150 cursor-pointer',
+                isActive
+                  ? isDanger
+                    ? 'border-[var(--admin-status-danger)] bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger)]'
+                    : 'border-[var(--admin-accent-amber)] bg-[var(--admin-accent-amber-soft)] text-[var(--admin-text-heading)]'
+                  : isDanger
+                    ? 'bg-[var(--admin-surface-card)] text-[var(--admin-status-danger)] border-[var(--admin-border-default)] hover:border-[var(--admin-status-danger-border)]'
+                    : 'bg-[var(--admin-surface-card)] text-[var(--admin-text-heading)] border-[var(--admin-border-default)] hover:border-[var(--admin-accent-amber)]/50'
               )}
             >
               <div className="flex items-center justify-between w-full">
-                <span className="text-[11px] font-bold tracking-tight opacity-75">{label}</span>
+                <span className="text-xs font-bold tracking-tight opacity-85">{label}</span>
                 <span className="text-base select-none shrink-0">{emoji}</span>
               </div>
               <p className="text-xl font-bold leading-none tracking-tight">{count}</p>
@@ -1893,94 +1897,81 @@ export function ContractsManagement() {
       </div>
 
       {/* ── Filters Bar ── */}
-      <div className="rounded-2xl bg-[#FAF6F0]/60 dark:bg-[#25201C]/40 p-4 border border-[#F0E8DC] dark:border-[#382F28] flex flex-wrap items-center gap-3">
-        {/* Search member & details */}
-        <div className="relative flex-1 min-w-[240px] max-w-sm">
-          <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
-          <Input
-            className="pl-9 h-9 text-xs bg-white dark:bg-[#1E1B18] border-[#EFE7DC] dark:border-[#3A322C] rounded-xl focus-visible:ring-[#8C6239]"
-            placeholder="ค้นหา ID, ชื่อผู้ใช้, ยศ, แพ็กเกจ..."
+      <AdminFilterBar
+        title="ค้นหาสัญญา"
+        hasActiveFilters={Boolean(hasFilter)}
+        onReset={clearFilters}
+        actions={
+          <AdminStatusBadge variant="neutral" size="sm">
+            ผลลัพธ์: {filtered.length} รายการ
+          </AdminStatusBadge>
+        }
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <AdminSearch
             value={searchMember}
-            onChange={e => setSearchMember(e.target.value)}
+            onChange={setSearchMember}
+            placeholder="ค้นหา ID, ชื่อผู้ใช้, ยศ, แพ็กเกจ..."
           />
-          {searchMember && (
-            <button onClick={() => setSearchMember('')} className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        {/* Search operator */}
-        <div className="relative flex-1 min-w-[140px] max-w-xs">
-          <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
-          <Input
-            className="pl-9 h-9 text-xs bg-white dark:bg-[#1E1B18] border-[#EFE7DC] dark:border-[#3A322C] rounded-xl focus-visible:ring-[#8C6239]"
-            placeholder="ค้นหาผู้ดำเนินการ..."
+          <AdminSearch
             value={searchOperator}
-            onChange={e => setSearchOperator(e.target.value)}
+            onChange={setSearchOperator}
+            placeholder="ค้นหาผู้ดำเนินการ..."
           />
-          {searchOperator && (
-            <button onClick={() => setSearchOperator('')} className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
         </div>
+      </AdminFilterBar>
 
-        {/* Clear all */}
-        {hasFilter && (
-          <button
-            onClick={clearFilters}
-            className="text-xs font-semibold text-[#8C6239] hover:underline flex items-center gap-1 transition-colors px-2 py-1 rounded-md cursor-pointer"
-          >
-            <X className="w-3 h-3" />ล้างตัวกรองทั้งหมด
-          </button>
-        )}
+      {/* ── Main List Panel ── */}
+      <AdminPageSection
+        icon={Home}
+        title="รายการสัญญาเช่า"
+        badge={<AdminStatusBadge variant="neutral" size="sm">{filtered.length} รายการ</AdminStatusBadge>}
+      >
+        {loading ? (
+          <AdminSkeletonCards count={6} />
+        ) : paginated.length === 0 ? (
+          <AdminEmptyState
+            icon={Home}
+            title="ไม่พบข้อมูลสัญญาที่ค้นหา"
+            description={hasFilter ? 'ลองปรับคำค้นหาหรือตัวกรองประเภทสัญญา' : 'ยังไม่มีข้อมูลสัญญาเช่าในระบบ'}
+            action={
+              hasFilter ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={clearFilters}
+                  className="h-8 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+                >
+                  ล้างตัวกรองทั้งหมด
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {paginated.map(c => (
+                <ContractCard
+                  key={c.id}
+                  contract={c}
+                  memberProfiles={memberProfiles}
+                  onEdit={setEditTarget}
+                  onRefresh={fetchContracts}
+                  onShowLogs={setSelectedLogContract}
+                />
+              ))}
+            </div>
 
-        {/* Result count */}
-        <span className="text-xs text-muted-foreground ml-auto font-medium">
-          ผลลัพธ์: {filtered.length} รายการ
-        </span>
-      </div>
-
-      {/* ── Main List Panel (Responsive Compact Grid) ── */}
-      {loading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 className="w-7 h-7 animate-spin text-[#8C6239]" />
-        </div>
-      ) : paginated.length === 0 ? (
-        <div className="text-center py-20 bg-white dark:bg-[#1E1B18] rounded-3xl border border-[#F4EEE5] text-muted-foreground text-xs font-semibold">
-          ไม่พบข้อมูลสัญญาที่ค้นหา
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {paginated.map(c => (
-            <ContractCard
-              key={c.id}
-              contract={c}
-              memberProfiles={memberProfiles}
-              onEdit={setEditTarget}
-              onRefresh={fetchContracts}
-              onShowLogs={setSelectedLogContract}
+            <AdminPagination
+              currentPage={page}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              totalItems={filtered.length}
+              itemLabel="รายการ"
             />
-          ))}
-        </div>
-      )}
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between pt-3 border-t border-[#F4EEE5] dark:border-[#2D2520]">
-          <p className="text-xs text-muted-foreground">
-            หน้า <span className="font-semibold text-foreground">{page}</span> / {totalPages}
-            <span className="ml-2 text-muted-foreground/60">({filtered.length} รายการ)</span>
-          </p>
-          <div className="flex gap-1.5">
-            <Button variant="outline" size="sm" onClick={() => setPage(1)} disabled={page <= 1} className="h-8 px-2.5 text-xs rounded-xl border-[#EFE7DC]">«</Button>
-            <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1} className="h-8 px-2.5 text-xs rounded-xl border-[#EFE7DC]">ก่อนหน้า</Button>
-            <Button variant="outline" size="sm" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="h-8 px-2.5 text-xs rounded-xl border-[#EFE7DC]">ถัดไป</Button>
-            <Button variant="outline" size="sm" onClick={() => setPage(totalPages)} disabled={page >= totalPages} className="h-8 px-2.5 text-xs rounded-xl border-[#EFE7DC]">»</Button>
           </div>
-        </div>
-      )}
+        )}
+      </AdminPageSection>
 
       {/* Add Dialog */}
       <AddDialog

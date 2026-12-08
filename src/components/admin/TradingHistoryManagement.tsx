@@ -3,8 +3,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { IconDisplay } from '@/components/bear-cafe/IconDisplay';
 import { cn, getOptimizedImageUrl } from '@/lib/utils';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -13,15 +11,31 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { RichSelect, type RichSelectItem } from '@/components/ui/rich-select';
+import {
+  AdminPageSection,
+  AdminToolbar,
+  AdminFilterBar,
+  AdminStatusBadge,
+  AdminPagination,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminSkeletonCards,
+} from '@/components/admin/ui';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { supabase } from '@/integrations/supabase/client';
-import { readFunctionsErrorPayload } from '@/lib/function-error';
+import { getEdgeFunctionErrorMessage } from '@/lib/edge-error';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/lib/auth-context';
 import { UserClickMenu } from '@/components/admin/UserClickMenu';
@@ -75,6 +89,7 @@ import {
   Check,
   FileText,
   Send,
+  Shield,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -113,7 +128,6 @@ const BILL_TYPE_RICH_OPTIONS: RichSelectItem[] = [
     badgeColor: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/25',
   },
 ];
-const DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/1410538470253793331/O1fVU-YMsPrHJNZao3NjbHlkxoutDbh29YA26A2Fb-t6fRZOCrjTjLlESZ4lQKP5cTMA';
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 const EDGE_SEND_TRADING_EMBED = `${SUPABASE_URL}/functions/v1/send-trading-embed`;
@@ -280,9 +294,6 @@ export function TradingHistoryManagement() {
   const [embedTarget, setEmbedTarget] = useState<UnifiedRecord | null>(null);
   const [isSendingEmbed, setIsSendingEmbed] = useState(false);
 
-  // Layout view settings: card view only
-  const layoutView: 'cozy' = 'cozy';
-
   // Case edit logs states
   const [isCaseLogsOpen, setIsCaseLogsOpen] = useState(false);
   const [caseLogsTarget, setCaseLogsTarget] = useState<UnifiedRecord | null>(null);
@@ -414,9 +425,17 @@ export function TradingHistoryManagement() {
   const [serviceQuery, setServiceQuery] = useState('');
   const [memberQuery, setMemberQuery] = useState('');
   const [recipientQuery, setRecipientQuery] = useState('');
+  const [productQuery, setProductQuery] = useState('');
   const [dateQuery, setDateQuery] = useState('');
   const [billTypeQuery, setBillTypeQuery] = useState('');
   const [selectedYear, setSelectedYear] = useState<string>(() => new Date().getFullYear().toString());
+
+  // If not owner, ensure activeTab is 'data'
+  useEffect(() => {
+    if (!user?.is_owner && activeTab === 'stats') {
+      setActiveTab('data');
+    }
+  }, [user?.is_owner, activeTab]);
 
   // ── Load webhook setting ──
   useEffect(() => {
@@ -925,8 +944,8 @@ export function TradingHistoryManagement() {
       const { error: itemsError } = await (supabase as any).from('purchase_items').insert(itemsPayload);
       if (itemsError) throw itemsError;
 
-      // 4. Discord webhook notification
-      if (webhookEnabled && DISCORD_WEBHOOK_URL) {
+      // 4. Discord notification via secure Supabase Edge Function (Never expose webhooks to client)
+      if (webhookEnabled) {
         const unixTime = Math.floor(Date.now() / 1000);
         const discordTimestamp = `<t:${unixTime}:F> (<t:${unixTime}:R>)`;
         const buyerId = user?.discord_id ?? 'Unknown';
@@ -939,14 +958,16 @@ export function TradingHistoryManagement() {
         const giftLine = recipientIdToInsert ? `\n- __\`ผู้รับ (ของขวัญ)\`__: <@${recipientIdToInsert}> - \`${recipientIdToInsert}\`` : '';
         const description = `## <:Service:1395695113258274887>︲__\` มีการส่งบิลใหม่! \`__\n<:line:1144701793989840997>\n- __\`ผู้ดำเนินการ\`__: <@${buyerId}>\n- __\`ผู้ซื้อ\`__: <@${newBill.memberId}> - \`${newBill.memberId}\`${giftLine}\n- __\`เวลา\`__: ${discordTimestamp}\n- __\`ยอดรวม\`__: ${computedTotalAmount} บาท\n- __\`ประเภทบิล\`__: ${billType}\n- __\`สินค้า\`__: ${productList}`.trim();
 
-        await fetch(DISCORD_WEBHOOK_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            username: '⊹ ꒰ แจ้งเตือนบิลใหม่ ꒱ 💸',
-            content: `<@${buyerId}> <@${newBill.memberId}>${recipientIdToInsert ? ` <@${recipientIdToInsert}>` : ''}`,
-            embeds: [{ description, color: 0xffdf8f, thumbnail: thumbnailUrl ? { url: thumbnailUrl } : undefined, image: imageUrls[0] ? { url: imageUrls[0] } : undefined }],
-          }),
+        supabase.functions.invoke('send-broadcast-test', {
+          body: {
+            channel_id: '1524124428454203553',
+            payload: {
+              content: `<@${buyerId}> <@${newBill.memberId}>${recipientIdToInsert ? ` <@${recipientIdToInsert}>` : ''}`,
+              embeds: [{ description, color: 0xffdf8f, thumbnail: thumbnailUrl ? { url: thumbnailUrl } : undefined, image: imageUrls[0] ? { url: imageUrls[0] } : undefined }],
+            },
+          },
+        }).catch((err) => {
+          console.warn('[TradingHistory] Notification error:', err);
         });
       }
 
@@ -1126,21 +1147,18 @@ export function TradingHistoryManagement() {
         },
       });
       if (error) {
-        const errorPayload = await readFunctionsErrorPayload(error);
-        const detailedMessage =
-          errorPayload?.message ||
-          errorPayload?.error ||
-          (errorPayload as any)?.details ||
-          error.message ||
-          'ส่ง embed ไม่สำเร็จ';
-        throw new Error(detailedMessage);
+        throw error;
       }
       if (data && data.ok === false) {
         throw new Error(data.message || data.error || 'ส่ง embed ไม่สำเร็จ');
       }
       toast({ title: 'ส่ง embed สำเร็จ', className: 'bg-success text-success-foreground' });
-    } catch (err: any) {
-      toast({ title: 'ส่ง embed ไม่สำเร็จ', description: err.message, variant: 'destructive' });
+    } catch (err: unknown) {
+      toast({
+        title: 'ส่ง embed ไม่สำเร็จ',
+        description: await getEdgeFunctionErrorMessage(err, 'ส่ง embed ไม่สำเร็จ'),
+        variant: 'destructive',
+      });
     } finally {
       setIsSendingEmbed(false);
       setEmbedTarget(null);
@@ -1164,14 +1182,25 @@ export function TradingHistoryManagement() {
       (r.recipient_id ?? '').toLowerCase().includes(recipientQuery.toLowerCase()) ||
       recResolved.name.toLowerCase().includes(recipientQuery.toLowerCase()) ||
       (recResolved.discord_username ?? '').toLowerCase().includes(recipientQuery.toLowerCase());
-    const typeMatch = !billTypeQuery.trim() || (r.type_bill ?? '').toLowerCase().includes(billTypeQuery.toLowerCase());
+    const typeMatch = !billTypeQuery.trim() || billTypeQuery === 'all' || (r.type_bill ?? '').toLowerCase().includes(billTypeQuery.toLowerCase());
+    const productMatch = !productQuery.trim() || (() => {
+      const q = productQuery.toLowerCase();
+      // Legacy item match
+      if (r.item && r.item.toLowerCase().includes(q)) return true;
+      // New purchase items match
+      if (r.purchase_items && r.purchase_items.some(it => 
+        (it.product_display_name && it.product_display_name.toLowerCase().includes(q)) ||
+        (it.product_id && it.product_id.toLowerCase().includes(q))
+      )) return true;
+      return false;
+    })();
     const dateMatch = !dateQuery || (() => {
       const d = parseTransactionDate(r.transaction_date);
       if (!d) return false;
       return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` === dateQuery;
     })();
-    return svcMatch && memMatch && recMatch && typeMatch && dateMatch;
-  }), [records, serviceQuery, memberQuery, recipientQuery, billTypeQuery, dateQuery, resolveDisplayName]);
+    return svcMatch && memMatch && recMatch && typeMatch && productMatch && dateMatch;
+  }), [records, serviceQuery, memberQuery, recipientQuery, billTypeQuery, productQuery, dateQuery, resolveDisplayName]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
   const paginatedRecords = useMemo(() => {
@@ -1419,20 +1448,72 @@ export function TradingHistoryManagement() {
         <div className="flex items-center gap-1.5 min-w-0">
           <Avatar className="w-5 h-5 shrink-0">
             <AvatarImage src={avatar ?? undefined} />
-            <AvatarFallback className="text-[10px] bg-muted"><User className="w-3 h-3" /></AvatarFallback>
+            <AvatarFallback className="text-xs bg-[var(--admin-surface-subtle)]"><User className="w-3 h-3" /></AvatarFallback>
           </Avatar>
           <div className="min-w-0 text-left">
             {discord_username ? (
               <>
-                <span className="text-xs font-semibold truncate block">{discord_username}</span>
-                <span className="text-[10px] text-muted-foreground truncate block">{name}</span>
+                <span className="text-xs font-semibold truncate block text-[var(--admin-text-heading)]">{discord_username}</span>
+                <span className="text-xs text-[var(--admin-text-muted)] truncate block">{name}</span>
               </>
             ) : (
-              <span className="text-xs font-medium truncate block">{name}</span>
+              <span className="text-xs font-medium truncate block text-[var(--admin-text-heading)]">{name}</span>
             )}
           </div>
         </div>
       </UserClickMenu>
+    );
+  };
+
+  const CardUserTile = ({
+    id,
+    label,
+    role = 'buyer',
+  }: {
+    id: string;
+    label: string;
+    role?: 'staff' | 'buyer' | 'recipient';
+  }) => {
+    const { name, discord_username, nickname, avatar, discord_id, hasRealProfile } = resolveDisplayName(id);
+    return (
+      <div className="flex items-center gap-2 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] p-2">
+        <Avatar className="h-7 w-7 shrink-0">
+          {avatar && <AvatarImage src={avatar} />}
+          <AvatarFallback
+            className={cn(
+              'text-xs',
+              role === 'staff'
+                ? 'bg-[var(--admin-accent-primary)]/10 text-[var(--admin-accent-primary)]'
+                : role === 'recipient'
+                ? 'bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)]'
+                : 'bg-[var(--admin-accent-amber-soft)] text-[var(--admin-accent-amber)]'
+            )}
+          >
+            {role === 'staff' ? <Shield className="h-3.5 w-3.5" /> : role === 'recipient' ? <Gift className="h-3.5 w-3.5" /> : <User className="h-3.5 w-3.5" />}
+          </AvatarFallback>
+        </Avatar>
+        <UserClickMenu
+          user={{
+            discord_id: discord_id || id,
+            username: hasRealProfile ? name : null,
+            discord_username,
+            nickname,
+          }}
+          className="min-w-0 flex-1 hover:underline underline-offset-2 decoration-dotted"
+        >
+          <div className="min-w-0 text-left">
+            <p className="text-xs text-[var(--admin-text-muted)] leading-none mb-0.5">{label}</p>
+            {discord_username ? (
+              <>
+                <p className="text-xs font-semibold truncate text-[var(--admin-text-heading)]">{discord_username}</p>
+                <p className="text-xs text-[var(--admin-text-muted)] truncate">{name}</p>
+              </>
+            ) : (
+              <p className="text-xs font-medium truncate text-[var(--admin-text-heading)]">{name}</p>
+            )}
+          </div>
+        </UserClickMenu>
+      </div>
     );
   };
 
@@ -1450,82 +1531,120 @@ export function TradingHistoryManagement() {
   if (loading && records.length === 0) {
     return (
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold">ประวัติการซื้อขาย</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Card key={i}><CardContent className="p-4 space-y-3">
-              <Skeleton className="h-4 w-3/4" /><Skeleton className="h-3 w-1/2" /><Skeleton className="h-3 w-full" /><Skeleton className="h-8 w-24" />
-            </CardContent></Card>
-          ))}
-        </div>
+        <AdminToolbar title="ประวัติการซื้อขาย" />
+        <AdminSkeletonCards count={6} />
       </div>
     );
   }
   if (error && records.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-4 py-16 text-center">
-        <AlertTriangle className="h-12 w-12 text-destructive" />
-        <p className="text-lg font-medium">ไม่สามารถโหลดข้อมูลได้</p>
-        <p className="text-sm text-muted-foreground">{error}</p>
-        <Button onClick={fetchData} variant="outline" className="gap-2"><RefreshCw className="h-4 w-4" /> ลองใหม่</Button>
-      </div>
+      <AdminEmptyState
+        icon={AlertTriangle}
+        title="ไม่สามารถโหลดข้อมูลได้"
+        description={error}
+        action={
+          <Button
+            onClick={fetchData}
+            variant="outline"
+            className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] gap-2"
+          >
+            <RefreshCw className="h-4 w-4" /> ลองใหม่
+          </Button>
+        }
+      />
     );
   }
+
+  const hasActiveFilters = Boolean(
+    productQuery.trim() ||
+    memberQuery.trim() ||
+    recipientQuery.trim() ||
+    serviceQuery.trim() ||
+    billTypeQuery.trim() ||
+    dateQuery,
+  );
+
+  const resetFilters = () => {
+    setProductQuery('');
+    setMemberQuery('');
+    setRecipientQuery('');
+    setServiceQuery('');
+    setBillTypeQuery('');
+    setDateQuery('');
+    setCurrentPage(1);
+  };
 
   // ── JSX ──
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <h2 className="text-lg font-semibold">ประวัติการซื้อขาย</h2>
-          <Badge variant="secondary" className="gap-1.5 font-normal text-xs h-6">
-            <RefreshCw className="h-3 w-3 animate-spin text-muted-foreground" /> อัปเดตอัตโนมัติ
-          </Badge>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="text-xs text-muted-foreground mr-2 hidden sm:block">{filteredRecords.length} รายการ</div>
-          {user?.is_owner && (
-            <div className="flex items-center gap-2 mr-2 border-r pr-4">
-              <Switch checked={webhookEnabled} onCheckedChange={toggleWebhook} id="webhook-toggle" />
-              <Label htmlFor="webhook-toggle" className="text-xs flex items-center gap-1 cursor-pointer select-none">
-                {webhookEnabled ? <Bell className="h-3 w-3 text-success" /> : <BellOff className="h-3 w-3 text-muted-foreground" />} แจ้งเตือน Discord
-              </Label>
-            </div>
-          )}
-          {/* Create Bill Dialog */}
-          <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" className="gap-1 bg-primary hover:bg-primary/90"><Plus className="h-4 w-4" /> สร้างบิลใหม่</Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-4xl max-h-[95vh] overflow-y-auto rounded-2xl">
+      <AdminToolbar
+        title="ประวัติการซื้อขาย"
+        badge={
+          <AdminStatusBadge
+            variant="info"
+            icon={<RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />}
+            size="sm"
+          >
+            อัปเดตอัตโนมัติ
+          </AdminStatusBadge>
+        }
+        actions={
+          <>
+            <span className="text-xs font-medium text-[var(--admin-text-muted)] mr-1 hidden sm:inline">
+              {filteredRecords.length.toLocaleString('th-TH')} รายการ
+            </span>
+            {user?.is_owner && (
+              <div className="flex items-center gap-2 mr-1 border-r border-[var(--admin-border-subtle)] pr-3">
+                <Switch checked={webhookEnabled} onCheckedChange={toggleWebhook} id="webhook-toggle" />
+                <Label htmlFor="webhook-toggle" className="text-xs flex items-center gap-1.5 cursor-pointer select-none text-[var(--admin-text-body)]">
+                  {webhookEnabled ? <Bell className="h-3.5 w-3.5 text-[var(--admin-status-success)]" /> : <BellOff className="h-3.5 w-3.5 text-[var(--admin-text-muted)]" />}
+                  แจ้งเตือน Discord
+                </Label>
+              </div>
+            )}
+            {/* Create Bill Trigger */}
+            <Button
+              size="sm"
+              onClick={() => setIsAddDialogOpen(true)}
+              className="h-9 px-3.5 rounded-[var(--admin-radius-control)] gap-2 text-sm font-medium"
+            >
+              <Plus className="h-4 w-4" /> สร้างบิลใหม่
+            </Button>
+          </>
+        }
+      />
+
+      {/* Create Bill Dialog */}
+      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <DialogContent className="max-w-4xl max-h-[95vh] overflow-y-auto rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
               <DialogHeader>
-                <DialogTitle className="text-lg font-bold flex items-center gap-2">
-                  <ShoppingCart className="w-5 h-5 text-primary" />
+                <DialogTitle className="text-lg font-bold flex items-center gap-2 text-[var(--admin-text-heading)]">
+                  <ShoppingCart className="w-5 h-5 text-[var(--admin-accent-amber)]" />
                   สร้างบิลใหม่
                 </DialogTitle>
-                <DialogDescription>บันทึกการขายเข้าระบบใหม่ (orders + purchase_items)</DialogDescription>
+                <DialogDescription className="text-xs text-[var(--admin-text-muted)]">บันทึกการขายเข้าระบบใหม่ (orders + purchase_items)</DialogDescription>
               </DialogHeader>
 
               <div className="space-y-5 py-2">
                 {/* Member / purchase type / date / bill type */}
-                <div className="space-y-4 bg-muted/30 p-4 rounded-2xl border border-border/40 shadow-sm">
+                <div className="space-y-4 bg-[var(--admin-surface-subtle)]/50 p-4 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-subtle)] shadow-xs">
                   {/* Header Row: Title & Segmented Purchase Type Toggle */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-border/20">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-[var(--admin-border-subtle)]">
                     <div className="flex items-center gap-2">
-                      <CreditCard className="w-4 h-4 text-primary" />
-                      <span className="text-xs font-bold text-foreground">ข้อมูลการชำระเงิน & รูปแบบบิล</span>
+                      <CreditCard className="w-4 h-4 text-[var(--admin-accent-amber)]" />
+                      <span className="text-xs font-bold text-[var(--admin-text-heading)]">ข้อมูลการชำระเงิน & รูปแบบบิล</span>
                     </div>
 
-                    <div className="flex items-center gap-1 bg-muted/80 p-1 rounded-xl border border-border/40 self-start sm:self-auto">
+                    <div className="flex items-center gap-1 bg-[var(--admin-surface-card)] p-1 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)] self-start sm:self-auto flex-wrap">
                       <button
                         type="button"
                         onClick={() => setNewBill(p => ({ ...p, purchaseType: 'self' }))}
                         className={cn(
-                          'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+                          'flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--admin-radius-control)] text-xs font-semibold transition-colors duration-150',
                           newBill.purchaseType === 'self'
-                            ? 'bg-primary text-primary-foreground shadow-sm font-bold'
-                            : 'text-muted-foreground hover:text-foreground'
+                            ? 'bg-primary text-primary-foreground shadow-xs font-bold'
+                            : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-body)]'
                         )}
                       >
                         <User className="w-3.5 h-3.5" />
@@ -1535,10 +1654,10 @@ export function TradingHistoryManagement() {
                         type="button"
                         onClick={() => setNewBill(p => ({ ...p, purchaseType: 'gift' }))}
                         className={cn(
-                          'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+                          'flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--admin-radius-control)] text-xs font-semibold transition-colors duration-150',
                           newBill.purchaseType === 'gift'
-                            ? 'bg-primary text-primary-foreground shadow-sm font-bold'
-                            : 'text-muted-foreground hover:text-foreground'
+                            ? 'bg-primary text-primary-foreground shadow-xs font-bold'
+                            : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-body)]'
                         )}
                       >
                         <Gift className="w-3.5 h-3.5" />
@@ -1548,10 +1667,10 @@ export function TradingHistoryManagement() {
                         type="button"
                         onClick={() => setNewBill(p => ({ ...p, purchaseType: 'ticket_notice' }))}
                         className={cn(
-                          'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+                          'flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--admin-radius-control)] text-xs font-semibold transition-colors duration-150',
                           newBill.purchaseType === 'ticket_notice'
-                            ? 'bg-primary text-primary-foreground shadow-sm font-bold'
-                            : 'text-muted-foreground hover:text-foreground'
+                            ? 'bg-primary text-primary-foreground shadow-xs font-bold'
+                            : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-body)]'
                         )}
                       >
                         <Send className="w-3.5 h-3.5" />
@@ -1563,99 +1682,100 @@ export function TradingHistoryManagement() {
                   {newBill.purchaseType === 'ticket_notice' ? (
                     <div className="space-y-4 pt-2">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <Label htmlFor="ticketMemberId" className="text-xs font-semibold flex items-center gap-1 text-foreground/90">
-                            <User className="w-3.5 h-3.5 text-primary" /> Member ID (ผู้เปิดตั๋ว) *
+                        <div className="space-y-1.5">
+                          <Label htmlFor="ticketMemberId" className="text-xs font-semibold flex items-center gap-1.5 text-[var(--admin-text-body)]">
+                            <User className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> Member ID (ผู้เปิดตั๋ว) *
                           </Label>
                           <Input
                             id="ticketMemberId"
                             value={newBill.memberId}
                             onChange={e => setNewBill(p => ({ ...p, memberId: e.target.value }))}
                             placeholder="Discord ID ของสมาชิก (เช่น 123456789012345678)"
-                            className="h-9 text-xs rounded-xl bg-background border-border/50 focus:ring-primary/20"
+                            className="h-9 text-sm rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                           />
                         </div>
-                        <div className="space-y-1">
-                          <Label htmlFor="ticketChannelId" className="text-xs font-semibold flex items-center gap-1 text-foreground/90">
-                            <Send className="w-3.5 h-3.5 text-primary" /> Channel ID (ห้องตั๋วสำหรับปุ่มลิงก์) *
+                        <div className="space-y-1.5">
+                          <Label htmlFor="ticketChannelId" className="text-xs font-semibold flex items-center gap-1.5 text-[var(--admin-text-body)]">
+                            <Send className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> Channel ID (ห้องตั๋วสำหรับปุ่มลิงก์) *
                           </Label>
                           <Input
                             id="ticketChannelId"
                             value={ticketNoticeChannelId}
                             onChange={e => setTicketNoticeChannelId(e.target.value)}
                             placeholder="Channel ID หรือลิงก์ห้องตั๋ว Discord"
-                            className="h-9 text-xs rounded-xl bg-background border-border/50 focus:ring-primary/20"
+                            className="h-9 text-sm rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                           />
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-border/50 bg-muted/30 p-3 space-y-2 text-xs">
-                        <p className="font-semibold text-foreground/90 flex items-center gap-1.5">
-                          <Send className="w-3.5 h-3.5 text-primary" /> ตัวอย่างข้อความที่จะส่ง (จากเซอร์วิส):
+                      <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-3.5 space-y-2 text-xs">
+                        <p className="font-semibold text-[var(--admin-text-body)] flex items-center gap-1.5">
+                          <Send className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> ตัวอย่างข้อความที่จะส่ง (จากเซอร์วิส):
                         </p>
-                        <div className="bg-background/80 rounded-lg p-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground border border-border/40 space-y-1">
-                          <p className="text-[10px] text-muted-foreground/70">[🖼️ แบนเนอร์ Ticket Notice]</p>
-                          <p className="font-bold text-foreground">## &lt;a:bearg11:1396016056035840140&gt;︲__` 𝖭𝗈𝗍𝗂𝖼𝖾 ₊ จากเซอร์วิส 𓂃 `__</p>
-                          <p className="text-[10px] text-muted-foreground">-# ตอนนี้สมาชิกทำการเปิดห้องตั๋วไว้ รบกวนทำรายการให้เรียบร้อยตามข้อมูลด้านล่างด้วยค่ะ &lt;:cuteplant:1152834055528783872&gt;</p>
-                          <div className="pt-1 text-foreground/80">
+                        <div className="bg-[var(--admin-surface-subtle)]/50 rounded-[var(--admin-radius-control)] p-3 font-mono text-xs leading-relaxed text-[var(--admin-text-muted)] border border-[var(--admin-border-subtle)] space-y-1">
+                          <p className="text-xs text-[var(--admin-text-muted)]">[🖼️ แบนเนอร์ Ticket Notice]</p>
+                          <p className="font-bold text-[var(--admin-text-body)]">## &lt;a:bearg11:1396016056035840140&gt;︲__` 𝖭𝗈𝗍𝗂𝖼𝖾 ₊ จากเซอร์วิส 𓂃 `__</p>
+                          <p className="text-xs text-[var(--admin-text-muted)]">-# ตอนนี้สมาชิกทำการเปิดห้องตั๋วไว้ รบกวนทำรายการให้เรียบร้อยตามข้อมูลด้านล่างด้วยค่ะ &lt;:cuteplant:1152834055528783872&gt;</p>
+                          <div className="pt-1 text-[var(--admin-text-body)]">
                             <p>- **` 📌 รายละเอียด `** *!*</p>
                             <p>&gt;&gt;&gt; (👤)︰&lt;@{newBill.memberId || 'memberID'}&gt; — {newBill.memberId || 'memberID'}</p>
                             <p>(&lt;a:7596clock:1160230591892029510&gt;)︰&lt;t:อีก 24 ชม.:f&gt; (&lt;t:อีก 24 ชม.:R&gt;)</p>
-                            <p className="text-primary mt-1">🔘 [ ปุ่ม: ︲คลิกไปที่ห้อง ]</p>
+                            <p className="text-[var(--admin-accent-amber)] mt-1">🔘 [ ปุ่ม: ︲คลิกไปที่ห้อง ]</p>
                           </div>
                         </div>
                       </div>
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    <div className="space-y-1">
-                      <Label htmlFor="memberId" className="text-xs font-semibold flex items-center gap-1 text-foreground/90">
-                        <User className="w-3.5 h-3.5 text-primary" /> Member ID (ผู้ซื้อ) *
+                    <div className="space-y-1.5">
+                      <Label htmlFor="memberId" className="text-xs font-semibold flex items-center gap-1.5 text-[var(--admin-text-body)]">
+                        <User className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> Member ID (ผู้ซื้อ) *
                       </Label>
                       <Input
                         id="memberId"
                         value={newBill.memberId}
                         onChange={e => setNewBill(p => ({ ...p, memberId: e.target.value }))}
                         placeholder="Discord ID ผู้โอนเงิน"
-                        className="h-9 text-xs rounded-xl bg-background border-border/50 focus:ring-primary/20"
+                        className="h-9 text-sm rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                       />
                     </div>
 
                     {newBill.purchaseType === 'gift' && (
-                      <div className="space-y-1">
-                        <Label htmlFor="recipientId" className="text-xs font-semibold flex items-center gap-1 text-foreground/90">
-                          <User className="w-3.5 h-3.5 text-primary" /> Member ID (ผู้รับ) *
+                      <div className="space-y-1.5">
+                        <Label htmlFor="recipientId" className="text-xs font-semibold flex items-center gap-1.5 text-[var(--admin-text-body)]">
+                          <User className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> Member ID (ผู้รับ) *
                         </Label>
                         <Input
                           id="recipientId"
                           value={newBill.recipientId}
                           onChange={e => setNewBill(p => ({ ...p, recipientId: e.target.value }))}
                           placeholder="Discord ID ของผู้รับ"
-                          className="h-9 text-xs rounded-xl bg-background border-border/50 focus:ring-primary/20"
+                          className="h-9 text-sm rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                         />
                       </div>
                     )}
 
-                    <div className="space-y-1">
-                      <Label htmlFor="txDate" className="text-xs font-semibold flex items-center gap-1 text-foreground/90">
-                        <Calendar className="w-3.5 h-3.5 text-primary" /> วันทำรายการ *
+                    <div className="space-y-1.5">
+                      <Label htmlFor="txDate" className="text-xs font-semibold flex items-center gap-1.5 text-[var(--admin-text-body)]">
+                        <Calendar className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> วันทำรายการ *
                       </Label>
                       <DatePicker
                         value={newBill.transactionDate}
                         onChange={date => setNewBill(p => ({ ...p, transactionDate: date }))}
+                        className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                       />
                     </div>
 
-                    <div className="space-y-1">
-                      <Label className="text-xs font-semibold flex items-center gap-1 text-foreground/90">
-                        <CreditCard className="w-3.5 h-3.5 text-primary" /> ประเภทบิล
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold flex items-center gap-1.5 text-[var(--admin-text-body)]">
+                        <CreditCard className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> ประเภทบิล
                       </Label>
                       <RichSelect
                         data={BILL_TYPE_RICH_OPTIONS}
                         value={newBill.billType}
                         onValueChange={v => setNewBill(p => ({ ...p, billType: v }))}
                         placeholder="เลือกประเภทบิล..."
-                        triggerClassName="h-9 text-xs rounded-xl bg-background border-border/50"
+                        triggerClassName="h-9 text-sm rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                       />
                     </div>
                   </div>
@@ -1667,25 +1787,26 @@ export function TradingHistoryManagement() {
                 {/* 2-Column Grid: Catalog vs Shopping Cart */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* Left Column: Product Catalog */}
-                  <div className="flex flex-col border rounded-2xl p-4 bg-muted/20 h-[380px]">
+                  <div className="flex flex-col border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] p-4 bg-[var(--admin-surface-subtle)]/40 h-[380px]">
                     <div className="flex flex-col gap-2 mb-3 shrink-0">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        <Package className="w-3.5 h-3.5 text-primary" /> เลือกสินค้าใส่ตะกร้า
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--admin-text-muted)] flex items-center gap-1.5">
+                        <Package className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> เลือกสินค้าใส่ตะกร้า
                       </h3>
                       <div className="relative">
-                        <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--admin-text-muted)] pointer-events-none" />
                         <Input
                           value={catalogSearch}
                           onChange={(e) => setCatalogSearch(e.target.value)}
                           placeholder="ค้นหาชื่อสินค้า..."
-                          className="pl-8 h-7 text-xs rounded-xl bg-card border-border/40 focus:ring-primary/20"
+                          className="!pl-9 !pr-8 h-9 text-sm rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                         />
                         {catalogSearch && (
                           <button
+                            type="button"
                             onClick={() => setCatalogSearch('')}
-                            className="absolute right-2.5 top-2 text-muted-foreground hover:text-foreground"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 flex items-center justify-center rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-body)]"
                           >
-                            <X className="h-3 w-3" />
+                            <X className="h-3.5 w-3.5" />
                           </button>
                         )}
                       </div>
@@ -1694,9 +1815,9 @@ export function TradingHistoryManagement() {
                     <div className="flex-1 overflow-y-auto space-y-4 pr-1">
                       {/* Class Roles Section */}
                       <div className="space-y-2">
-                        <h4 className="text-[10px] font-bold text-muted-foreground/80 uppercase tracking-wide">คลาสเรียน (ยศหลัก — เลือกได้สูงสุด 1 คลาส)</h4>
+                        <h4 className="text-xs font-semibold text-[var(--admin-text-muted)]">คลาสเรียน (ยศหลัก — เลือกได้สูงสุด 1 คลาส)</h4>
                         {classItems.length === 0 ? (
-                          <p className="text-xs text-muted-foreground italic pl-1">ไม่มีสินค้าประเภทคลาสเรียน</p>
+                          <p className="text-xs text-[var(--admin-text-muted)] italic pl-1">ไม่มีสินค้าประเภทคลาสเรียน</p>
                         ) : (
                           <div className="flex flex-col gap-1.5">
                             {classItems.map(p => {
@@ -1708,23 +1829,23 @@ export function TradingHistoryManagement() {
                                   type="button"
                                   onClick={() => handleSelectClassItem(p.id)}
                                   className={cn(
-                                    'w-full flex items-center justify-between p-2.5 rounded-xl border text-left text-xs transition-all hover:scale-[1.005] active:scale-[0.995]',
+                                    'w-full flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] border text-left text-xs transition-colors duration-150',
                                     isAdded
-                                      ? 'bg-primary/10 border-primary/50 ring-1 ring-primary/20'
-                                      : 'bg-card border-border/40 hover:bg-muted/40'
+                                      ? 'bg-[var(--admin-accent-amber-soft)] border-[var(--admin-accent-amber)]/60'
+                                      : 'bg-[var(--admin-surface-card)] border-[var(--admin-border-subtle)] hover:bg-[var(--admin-surface-subtle)]/50'
                                   )}
                                 >
                                   <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-6 h-6 rounded-lg bg-secondary/50 flex items-center justify-center border border-border/40 shrink-0">
+                                    <div className="w-6 h-6 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] flex items-center justify-center border border-[var(--admin-border-subtle)] shrink-0">
                                       {role?.emoji ? (
                                         <IconDisplay icon={role.emoji} fallback="🎭" size="sm" />
                                       ) : (
-                                        <Package className="w-3.5 h-3.5 text-muted-foreground" />
+                                        <Package className="w-3.5 h-3.5 text-[var(--admin-text-muted)]" />
                                       )}
                                     </div>
-                                    <span className="font-medium text-foreground truncate">{p.display_name}</span>
+                                    <span className="font-medium text-[var(--admin-text-body)] truncate">{p.display_name}</span>
                                   </div>
-                                  <span className="font-bold text-primary shrink-0 ml-2">฿{p.current_price?.toLocaleString() ?? 0}</span>
+                                  <span className="font-bold text-[var(--admin-text-heading)] shrink-0 ml-2">฿{p.current_price?.toLocaleString() ?? 0}</span>
                                 </button>
                               );
                             })}
@@ -1734,9 +1855,9 @@ export function TradingHistoryManagement() {
 
                       {/* Other Items Section */}
                       <div className="space-y-2">
-                        <h4 className="text-[10px] font-bold text-muted-foreground/80 uppercase tracking-wide font-semibold">ยศตกแต่ง / ของแถม / บริการอื่น ๆ</h4>
+                        <h4 className="text-xs font-semibold text-[var(--admin-text-muted)]">ยศตกแต่ง / ของแถม / บริการอื่น ๆ</h4>
                         {otherItems.length === 0 ? (
-                          <p className="text-xs text-muted-foreground italic pl-1">ไม่มีสินค้าอื่นที่เปิดขายอยู่</p>
+                          <p className="text-xs text-[var(--admin-text-muted)] italic pl-1">ไม่มีสินค้าอื่นที่เปิดขายอยู่</p>
                         ) : (
                           <div className="flex flex-col gap-1.5">
                             {otherItems.map(p => {
@@ -1748,23 +1869,23 @@ export function TradingHistoryManagement() {
                                   type="button"
                                   onClick={() => isAdded ? handleRemoveOtherItem(p.id) : handleAddOtherItem(p.id)}
                                   className={cn(
-                                    'w-full flex items-center justify-between p-2.5 rounded-xl border text-left text-xs transition-all hover:scale-[1.005] active:scale-[0.995]',
+                                    'w-full flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] border text-left text-xs transition-colors duration-150',
                                     isAdded
-                                      ? 'bg-primary/10 border-primary/50 ring-1 ring-primary/20'
-                                      : 'bg-card border-border/40 hover:bg-muted/40'
+                                      ? 'bg-[var(--admin-accent-amber-soft)] border-[var(--admin-accent-amber)]/60'
+                                      : 'bg-[var(--admin-surface-card)] border-[var(--admin-border-subtle)] hover:bg-[var(--admin-surface-subtle)]/50'
                                   )}
                                 >
                                   <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-6 h-6 rounded-lg bg-secondary/50 flex items-center justify-center border border-border/40 shrink-0">
+                                    <div className="w-6 h-6 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] flex items-center justify-center border border-[var(--admin-border-subtle)] shrink-0">
                                       {role?.emoji ? (
                                         <IconDisplay icon={role.emoji} fallback="🎭" size="sm" />
                                       ) : (
-                                        <Package className="w-3.5 h-3.5 text-muted-foreground" />
+                                        <Package className="w-3.5 h-3.5 text-[var(--admin-text-muted)]" />
                                       )}
                                     </div>
-                                    <span className="font-medium text-foreground truncate">{p.display_name}</span>
+                                    <span className="font-medium text-[var(--admin-text-body)] truncate">{p.display_name}</span>
                                   </div>
-                                  <span className="font-bold text-primary shrink-0 ml-2">฿{p.current_price?.toLocaleString() ?? 0}</span>
+                                  <span className="font-bold text-[var(--admin-text-heading)] shrink-0 ml-2">฿{p.current_price?.toLocaleString() ?? 0}</span>
                                 </button>
                               );
                             })}
@@ -1775,15 +1896,15 @@ export function TradingHistoryManagement() {
                   </div>
 
                   {/* Right Column: Shopping Cart & Price Details */}
-                  <div className="flex flex-col border rounded-2xl p-4 bg-muted/20 h-[380px]">
-                    <h3 className="text-xs font-bold mb-3 uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 shrink-0">
-                      <ShoppingCart className="w-3.5 h-3.5 text-primary" /> ตะกร้าสินค้า ({allSelectedItems.length})
+                  <div className="flex flex-col border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] p-4 bg-[var(--admin-surface-subtle)]/40 h-[380px]">
+                    <h3 className="text-xs font-bold mb-3 uppercase tracking-wider text-[var(--admin-text-muted)] flex items-center gap-1.5 shrink-0">
+                      <ShoppingCart className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> ตะกร้าสินค้า ({allSelectedItems.length})
                     </h3>
 
                     <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-0">
                       {allSelectedItems.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center h-full text-muted-foreground text-xs py-10">
-                          <ShoppingCart className="w-8 h-8 opacity-20 mb-2" />
+                        <div className="flex flex-col items-center justify-center h-full text-[var(--admin-text-muted)] text-xs py-10">
+                          <ShoppingCart className="w-8 h-8 opacity-25 mb-2" />
                           <span>ไม่มีสินค้าในตะกร้า</span>
                         </div>
                       ) : (
@@ -1792,59 +1913,59 @@ export function TradingHistoryManagement() {
                           const role = catProduct?.role_id ? discordRolesMap.get(catProduct.role_id) : null;
                           const which = item.product_type === 'class_role' ? 'class' : 'other';
                           return (
-                            <div key={item.product_id} className="p-3 bg-card border border-border/40 rounded-xl space-y-2 relative shadow-sm">
+                            <div key={item.product_id} className="p-3 bg-[var(--admin-surface-card)] border border-[var(--admin-border-subtle)] rounded-[var(--admin-radius-control)] space-y-2 relative shadow-xs">
                               <div className="flex items-start justify-between gap-2 min-w-0">
                                 <div className="flex items-center gap-2 min-w-0">
-                                  <div className="w-5 h-5 rounded bg-secondary/50 flex items-center justify-center border border-border/40 shrink-0">
+                                  <div className="w-5 h-5 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] flex items-center justify-center border border-[var(--admin-border-subtle)] shrink-0">
                                     {role?.emoji ? (
                                       <IconDisplay icon={role.emoji} fallback="🎭" size="xs" />
                                     ) : (
-                                      <Package className="w-3.5 h-3.5 text-muted-foreground" />
+                                      <Package className="w-3.5 h-3.5 text-[var(--admin-text-muted)]" />
                                     )}
                                   </div>
-                                  <span className="text-xs font-bold truncate text-foreground">{item.display_name}</span>
+                                  <span className="text-xs font-bold truncate text-[var(--admin-text-body)]">{item.display_name}</span>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => which === 'class' ? setSelectedClassItem(null) : handleRemoveOtherItem(item.product_id)}
-                                  className="text-muted-foreground hover:text-destructive shrink-0"
+                                  className="text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger)] shrink-0"
                                 >
                                   <X className="h-3.5 w-3.5" />
                                 </button>
                               </div>
 
                               <div className="grid grid-cols-2 gap-2">
-                                <div className="space-y-0.5">
-                                  <Label className="text-[10px] text-muted-foreground font-semibold">ราคาขายจริง (บาท) *</Label>
+                                <div className="space-y-1">
+                                  <Label className="text-xs text-[var(--admin-text-muted)] font-semibold">ราคาขายจริง (บาท) *</Label>
                                   <Input
                                     type="number"
                                     min="0"
                                     value={item.price_paid}
                                     onChange={e => updateItem(which, item.product_id, 'price_paid', e.target.value)}
-                                    className="h-7 text-xs px-2 rounded-lg"
+                                    className="h-8 text-xs px-2.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]"
                                   />
                                 </div>
-                                <div className="flex items-center gap-1.5 pt-4 pl-1">
+                                <div className="flex items-center gap-1.5 pt-5 pl-1">
                                   <input
                                     type="checkbox"
                                     id={`promo-${item.product_id}`}
                                     checked={item.is_promotion}
                                     onChange={e => updateItem(which, item.product_id, 'is_promotion', e.target.checked)}
-                                    className="w-3.5 h-3.5 rounded border-gray-300"
+                                    className="w-3.5 h-3.5 rounded"
                                   />
-                                  <Label htmlFor={`promo-${item.product_id}`} className="text-[10px] cursor-pointer select-none">โปรโมชัน</Label>
+                                  <Label htmlFor={`promo-${item.product_id}`} className="text-xs cursor-pointer select-none text-[var(--admin-text-body)]">โปรโมชัน</Label>
                                 </div>
                               </div>
 
                               {item.is_promotion && (
-                                <div className="space-y-0.5 pt-0.5">
-                                  <Label className="text-[10px] text-muted-foreground font-semibold">ราคาเต็มก่อนลด *</Label>
+                                <div className="space-y-1 pt-0.5">
+                                  <Label className="text-xs text-[var(--admin-text-muted)] font-semibold">ราคาเต็มก่อนลด *</Label>
                                   <Input
                                     type="number"
                                     min="0"
                                     value={item.original_price}
                                     onChange={e => updateItem(which, item.product_id, 'original_price', e.target.value)}
-                                    className="h-7 text-xs px-2 rounded-lg"
+                                    className="h-8 text-xs px-2.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]"
                                     placeholder="ราคาปกติ"
                                   />
                                 </div>
@@ -1856,15 +1977,15 @@ export function TradingHistoryManagement() {
                     </div>
 
                     {/* Cart Summary */}
-                    <div className="border-t border-border/40 pt-2.5 mt-2.5 space-y-1.5 shrink-0">
+                    <div className="border-t border-[var(--admin-border-subtle)] pt-2.5 mt-2.5 space-y-1.5 shrink-0">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-muted-foreground font-medium">ยอดรวมทั้งหมด:</span>
-                        <span className="font-bold text-sm text-primary">฿{computedTotalAmount.toLocaleString()}</span>
+                        <span className="text-[var(--admin-text-muted)] font-medium">ยอดรวมทั้งหมด:</span>
+                        <span className="font-bold text-sm text-[var(--admin-text-heading)]">฿{computedTotalAmount.toLocaleString()}</span>
                       </div>
                       {salmonPointPreview !== null && (
-                        <div className="flex items-center justify-between text-[11px] text-muted-foreground bg-secondary/50 px-2 py-1.5 rounded-xl border border-border/40">
+                        <div className="flex items-center justify-between text-xs text-[var(--admin-text-muted)] bg-[var(--admin-surface-card)] px-2.5 py-1.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-subtle)]">
                           <span className="flex items-center gap-1"><img src={fishIcon} className="w-3.5 h-3.5 object-contain" alt="Salmon" /> Salmon Points:</span>
-                          <span className="font-bold text-foreground">+{salmonPointPreview} แต้ม</span>
+                          <span className="font-bold text-[var(--admin-text-body)]">+{salmonPointPreview} แต้ม</span>
                         </div>
                       )}
                     </div>
@@ -1875,20 +1996,12 @@ export function TradingHistoryManagement() {
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Label className="text-xs font-semibold text-foreground">
+                      <Label className="text-xs font-semibold text-[var(--admin-text-body)]">
                         หลักฐานการโอน (สลิป)
                       </Label>
-                      <Badge
-                        variant="secondary"
-                        className={cn(
-                          'text-[10px] px-2 py-0.5 rounded-full font-normal',
-                          selectedFiles.length > 0
-                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
-                            : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
-                        )}
-                      >
-                        {selectedFiles.length > 0 ? `${selectedFiles.length}/2 รูป` : '⏳ รอการเพิ่ม'}
-                      </Badge>
+                      <AdminStatusBadge variant={selectedFiles.length > 0 ? 'info' : 'warning'} size="sm">
+                        {selectedFiles.length > 0 ? `${selectedFiles.length}/2 รูป` : 'รอการเพิ่ม'}
+                      </AdminStatusBadge>
                     </div>
                   </div>
 
@@ -1910,19 +2023,19 @@ export function TradingHistoryManagement() {
                       onDragLeave={handleDragLeave}
                       onDrop={handleDrop}
                       className={cn(
-                        'group relative flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed p-6 transition-all duration-200',
-                        'border-border/60 bg-muted/20 hover:border-amber-500/50 hover:bg-amber-500/[0.04]',
-                        isDragging && 'border-amber-500 bg-amber-500/10 scale-[0.99]'
+                        'group relative flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-[var(--admin-radius-card)] border-2 border-dashed p-6 transition-colors duration-200',
+                        'border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]/35 hover:border-[var(--admin-accent-amber)]/60 hover:bg-[var(--admin-accent-amber-soft)]',
+                        isDragging && 'border-[var(--admin-accent-amber)] bg-[var(--admin-accent-amber-soft)]'
                       )}
                     >
-                      <div className="rounded-full bg-background p-3.5 shadow-sm border border-border/50 transition-transform duration-200 group-hover:scale-110">
-                        <ImagePlus className="h-6 w-6 text-amber-500" />
+                      <div className="rounded-full bg-[var(--admin-surface-card)] p-3.5 shadow-xs border border-[var(--admin-border-subtle)] transition-transform duration-200 group-hover:scale-105">
+                        <ImagePlus className="h-6 w-6 text-[var(--admin-accent-amber)]" />
                       </div>
                       <div className="text-center space-y-1">
-                        <p className="text-xs font-medium text-foreground group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                        <p className="text-xs font-medium text-[var(--admin-text-body)] group-hover:text-[var(--admin-accent-amber)] transition-colors">
                           คลิกเพื่อเลือกรูปสลิป หรือลากไฟล์สลิปมาวางที่นี่
                         </p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-[var(--admin-text-muted)]">
                           รองรับ JPG, PNG, WEBP (ไม่บังคับ สามารถเพิ่มภาพทีหลังได้, สูงสุด 2 รูป พร้อมสแกน QR อัตโนมัติ)
                         </p>
                       </div>
@@ -1937,14 +2050,14 @@ export function TradingHistoryManagement() {
                         {selectedFiles.map((file, i) => (
                           <div
                             key={i}
-                            className="group relative flex flex-col rounded-2xl border border-border/60 bg-card/60 p-2 shadow-sm transition-all hover:border-border"
+                            className="group relative flex flex-col rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-2 shadow-xs transition-colors"
                           >
                             {/* Image Container with Hover Overlay */}
-                            <div className="relative h-36 w-full overflow-hidden rounded-xl bg-muted/40">
+                            <div className="relative h-36 w-full overflow-hidden rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)]">
                               <img
                                 src={previewUrls[i]}
                                 alt={file.name}
-                                className="h-full w-full object-cover transition-all duration-300 group-hover:scale-105"
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                               />
 
                               {/* Dark Overlay with Action Buttons */}
@@ -1954,7 +2067,7 @@ export function TradingHistoryManagement() {
                                   size="sm"
                                   variant="destructive"
                                   onClick={() => setSelectedFiles(prev => prev.filter((_, j) => j !== i))}
-                                  className="h-8 gap-1 rounded-xl bg-rose-600 px-3 text-xs font-medium text-white shadow-md hover:bg-rose-700 active:scale-95"
+                                  className="h-8 gap-1.5 rounded-[var(--admin-radius-control)] px-3 text-xs font-medium shadow-md"
                                   title="ลบสลิปนี้"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
@@ -1966,17 +2079,17 @@ export function TradingHistoryManagement() {
                             {/* File Info */}
                             <div className="mt-2 flex items-center justify-between gap-2 px-1 text-xs">
                               <div className="min-w-0 flex-1">
-                                <p className="truncate text-xs font-medium text-foreground" title={file.name}>
+                                <p className="truncate text-xs font-medium text-[var(--admin-text-body)]" title={file.name}>
                                   {file.name}
                                 </p>
-                                <p className="text-[10px] text-muted-foreground">
+                                <p className="text-xs text-[var(--admin-text-muted)]">
                                   {formatFileSize(file.size)}
                                 </p>
                               </div>
                               <button
                                 type="button"
                                 onClick={() => setSelectedFiles(prev => prev.filter((_, j) => j !== i))}
-                                className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                                className="rounded-full p-1 text-[var(--admin-text-muted)] hover:bg-[var(--admin-surface-subtle)] hover:text-[var(--admin-text-body)] transition-colors"
                               >
                                 <X className="h-3.5 w-3.5" />
                               </button>
@@ -1993,19 +2106,19 @@ export function TradingHistoryManagement() {
                             onDragLeave={handleDragLeave}
                             onDrop={handleDrop}
                             className={cn(
-                              'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-4 transition-all duration-200',
-                              'border-border/60 bg-muted/10 hover:border-amber-500/50 hover:bg-amber-500/[0.03]',
-                              isDragging && 'border-amber-500 bg-amber-500/10'
+                              'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[var(--admin-radius-card)] border-2 border-dashed p-4 transition-colors duration-200',
+                              'border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]/30 hover:border-[var(--admin-accent-amber)]/60 hover:bg-[var(--admin-accent-amber-soft)]',
+                              isDragging && 'border-[var(--admin-accent-amber)] bg-[var(--admin-accent-amber-soft)]'
                             )}
                           >
-                            <div className="rounded-full bg-background p-2.5 shadow-sm border border-border/50 group-hover:scale-105 transition-transform">
-                              <Plus className="h-4 w-4 text-amber-500" />
+                            <div className="rounded-full bg-[var(--admin-surface-card)] p-2.5 shadow-xs border border-[var(--admin-border-subtle)] group-hover:scale-105 transition-transform">
+                              <Plus className="h-4 w-4 text-[var(--admin-accent-amber)]" />
                             </div>
                             <div className="text-center">
-                              <p className="text-xs font-medium text-foreground group-hover:text-amber-500 transition-colors">
+                              <p className="text-xs font-medium text-[var(--admin-text-body)] group-hover:text-[var(--admin-accent-amber)] transition-colors">
                                 เพิ่มสลิปอีก 1 รูปภาพ
                               </p>
-                              <p className="text-[10px] text-muted-foreground">หรือลากไฟล์มาวางที่นี่</p>
+                              <p className="text-xs text-[var(--admin-text-muted)]">หรือลากไฟล์มาวางที่นี่</p>
                             </div>
                           </div>
                         )}
@@ -2016,52 +2129,64 @@ export function TradingHistoryManagement() {
                 </>
               )}
             </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsAddDialogOpen(false)} disabled={addLoading || isSendingTicketNotice} className="rounded-xl">ยกเลิก</Button>
+            <DialogFooter className="gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setIsAddDialogOpen(false)}
+                disabled={addLoading || isSendingTicketNotice}
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+              >
+                ยกเลิก
+              </Button>
               {newBill.purchaseType === 'ticket_notice' ? (
                 <Button
                   onClick={handleSendTicketNotice}
                   disabled={isSendingTicketNotice}
-                  className="gap-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+                  className="h-9 gap-2 rounded-[var(--admin-radius-control)] font-semibold"
                 >
                   {isSendingTicketNotice ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                   ส่งแท็กเตือนตั๋ว
                 </Button>
               ) : (
-                <Button onClick={handleAddBill} disabled={addLoading} className="gap-2 rounded-xl">
+                <Button
+                  onClick={handleAddBill}
+                  disabled={addLoading}
+                  className="h-9 gap-2 rounded-[var(--admin-radius-control)]"
+                >
                   {addLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />} สร้างบิล
                 </Button>
               )}
             </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </div>
+        </DialogContent>
+      </Dialog>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-2 lg:w-[400px] mb-4">
+        <TabsList className={cn("grid w-full mb-4", user?.is_owner ? "grid-cols-2 lg:w-[400px]" : "grid-cols-1 lg:w-[200px]")}>
           <TabsTrigger value="data" className="gap-2"><List className="h-4 w-4 shrink-0" /> ข้อมูลบิล</TabsTrigger>
-          <TabsTrigger value="stats" className="gap-2"><PieChart className="h-4 w-4 shrink-0" /> สถิติ</TabsTrigger>
+          {user?.is_owner && (
+            <TabsTrigger value="stats" className="gap-2"><PieChart className="h-4 w-4 shrink-0" /> สถิติ</TabsTrigger>
+          )}
         </TabsList>
 
         {/* ── Stats Tab ── */}
+        {user?.is_owner && (
         <TabsContent value="stats" className="space-y-6 mt-0">
           {/* Header Controls: Year Selector & Export Buttons */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-card p-4 rounded-2xl border border-border/60 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--admin-surface-section)] p-4 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] shadow-sm">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-primary" />
-                <span className="text-sm font-bold text-foreground">เลือกปีภาพรวมสถิติ:</span>
+                <Calendar className="h-4 w-4 text-[var(--admin-accent-amber)]" />
+                <span className="text-sm font-bold text-[var(--admin-text-heading)]">เลือกปีภาพรวมสถิติ:</span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 bg-muted/60 p-1 rounded-xl border border-border/40">
+              <div className="flex flex-wrap items-center gap-1.5 bg-[var(--admin-surface-subtle)] p-1 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-subtle)]">
                 {availableYears.map(y => (
                   <Button
                     key={y}
                     variant={selectedYear === y ? 'default' : 'ghost'}
                     size="sm"
                     className={cn(
-                      'h-8 px-3 text-xs font-bold rounded-lg transition-all',
-                      selectedYear === y ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                      'h-8 px-3 text-xs font-bold rounded-[var(--admin-radius-control)] transition-all',
+                      selectedYear === y ? 'bg-primary text-primary-foreground shadow-sm' : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]'
                     )}
                     onClick={() => setSelectedYear(y)}
                   >
@@ -2075,19 +2200,19 @@ export function TradingHistoryManagement() {
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 text-xs gap-1.5 rounded-xl border-border/60 hover:bg-muted"
+                className="h-8 text-xs gap-1.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-subtle)]"
                 onClick={copyYearlySummary}
               >
-                <Copy className="h-3.5 w-3.5 text-muted-foreground" />
+                <Copy className="h-3.5 w-3.5 text-[var(--admin-text-muted)]" />
                 คัดลอกสรุป
               </Button>
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 text-xs gap-1.5 rounded-xl border-border/60 hover:bg-muted"
+                className="h-8 text-xs gap-1.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-subtle)]"
                 onClick={exportYearlyCSV}
               >
-                <Download className="h-3.5 w-3.5 text-primary" />
+                <Download className="h-3.5 w-3.5 text-[var(--admin-accent-amber)]" />
                 ดาวน์โหลด CSV
               </Button>
             </div>
@@ -2095,111 +2220,111 @@ export function TradingHistoryManagement() {
 
           {/* 4 Essential KPI Cards */}
           <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-            <Card className="border-border/60 shadow-sm relative overflow-hidden">
+            <Card className="rounded-[var(--admin-radius-card)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] shadow-sm relative overflow-hidden">
               <CardContent className="p-4 flex items-center gap-3">
-                <div className="rounded-xl bg-primary/10 p-3 shrink-0">
-                  <Receipt className="h-5 w-5 text-primary" />
+                <div className="rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-amber-soft)] p-3 shrink-0">
+                  <Receipt className="h-5 w-5 text-[var(--admin-accent-amber)]" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">ยอดขายรวมทั้งหมด</p>
-                  <p className="text-xl font-black text-foreground truncate">฿{formatCurrency(overallKPIs.totalRevenue)}</p>
-                  <p className="text-[11px] text-muted-foreground font-medium">{overallKPIs.totalBills} บิลสะสม</p>
+                  <p className="text-xs font-bold text-[var(--admin-text-muted)] uppercase tracking-wider">ยอดขายรวมทั้งหมด</p>
+                  <p className="text-xl font-black text-[var(--admin-text-heading)] truncate">฿{formatCurrency(overallKPIs.totalRevenue)}</p>
+                  <p className="text-xs text-[var(--admin-text-muted)] font-medium">{overallKPIs.totalBills} บิลสะสม</p>
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="border-border/60 shadow-sm relative overflow-hidden">
+            <Card className="rounded-[var(--admin-radius-card)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] shadow-sm relative overflow-hidden">
               <CardContent className="p-4 flex items-center gap-3">
-                <div className="rounded-xl bg-amber-500/10 p-3 shrink-0">
-                  <Calendar className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                <div className="rounded-[var(--admin-radius-control)] bg-[var(--admin-status-warning-bg)] p-3 shrink-0">
+                  <Calendar className="h-5 w-5 text-[var(--admin-status-warning)]" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">ยอดขายปี {selectedYear}</p>
-                  <p className="text-xl font-black text-foreground truncate">฿{formatCurrency(year12MonthStats.yearTotalAmount)}</p>
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400 font-bold">{year12MonthStats.yearTotalBills} บิลในปีนี้</p>
+                  <p className="text-xs font-bold text-[var(--admin-text-muted)] uppercase tracking-wider">ยอดขายปี {selectedYear}</p>
+                  <p className="text-xl font-black text-[var(--admin-text-heading)] truncate">฿{formatCurrency(year12MonthStats.yearTotalAmount)}</p>
+                  <p className="text-xs text-[var(--admin-status-warning)] font-bold">{year12MonthStats.yearTotalBills} บิลในปีนี้</p>
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="border-border/60 shadow-sm relative overflow-hidden">
+            <Card className="rounded-[var(--admin-radius-card)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] shadow-sm relative overflow-hidden">
               <CardContent className="p-4 flex items-center gap-3">
-                <div className="rounded-xl bg-emerald-500/10 p-3 shrink-0">
-                  <TrendingUp className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                <div className="rounded-[var(--admin-radius-control)] bg-[var(--admin-status-success-bg)] p-3 shrink-0">
+                  <TrendingUp className="h-5 w-5 text-[var(--admin-status-success)]" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">ยอดขายเดือนนี้</p>
+                  <div className="flex items-center justify-between gap-1">
+                    <p className="text-xs font-bold text-[var(--admin-text-muted)] uppercase tracking-wider truncate">ยอดขายเดือนนี้</p>
                     {overallKPIs.momGrowth !== 0 && (
-                      <Badge className={cn(
-                        'text-[9px] px-1 py-0 rounded font-bold border-0',
-                        overallKPIs.momGrowth >= 0 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                      )}>
+                      <AdminStatusBadge
+                        variant={overallKPIs.momGrowth >= 0 ? 'success' : 'danger'}
+                        size="sm"
+                      >
                         {overallKPIs.momGrowth >= 0 ? `+${overallKPIs.momGrowth.toFixed(1)}%` : `${overallKPIs.momGrowth.toFixed(1)}%`}
-                      </Badge>
+                      </AdminStatusBadge>
                     )}
                   </div>
-                  <p className="text-xl font-black text-foreground truncate">฿{formatCurrency(overallKPIs.thisMonthRev)}</p>
-                  <p className="text-[11px] text-muted-foreground font-medium">{overallKPIs.thisMonthCount} บิลเดือนนี้</p>
+                  <p className="text-xl font-black text-[var(--admin-text-heading)] truncate">฿{formatCurrency(overallKPIs.thisMonthRev)}</p>
+                  <p className="text-xs text-[var(--admin-text-muted)] font-medium">{overallKPIs.thisMonthCount} บิลเดือนนี้</p>
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="border-border/60 shadow-sm relative overflow-hidden">
+            <Card className="rounded-[var(--admin-radius-card)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] shadow-sm relative overflow-hidden">
               <CardContent className="p-4 flex items-center gap-3">
-                <div className="rounded-xl bg-purple-500/10 p-3 shrink-0">
-                  <DollarSign className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+                <div className="rounded-[var(--admin-radius-control)] bg-[var(--admin-status-info-bg)] p-3 shrink-0">
+                  <DollarSign className="h-5 w-5 text-[var(--admin-status-info)]" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">เฉลี่ยต่อบิล (AOV)</p>
-                  <p className="text-xl font-black text-foreground truncate">฿{formatCurrency(year12MonthStats.yearAOV)}</p>
-                  <p className="text-[11px] text-purple-600 dark:text-purple-400 font-medium">คำนวณจากปี {selectedYear}</p>
+                  <p className="text-xs font-bold text-[var(--admin-text-muted)] uppercase tracking-wider">เฉลี่ยต่อบิล (AOV)</p>
+                  <p className="text-xl font-black text-[var(--admin-text-heading)] truncate">฿{formatCurrency(year12MonthStats.yearAOV)}</p>
+                  <p className="text-xs text-[var(--admin-status-info)] font-medium">คำนวณจากปี {selectedYear}</p>
                 </div>
               </CardContent>
             </Card>
           </div>
 
           {/* 12-Month Sales Chart (All 12 months visible at once) */}
-          <Card className="border-border/60 shadow-sm">
+          <Card className="rounded-[var(--admin-radius-card)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] shadow-sm">
             <CardContent className="p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
-                    <BarChart3 className="h-4 w-4 text-primary" />
+                  <h3 className="text-sm font-bold flex items-center gap-2 text-[var(--admin-text-heading)]">
+                    <BarChart3 className="h-4 w-4 text-[var(--admin-accent-amber)]" />
                     กราฟแสดงยอดขาย 12 เดือนเต็ม ประจำปี {selectedYear}
                   </h3>
-                  <p className="text-xs text-muted-foreground">มองเห็นสถิติมกราคม ถึง ธันวาคม ได้พร้อมกันในภาพเดียว</p>
+                  <p className="text-xs text-[var(--admin-text-muted)]">มองเห็นสถิติมกราคม ถึง ธันวาคม ได้พร้อมกันในภาพเดียว</p>
                 </div>
                 {year12MonthStats.peakMonthObj && (
-                  <Badge variant="secondary" className="gap-1.5 text-xs bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20 px-2.5 py-1">
-                    <Flame className="w-3.5 h-3.5 text-amber-500" />
+                  <AdminStatusBadge variant="warning" size="md">
+                    <Flame className="w-3.5 h-3.5" />
                     เดือนขายดีที่สุด: <span className="font-bold">{year12MonthStats.peakMonthObj.fullMonthName}</span> (฿{formatCurrency(year12MonthStats.peakMonthObj.amount)})
-                  </Badge>
+                  </AdminStatusBadge>
                 )}
               </div>
 
               <div className="h-72 w-full pt-2">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={year12MonthStats.monthlyData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" className="stroke-border/30" vertical={false} />
-                    <XAxis dataKey="monthName" tick={{ fontSize: 11, fontWeight: 600 }} axisLine={{ stroke: '#E5E7EB' }} tickLine={false} />
-                    <YAxis tick={{ fontSize: 10 }} tickFormatter={v => `฿${(v/1000).toFixed(0)}k`} axisLine={false} tickLine={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--admin-border-subtle)" vertical={false} />
+                    <XAxis dataKey="monthName" tick={{ fontSize: 12, fontWeight: 600 }} axisLine={{ stroke: 'var(--admin-border-default)' }} tickLine={false} />
+                    <YAxis tick={{ fontSize: 12 }} tickFormatter={v => `฿${(v/1000).toFixed(0)}k`} axisLine={false} tickLine={false} />
                     <Tooltip
                       content={({ active, payload }) => {
                         if (!active || !payload?.length) return null;
                         const data = payload[0].payload;
                         return (
-                          <div className="rounded-xl border bg-popover/95 p-3 text-xs shadow-xl backdrop-blur-md space-y-1">
-                            <p className="font-bold text-foreground border-b pb-1 text-sm">{data.fullMonthName} {selectedYear}</p>
+                          <div className="rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-3 text-xs shadow-xl space-y-1">
+                            <p className="font-bold text-[var(--admin-text-heading)] border-b border-[var(--admin-border-subtle)] pb-1 text-sm">{data.fullMonthName} {selectedYear}</p>
                             <div className="flex items-center justify-between gap-4 pt-0.5">
-                              <span className="text-muted-foreground">ยอดขายรวม:</span>
-                              <span className="font-black text-primary">฿{formatCurrency(data.amount)}</span>
+                              <span className="text-[var(--admin-text-muted)]">ยอดขายรวม:</span>
+                              <span className="font-black text-[var(--admin-accent-amber)]">฿{formatCurrency(data.amount)}</span>
                             </div>
                             <div className="flex items-center justify-between gap-4">
-                              <span className="text-muted-foreground">จำนวนบิล:</span>
-                              <span className="font-bold text-foreground">{data.count} บิล</span>
+                              <span className="text-[var(--admin-text-muted)]">จำนวนบิล:</span>
+                              <span className="font-bold text-[var(--admin-text-heading)]">{data.count} บิล</span>
                             </div>
                             {data.count > 0 && (
-                              <div className="flex items-center justify-between gap-4 text-[10px] text-muted-foreground pt-1 border-t">
+                              <div className="flex items-center justify-between gap-4 text-xs text-[var(--admin-text-muted)] pt-1 border-t border-[var(--admin-border-subtle)]">
                                 <span>เฉลี่ยต่อบิล:</span>
                                 <span>฿{formatCurrency(data.amount / data.count)}</span>
                               </div>
@@ -2221,8 +2346,8 @@ export function TradingHistoryManagement() {
 
           {/* 12-Month Detailed Cards Breakdown (Grid 12 Cards) */}
           <div className="space-y-3">
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-bold text-[var(--admin-text-heading)] flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-[var(--admin-accent-amber)]" />
               ตารางรายละเอียด 12 เดือน (ปี {selectedYear})
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
@@ -2234,29 +2359,31 @@ export function TradingHistoryManagement() {
                   <div
                     key={m.monthIndex}
                     className={cn(
-                      'p-3 rounded-2xl border transition-all flex flex-col justify-between relative overflow-hidden',
+                      'p-3 rounded-[var(--admin-radius-card)] border transition-all flex flex-col justify-between relative overflow-hidden',
                       isPeak
-                        ? 'bg-gradient-to-br from-amber-500/10 via-card to-card border-amber-500/40 ring-1 ring-amber-500/30 shadow-sm'
+                        ? 'bg-gradient-to-br from-[var(--admin-accent-amber-soft)] via-[var(--admin-surface-card)] to-[var(--admin-surface-card)] border-[var(--admin-status-warning-border)] ring-1 ring-[var(--admin-accent-amber)]/30 shadow-sm'
                         : m.amount > 0
-                          ? 'bg-card border-border/60 hover:border-primary/40'
-                          : 'bg-muted/20 border-border/30 opacity-70'
+                          ? 'bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] hover:border-[var(--admin-accent-amber)]/50'
+                          : 'bg-[var(--admin-surface-subtle)]/50 border-[var(--admin-border-subtle)] opacity-75'
                     )}
                   >
                     {isPeak && (
-                      <div className="absolute top-0 right-0 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-bl-lg flex items-center gap-0.5 shadow-sm">
-                        <Flame className="w-2.5 h-2.5" /> PEAK
+                      <div className="mb-1">
+                        <AdminStatusBadge variant="warning" size="sm">
+                          <Flame className="w-3 h-3" /> PEAK
+                        </AdminStatusBadge>
                       </div>
                     )}
                     <div>
-                      <span className="text-xs font-bold text-muted-foreground uppercase">{m.fullMonthName}</span>
-                      <p className="text-base font-black text-foreground mt-1 truncate">
-                        {m.amount > 0 ? `฿${formatCurrency(m.amount)}` : <span className="text-muted-foreground/50 font-medium text-xs">฿0</span>}
+                      <span className="text-xs font-bold text-[var(--admin-text-muted)] uppercase">{m.fullMonthName}</span>
+                      <p className="text-base font-black text-[var(--admin-text-heading)] mt-1 truncate">
+                        {m.amount > 0 ? `฿${formatCurrency(m.amount)}` : <span className="text-[var(--admin-text-muted)] font-medium text-xs">฿0</span>}
                       </p>
                     </div>
-                    <div className="mt-2 pt-2 border-t border-border/30 flex items-center justify-between text-[11px]">
-                      <span className="text-muted-foreground">{m.count} บิล</span>
+                    <div className="mt-2 pt-2 border-t border-[var(--admin-border-subtle)] flex items-center justify-between gap-1 text-xs">
+                      <span className="text-[var(--admin-text-muted)]">{m.count} บิล</span>
                       {isAboveAvg && !isPeak && (
-                        <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold">สูงกว่าเฉลี่ย</span>
+                        <span className="text-xs text-[var(--admin-status-success)] font-bold">สูงกว่าเฉลี่ย</span>
                       )}
                     </div>
                   </div>
@@ -2268,61 +2395,61 @@ export function TradingHistoryManagement() {
           {/* 3 Analytics Columns: Payment Breakdown | Top Products | Top Spenders */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-1">
             {/* Payment Method Breakdown */}
-            <Card className="border-border/60 shadow-sm">
+            <Card className="rounded-[var(--admin-radius-card)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] shadow-sm">
               <CardContent className="p-4 space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <CreditCard className="w-3.5 h-3.5 text-primary" /> ช่องทางชำระเงิน (ปี {selectedYear})
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--admin-text-muted)] flex items-center gap-1.5">
+                  <CreditCard className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> ช่องทางชำระเงิน (ปี {selectedYear})
                 </h4>
                 {year12MonthStats.yearTotalAmount === 0 ? (
-                  <p className="text-xs text-muted-foreground py-6 text-center italic">ไม่มีข้อมูลการชำระเงินในปีนี้</p>
+                  <p className="text-xs text-[var(--admin-text-muted)] py-6 text-center italic">ไม่มีข้อมูลการชำระเงินในปีนี้</p>
                 ) : (
                   <div className="space-y-3">
                     {/* Bank */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-xs font-medium">
-                        <span className="flex items-center gap-1.5 text-foreground font-semibold">
+                        <span className="flex items-center gap-1.5 text-[var(--admin-text-body)] font-semibold">
                           <span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> ธนาคารทั่วไป
                         </span>
-                        <span className="font-bold text-foreground">
+                        <span className="font-bold text-[var(--admin-text-heading)]">
                           ฿{formatCurrency(year12MonthStats.paymentBreakdown.bankAmount)} ({((year12MonthStats.paymentBreakdown.bankAmount / year12MonthStats.yearTotalAmount) * 100).toFixed(1)}%)
                         </span>
                       </div>
-                      <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                      <div className="h-2 w-full bg-[var(--admin-surface-subtle)] rounded-full overflow-hidden">
                         <div
                           className="h-full bg-blue-500 rounded-full transition-all"
                           style={{ width: `${(year12MonthStats.paymentBreakdown.bankAmount / year12MonthStats.yearTotalAmount) * 100}%` }}
                         />
                       </div>
-                      <span className="text-[10px] text-muted-foreground">{year12MonthStats.paymentBreakdown.bankCount} บิล</span>
+                      <span className="text-xs text-[var(--admin-text-muted)]">{year12MonthStats.paymentBreakdown.bankCount} บิล</span>
                     </div>
 
                     {/* TrueMoney */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-xs font-medium">
-                        <span className="flex items-center gap-1.5 text-foreground font-semibold">
+                        <span className="flex items-center gap-1.5 text-[var(--admin-text-body)] font-semibold">
                           <span className="w-2.5 h-2.5 rounded-full bg-orange-500" /> ทรูมันนี่
                         </span>
-                        <span className="font-bold text-foreground">
+                        <span className="font-bold text-[var(--admin-text-heading)]">
                           ฿{formatCurrency(year12MonthStats.paymentBreakdown.truemoneyAmount)} ({((year12MonthStats.paymentBreakdown.truemoneyAmount / year12MonthStats.yearTotalAmount) * 100).toFixed(1)}%)
                         </span>
                       </div>
-                      <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                      <div className="h-2 w-full bg-[var(--admin-surface-subtle)] rounded-full overflow-hidden">
                         <div
                           className="h-full bg-orange-500 rounded-full transition-all"
                           style={{ width: `${(year12MonthStats.paymentBreakdown.truemoneyAmount / year12MonthStats.yearTotalAmount) * 100}%` }}
                         />
                       </div>
-                      <span className="text-[10px] text-muted-foreground">{year12MonthStats.paymentBreakdown.truemoneyCount} บิล</span>
+                      <span className="text-xs text-[var(--admin-text-muted)]">{year12MonthStats.paymentBreakdown.truemoneyCount} บิล</span>
                     </div>
 
                     {/* Other if any */}
                     {year12MonthStats.paymentBreakdown.otherTypeAmount > 0 && (
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-xs font-medium">
-                          <span className="flex items-center gap-1.5 text-foreground font-semibold">
-                            <span className="w-2.5 h-2.5 rounded-full bg-gray-400" /> อื่นๆ
+                          <span className="flex items-center gap-1.5 text-[var(--admin-text-body)] font-semibold">
+                            <span className="w-2.5 h-2.5 rounded-full bg-[var(--admin-text-muted)]" /> อื่นๆ
                           </span>
-                          <span className="font-bold text-foreground">
+                          <span className="font-bold text-[var(--admin-text-heading)]">
                             ฿{formatCurrency(year12MonthStats.paymentBreakdown.otherTypeAmount)}
                           </span>
                         </div>
@@ -2334,29 +2461,29 @@ export function TradingHistoryManagement() {
             </Card>
 
             {/* Top 5 Products */}
-            <Card className="border-border/60 shadow-sm">
+            <Card className="rounded-[var(--admin-radius-card)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] shadow-sm">
               <CardContent className="p-4 space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Package className="w-3.5 h-3.5 text-primary" /> สินค้าขายดี Top 5 (ปี {selectedYear})
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--admin-text-muted)] flex items-center gap-1.5">
+                  <Package className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> สินค้าขายดี Top 5 (ปี {selectedYear})
                 </h4>
                 {year12MonthStats.topProducts.length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-6 text-center italic">ไม่มีรายการสินค้าในปีนี้</p>
+                  <p className="text-xs text-[var(--admin-text-muted)] py-6 text-center italic">ไม่มีรายการสินค้าในปีนี้</p>
                 ) : (
                   <div className="space-y-2">
                     {year12MonthStats.topProducts.map((p, idx) => (
-                      <div key={p.name} className="flex items-center justify-between p-2 rounded-xl bg-muted/30 border border-border/30 text-xs">
+                      <div key={p.name} className="flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)]/70 border border-[var(--admin-border-subtle)] text-xs">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className={cn(
-                            'w-5 h-5 rounded-lg flex items-center justify-center font-bold text-[10px] shrink-0',
-                            idx === 0 ? 'bg-amber-500 text-white' : idx === 1 ? 'bg-slate-300 text-slate-800' : idx === 2 ? 'bg-amber-700 text-white' : 'bg-muted text-muted-foreground'
+                            'w-6 h-6 rounded-[var(--admin-radius-control)] flex items-center justify-center font-bold text-xs shrink-0',
+                            idx === 0 ? 'bg-[var(--admin-accent-amber)] text-white' : idx === 1 ? 'bg-[var(--admin-border-default)] text-[var(--admin-text-heading)]' : idx === 2 ? 'bg-[var(--admin-status-warning)] text-white' : 'bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)]'
                           )}>
                             {idx + 1}
                           </span>
-                          <span className="font-bold text-foreground truncate">{p.name}</span>
+                          <span className="font-bold text-[var(--admin-text-heading)] truncate">{p.name}</span>
                         </div>
                         <div className="text-right shrink-0">
-                          <p className="font-black text-primary">฿{formatCurrency(p.amount)}</p>
-                          <p className="text-[10px] text-muted-foreground">{p.count} ชิ้น</p>
+                          <p className="font-black text-[var(--admin-accent-amber)]">฿{formatCurrency(p.amount)}</p>
+                          <p className="text-xs text-[var(--admin-text-muted)]">{p.count} ชิ้น</p>
                         </div>
                       </div>
                     ))}
@@ -2366,29 +2493,29 @@ export function TradingHistoryManagement() {
             </Card>
 
             {/* Top 5 Spenders */}
-            <Card className="border-border/60 shadow-sm">
+            <Card className="rounded-[var(--admin-radius-card)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] shadow-sm">
               <CardContent className="p-4 space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Crown className="w-3.5 h-3.5 text-amber-500" /> สมาชิกซื้อสูงสุด Top 5 (ปี {selectedYear})
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--admin-text-muted)] flex items-center gap-1.5">
+                  <Crown className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> สมาชิกซื้อสูงสุด Top 5 (ปี {selectedYear})
                 </h4>
                 {year12MonthStats.topSpenders.length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-6 text-center italic">ไม่มีข้อมูลสมาชิกในปีนี้</p>
+                  <p className="text-xs text-[var(--admin-text-muted)] py-6 text-center italic">ไม่มีข้อมูลสมาชิกในปีนี้</p>
                 ) : (
                   <div className="space-y-2">
                     {year12MonthStats.topSpenders.map((s, idx) => (
-                      <div key={s.memberId} className="flex items-center justify-between p-2 rounded-xl bg-muted/30 border border-border/30 text-xs">
+                      <div key={s.memberId} className="flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)]/70 border border-[var(--admin-border-subtle)] text-xs">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className={cn(
-                            'w-5 h-5 rounded-lg flex items-center justify-center font-bold text-[10px] shrink-0',
-                            idx === 0 ? 'bg-amber-500 text-white' : idx === 1 ? 'bg-slate-300 text-slate-800' : idx === 2 ? 'bg-amber-700 text-white' : 'bg-muted text-muted-foreground'
+                            'w-6 h-6 rounded-[var(--admin-radius-control)] flex items-center justify-center font-bold text-xs shrink-0',
+                            idx === 0 ? 'bg-[var(--admin-accent-amber)] text-white' : idx === 1 ? 'bg-[var(--admin-border-default)] text-[var(--admin-text-heading)]' : idx === 2 ? 'bg-[var(--admin-status-warning)] text-white' : 'bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)]'
                           )}>
                             {idx + 1}
                           </span>
                           <UserBadge id={s.memberId} />
                         </div>
                         <div className="text-right shrink-0">
-                          <p className="font-black text-foreground">฿{formatCurrency(s.amount)}</p>
-                          <p className="text-[10px] text-muted-foreground">{s.count} บิล</p>
+                          <p className="font-black text-[var(--admin-text-heading)]">฿{formatCurrency(s.amount)}</p>
+                          <p className="text-xs text-[var(--admin-text-muted)]">{s.count} บิล</p>
                         </div>
                       </div>
                     ))}
@@ -2398,86 +2525,82 @@ export function TradingHistoryManagement() {
             </Card>
           </div>
         </TabsContent>
+        )}
 
         {/* ── Data Tab ── */}
         <TabsContent value="data" className="space-y-4 mt-0">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-
-              {/* Toggle image mode button */}
-              <Button
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  'h-8 px-3 rounded-xl text-xs font-semibold gap-1.5 transition-all border',
-                  fullSlipMode
-                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300 font-bold shadow-sm'
-                    : 'bg-muted/40 border-border/40 text-muted-foreground hover:text-foreground'
-                )}
-                onClick={() => handleToggleFullSlipMode(!fullSlipMode)}
-                title="เปิด/ปิดการแสดงภาพสลิปแบบเต็มรูปในบัตร"
-              >
-                <Maximize2 className="h-3.5 w-3.5 text-amber-500" />
-                {fullSlipMode ? 'แสดงสลิปเต็มรูป (เปิดอยู่)' : 'แสดงสลิปเต็มรูป'}
-              </Button>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-2xl border border-border/40 bg-card/60 shadow-sm space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-              <Search className="w-3.5 h-3.5 text-primary" /> ค้นหาและกรองบิล
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
-              <div className="space-y-1">
-                <Label className="text-[10px] font-semibold text-muted-foreground">ผู้ดำเนินการ</Label>
+          <AdminFilterBar
+            title="ค้นหาและกรองบิล"
+            hasActiveFilters={hasActiveFilters}
+            onReset={resetFilters}
+          >
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">สินค้า / รายการ</Label>
                 <Input
-                  value={serviceQuery}
-                  onChange={e => { setServiceQuery(e.target.value); setCurrentPage(1); }}
-                  placeholder="ค้นหาผู้ดำเนินการ..."
-                  className="h-9 text-xs rounded-xl bg-background"
+                  value={productQuery}
+                  onChange={e => { setProductQuery(e.target.value); setCurrentPage(1); }}
+                  placeholder="ค้นหาชื่อสินค้า..."
+                  className="h-9 text-sm rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                 />
               </div>
-              <div className="space-y-1">
-                <Label className="text-[10px] font-semibold text-muted-foreground">ผู้ซื้อ (Member ID)</Label>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ผู้ซื้อ (Member ID)</Label>
                 <Input
                   value={memberQuery}
                   onChange={e => { setMemberQuery(e.target.value); setCurrentPage(1); }}
                   placeholder="ค้นหาผู้ซื้อ..."
-                  className="h-9 text-xs rounded-xl bg-background"
+                  className="h-9 text-sm rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                 />
               </div>
-              <div className="space-y-1">
-                <Label className="text-[10px] font-semibold text-muted-foreground">ผู้รับ (Recipient ID)</Label>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ผู้รับ (Recipient ID)</Label>
                 <Input
                   value={recipientQuery}
                   onChange={e => { setRecipientQuery(e.target.value); setCurrentPage(1); }}
                   placeholder="ค้นหาผู้รับ..."
-                  className="h-9 text-xs rounded-xl bg-background"
+                  className="h-9 text-sm rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                 />
               </div>
-              <div className="space-y-1">
-                <Label className="text-[10px] font-semibold text-muted-foreground">ประเภทบิล</Label>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ผู้ดำเนินการ</Label>
                 <Input
-                  value={billTypeQuery}
-                  onChange={e => { setBillTypeQuery(e.target.value); setCurrentPage(1); }}
-                  placeholder="ค้นหาประเภทบิล..."
-                  className="h-9 text-xs rounded-xl bg-background"
+                  value={serviceQuery}
+                  onChange={e => { setServiceQuery(e.target.value); setCurrentPage(1); }}
+                  placeholder="ค้นหาผู้ดำเนินการ..."
+                  className="h-9 text-sm rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                 />
               </div>
-              <div className="space-y-1">
-                <Label className="text-[10px] font-semibold text-muted-foreground">วันที่ทำรายการ</Label>
-                <div className="flex gap-2 items-center">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ประเภทบิล</Label>
+                <Select
+                  value={billTypeQuery || 'all'}
+                  onValueChange={v => { setBillTypeQuery(v === 'all' ? '' : v); setCurrentPage(1); }}
+                >
+                  <SelectTrigger className="h-9 text-sm rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
+                    <SelectValue placeholder="ทั้งหมด" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-[var(--admin-radius-card)]">
+                    <SelectItem value="all">ทั้งหมด</SelectItem>
+                    <SelectItem value="ธนาคารทั่วไป">🏦 ธนาคารทั่วไป</SelectItem>
+                    <SelectItem value="ทรูมันนี่">🧡 ทรูมันนี่</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">วันที่ทำรายการ</Label>
+                <div className="flex gap-1.5 items-center">
                   <DatePicker
                     value={dateQuery}
                     onChange={date => { setDateQuery(date); setCurrentPage(1); }}
                     placeholder="เลือกวันที่"
-                    className="w-full"
+                    className="w-full h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                   />
                   {dateQuery && (
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-9 w-9 hover:bg-transparent text-muted-foreground hover:text-foreground shrink-0"
+                      className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-body)] shrink-0"
                       onClick={() => { setDateQuery(''); setCurrentPage(1); }}
                     >
                       <X className="h-4 w-4" />
@@ -2486,39 +2609,94 @@ export function TradingHistoryManagement() {
                 </div>
               </div>
             </div>
-          </div>
+          </AdminFilterBar>
 
-          {filteredRecords.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              <ShoppingCart className="h-12 w-12 mx-auto mb-3 opacity-40" />
-              <p className="font-medium">ไม่พบรายการ</p>
-            </div>
-          ) : (
-            <>
-              {layoutView === 'cozy' && (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <AdminPageSection
+            icon={Receipt}
+            title="รายการบิล"
+            description="แสดงประวัติการซื้อขายและหลักฐานการโอนตามเงื่อนไขที่กรอง"
+            badge={<AdminStatusBadge variant="neutral" size="sm">{filteredRecords.length} รายการ</AdminStatusBadge>}
+            actions={
+              <Button
+                variant="outline"
+                size="sm"
+                className={cn(
+                  'h-8 px-3 rounded-[var(--admin-radius-control)] text-xs font-semibold gap-1.5 transition-colors duration-150',
+                  fullSlipMode
+                    ? 'bg-[var(--admin-status-warning-bg)] border-[var(--admin-status-warning-border)] text-[var(--admin-status-warning)]'
+                    : 'bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-body)]'
+                )}
+                onClick={() => handleToggleFullSlipMode(!fullSlipMode)}
+                title="เปิด/ปิดการแสดงภาพสลิปแบบเต็มรูปในบัตร"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                {fullSlipMode ? 'แสดงสลิปเต็มรูป (เปิดอยู่)' : 'แสดงสลิปเต็มรูป'}
+              </Button>
+            }
+          >
+            {filteredRecords.length === 0 ? (
+              <div className="rounded-[var(--admin-radius-card)] border border-dashed border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]/60">
+                <AdminEmptyState
+                  icon={ShoppingCart}
+                  title="ไม่พบรายการบิล"
+                  description="ลองปรับคำค้นหาหรือตัวกรองเพื่อดูประวัติการซื้อขาย"
+                  action={
+                    hasActiveFilters ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={resetFilters}
+                        className="h-8 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+                      >
+                        ล้างตัวกรองทั้งหมด
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </div>
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {paginatedRecords.map(r => (
-                    <Card key={r.id} className={`relative overflow-hidden transition-all duration-200 hover:shadow-md ${r.source === 'new' ? 'border-primary/20' : ''}`}>
+                    <Card
+                      key={r.id}
+                      className={cn(
+                        'relative overflow-hidden rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-card)] transition-shadow duration-200 hover:shadow-md',
+                        r.source === 'new'
+                          ? 'border-[var(--admin-accent-amber)]/35'
+                          : 'border-[var(--admin-border-default)]',
+                      )}
+                    >
                       <CardContent className="p-4 space-y-3">
-                        {/* Date row + source badge + actions */}
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        {/* Date row + actions */}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-xs text-[var(--admin-text-muted)]">
                             <Calendar className="w-3.5 h-3.5" />
                             <span>{formatTransactionDate(r.transaction_date)}</span>
-                            {r.source === 'new'
-                              ? <Badge variant="outline" className="text-[9px] h-4 px-1 border-primary/40 text-primary">ใหม่</Badge>
-                              : <Badge variant="outline" className="text-[9px] h-4 px-1 text-muted-foreground">เก่า</Badge>}
                           </div>
                           <div className="flex items-center gap-1">
-                            <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10"
-                              onClick={e => { e.stopPropagation(); setEmbedTarget(r); }} title="ส่ง Thank you embed">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-status-info)] hover:bg-[var(--admin-status-info-bg)]"
+                              onClick={e => { e.stopPropagation(); setEmbedTarget(r); }}
+                              title="ส่ง Thank you embed"
+                            >
                               <Mail className="h-3.5 w-3.5" />
                             </Button>
-                            <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-primary"
-                              onClick={e => { e.stopPropagation(); handleOpenCaseLogs(r); }} title="ประวัติการแก้ไข">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-amber)] hover:bg-[var(--admin-accent-amber-soft)]"
+                              onClick={e => { e.stopPropagation(); handleOpenCaseLogs(r); }}
+                              title="ประวัติการแก้ไข"
+                            >
                               <History className="h-3.5 w-3.5" />
                             </Button>
-                            <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-primary hover:bg-primary/10"
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-amber)] hover:bg-[var(--admin-accent-amber-soft)]"
                               onClick={e => {
                                 e.stopPropagation();
                                 setEditTarget(r);
@@ -2534,37 +2712,34 @@ export function TradingHistoryManagement() {
                                   transaction: formattedDate,
                                   type_bill: r.type_bill ?? 'ธนาคารทั่วไป'
                                 });
-                              }} title="แก้ไขข้อมูล">
+                              }}
+                              title="แก้ไขข้อมูล"
+                            >
                               <Pencil className="h-3.5 w-3.5" />
                             </Button>
                             {user?.is_owner && (
-                              <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                onClick={e => { e.stopPropagation(); setDeleteTarget(r); }} title="ลบข้อมูล">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger)] hover:bg-[var(--admin-status-danger-bg)]"
+                                onClick={e => { e.stopPropagation(); setDeleteTarget(r); }}
+                                title="ลบข้อมูล"
+                              >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
                             )}
                           </div>
                         </div>
 
-                        {/* Staff */}
-                        {r.staff_id && (
-                          <div className="space-y-1">
-                            <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">ผู้ดำเนินการ</span>
-                            <UserBadge id={r.staff_id} />
-                          </div>
-                        )}
-
-                        {/* Member & Recipient */}
-                        <div className="grid grid-cols-1 gap-2">
-                          <div className="space-y-1">
-                            <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">ผู้ซื้อ</span>
-                            <UserBadge id={r.member_id} />
-                          </div>
-
+                        {/* Staff, Member & Recipient */}
+                        <div className={cn("grid gap-2", r.staff_id ? "grid-cols-2" : "grid-cols-1")}>
+                          {r.staff_id && (
+                            <CardUserTile id={r.staff_id} label="ผู้ดำเนินการ" role="staff" />
+                          )}
+                          <CardUserTile id={r.member_id} label="ผู้ซื้อ" role="buyer" />
                           {r.recipient_id && r.recipient_id !== r.member_id && (
-                            <div className="space-y-1">
-                              <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">ผู้รับ (ของขวัญ)</span>
-                              <UserBadge id={r.recipient_id} />
+                            <div className={r.staff_id ? "col-span-2" : undefined}>
+                              <CardUserTile id={r.recipient_id} label="ผู้รับ (ของขวัญ)" role="recipient" />
                             </div>
                           )}
                         </div>
@@ -2572,22 +2747,22 @@ export function TradingHistoryManagement() {
                         {/* Amount / bill type / salmon */}
                         <div className="flex items-center gap-3 flex-wrap">
                           <div className="flex items-center gap-1.5">
-                            <CreditCard className="w-3.5 h-3.5 text-primary" />
-                            <span className="text-sm font-bold text-primary">{formatCurrency(r.total_amount)} บาท</span>
+                            <CreditCard className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" />
+                            <span className="text-sm font-bold text-[var(--admin-text-heading)]">{formatCurrency(r.total_amount)} บาท</span>
                           </div>
-                          {r.type_bill && <Badge variant="secondary" className="text-[10px]">{r.type_bill}</Badge>}
-                          <div className="flex items-center gap-1 text-xs text-honey font-semibold">
+                          {r.type_bill && <AdminStatusBadge variant="neutral" size="sm">{r.type_bill}</AdminStatusBadge>}
+                          <div className="flex items-center gap-1 text-xs text-[var(--admin-accent-amber)] font-semibold">
                             <img src={fishIcon} className="w-3.5 h-3.5 object-contain" alt="Salmon" /><span>{computeSalmonDelta(r.total_amount)}</span>
                           </div>
                         </div>
 
                         {/* ── Item list ── */}
                         <div className="space-y-1">
-                          <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                            <Package className="w-3 h-3" /> สินค้า
+                          <div className="flex items-center gap-1 text-xs uppercase tracking-wider text-[var(--admin-text-muted)] font-semibold">
+                            <Package className="w-3.5 h-3.5" /> สินค้า
                           </div>
                           {r.source === 'legacy' && r.item && (
-                            <p className="text-xs text-foreground break-words">{r.item}</p>
+                            <p className="text-xs text-[var(--admin-text-body)] break-words">{r.item}</p>
                           )}
                           {r.source === 'new' && r.purchase_items && r.purchase_items.length > 0 && (
                             <div className={cn("space-y-1.5", r.purchase_items.length > 2 && "max-h-[140px] overflow-y-auto pr-1 custom-scrollbar")}>
@@ -2597,42 +2772,42 @@ export function TradingHistoryManagement() {
                                 return (
                                   <div key={item.id} className="text-xs">
                                     {item.is_promotion ? (
-                                      <div className="rounded-xl border border-dashed border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 px-2 py-1.5 space-y-0.5">
-                                        <div className="flex items-center gap-1 font-medium flex-wrap">
-                                          <div className="w-4 h-4 rounded bg-secondary/50 flex items-center justify-center border border-border/40 shrink-0">
+                                      <div className="rounded-[var(--admin-radius-control)] border border-dashed border-[var(--admin-status-warning-border)] bg-[var(--admin-status-warning-bg)] px-2 py-1.5 space-y-0.5">
+                                        <div className="flex items-center gap-1.5 font-medium flex-wrap">
+                                          <div className="w-4 h-4 rounded bg-[var(--admin-surface-subtle)] flex items-center justify-center border border-[var(--admin-border-subtle)] shrink-0">
                                             {role?.emoji ? (
                                               <IconDisplay icon={role.emoji} fallback="🎭" size="xs" />
                                             ) : (
-                                              <Tag className="h-3 w-3 text-amber-600" />
+                                              <Tag className="h-3 w-3 text-[var(--admin-status-warning)]" />
                                             )}
                                           </div>
-                                          <span className="truncate max-w-[150px]">{item.product_display_name}</span>
-                                          <Badge className="text-[9px] h-4 px-1 bg-amber-500/20 text-amber-700 dark:text-amber-300 border-0 ml-1">โปรโมชัน</Badge>
+                                          <span className="truncate max-w-[150px] text-[var(--admin-text-heading)]">{item.product_display_name}</span>
+                                          <AdminStatusBadge variant="warning" size="sm">โปรโมชัน</AdminStatusBadge>
                                         </div>
                                         {item.original_price != null && (
-                                          <div className="text-[10px] text-muted-foreground font-medium">
+                                          <div className="text-xs text-[var(--admin-text-muted)] font-medium">
                                             ราคาเต็ม <span className="line-through">฿{formatCurrency(item.original_price)}</span>
                                             {' → '}
-                                            <span className="font-semibold text-foreground">จ่ายจริง ฿{formatCurrency(item.price_paid)}</span>
+                                            <span className="font-semibold text-[var(--admin-text-heading)]">จ่ายจริง ฿{formatCurrency(item.price_paid)}</span>
                                           </div>
                                         )}
                                         {item.original_price == null && (
-                                          <div className="text-foreground font-semibold">฿{formatCurrency(item.price_paid)}</div>
+                                          <div className="text-[var(--admin-text-heading)] font-semibold">฿{formatCurrency(item.price_paid)}</div>
                                         )}
                                       </div>
                                     ) : (
-                                      <div className="flex items-center justify-between py-0.5 border-b border-border/10 last:border-b-0">
+                                      <div className="flex items-center justify-between py-0.5 border-b border-[var(--admin-border-subtle)] last:border-b-0">
                                         <div className="flex items-center gap-1.5 min-w-0">
-                                          <div className="w-4.5 h-4.5 rounded bg-secondary/50 flex items-center justify-center border border-border/40 shrink-0">
+                                          <div className="w-5 h-5 rounded bg-[var(--admin-surface-subtle)] flex items-center justify-center border border-[var(--admin-border-subtle)] shrink-0">
                                             {role?.emoji ? (
                                               <IconDisplay icon={role.emoji} fallback="🎭" size="xs" />
                                             ) : (
-                                              <Package className="w-3 h-3 text-muted-foreground" />
+                                              <Package className="w-3 h-3 text-[var(--admin-text-muted)]" />
                                             )}
                                           </div>
-                                          <span className="text-foreground truncate">{item.product_display_name}</span>
+                                          <span className="text-[var(--admin-text-body)] truncate">{item.product_display_name}</span>
                                         </div>
-                                        <span className="font-medium text-primary">฿{formatCurrency(item.price_paid)}</span>
+                                        <span className="font-medium text-[var(--admin-accent-amber)]">฿{formatCurrency(item.price_paid)}</span>
                                       </div>
                                     )}
                                   </div>
@@ -2641,13 +2816,13 @@ export function TradingHistoryManagement() {
                             </div>
                           )}
                           {r.source === 'new' && (!r.purchase_items || r.purchase_items.length === 0) && (
-                            <p className="text-xs text-muted-foreground">ยังไม่มีรายการสินค้า</p>
+                            <p className="text-xs text-[var(--admin-text-muted)]">ยังไม่มีรายการสินค้า</p>
                           )}
                         </div>
 
                         {/* Timestamp */}
-                        <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground/70">
-                          <Clock className="w-3 h-3" />
+                        <div className="flex items-center gap-1.5 text-xs text-[var(--admin-text-muted)]">
+                          <Clock className="w-3.5 h-3.5" />
                           <span>เวลาที่ทำรายการ: {formatThaiDate(r.log_timestamp)}</span>
                         </div>
 
@@ -2657,25 +2832,25 @@ export function TradingHistoryManagement() {
                             {revealedCardSlips.has(r.id) || fullSlipMode ? (
                               <>
                                 <div className="flex items-center justify-between">
-                                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold flex items-center gap-1">
-                                    <UploadCloud className="w-3 h-3 text-primary" /> สลิปการโอน
+                                  <span className="text-xs uppercase tracking-wider text-[var(--admin-text-muted)] font-semibold flex items-center gap-1">
+                                    <UploadCloud className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> สลิปการโอน
                                   </span>
                                   <div className="flex items-center gap-2">
                                     {!fullSlipMode && (
                                       <button
                                         type="button"
                                         onClick={() => toggleRevealCardSlip(r.id)}
-                                        className="text-[10px] font-semibold text-muted-foreground hover:text-foreground flex items-center gap-1"
+                                        className="text-xs font-semibold text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)] flex items-center gap-1"
                                       >
-                                        <EyeOff className="w-3 h-3" /> ซ่อนภาพ
+                                        <EyeOff className="w-3.5 h-3.5" /> ซ่อนภาพ
                                       </button>
                                     )}
                                     <button
                                       type="button"
                                       onClick={() => toggleCardSlip(r.id)}
-                                      className="text-[10px] font-semibold text-primary hover:underline flex items-center gap-1"
+                                      className="text-xs font-semibold text-[var(--admin-accent-amber)] hover:underline flex items-center gap-1"
                                     >
-                                      {expandedCardSlips.has(r.id) ? <EyeOff className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+                                      {expandedCardSlips.has(r.id) ? <EyeOff className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
                                       {expandedCardSlips.has(r.id) ? 'ย่อภาพ' : 'ขยายภาพเต็ม'}
                                     </button>
                                   </div>
@@ -2684,7 +2859,7 @@ export function TradingHistoryManagement() {
                                   {[r.slip_url, r.slip_url_2].filter(Boolean).map((url, i) => {
                                     const isFull = fullSlipMode || expandedCardSlips.has(r.id);
                                     return (
-                                      <div key={i} className="relative group rounded-xl overflow-hidden border border-border bg-muted/20">
+                                      <div key={i} className="relative group rounded-[var(--admin-radius-control)] overflow-hidden border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]/40">
                                         <img
                                           src={getOptimizedImageUrl(url, { width: 450, quality: 75 })}
                                           alt={`บิล ${i+1}`}
@@ -2698,10 +2873,10 @@ export function TradingHistoryManagement() {
                                         <button
                                           type="button"
                                           onClick={() => setPreviewImage(url!)}
-                                          className="absolute top-1.5 right-1.5 p-1 bg-black/70 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity text-[10px] flex items-center gap-1 shadow-sm"
+                                          className="absolute top-1.5 right-1.5 p-1.5 bg-black/70 text-white rounded-[var(--admin-radius-control)] opacity-0 group-hover:opacity-100 transition-opacity text-xs flex items-center gap-1 shadow-sm"
                                           title="ดูรูปภาพขนาดเต็ม"
                                         >
-                                          <Maximize2 className="w-3 h-3" />
+                                          <Maximize2 className="w-3.5 h-3.5" />
                                         </button>
                                       </div>
                                     );
@@ -2713,36 +2888,36 @@ export function TradingHistoryManagement() {
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                className="w-full h-8 border-dashed border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary font-medium text-xs flex items-center justify-between px-3 rounded-xl transition-all"
+                                className="w-full h-9 border-dashed border-[var(--admin-accent-amber)]/35 bg-[var(--admin-accent-amber-soft)]/50 hover:bg-[var(--admin-accent-amber-soft)] text-[var(--admin-accent-amber)] font-medium text-xs flex items-center justify-between px-3 rounded-[var(--admin-radius-control)] transition-all"
                                 onClick={() => toggleRevealCardSlip(r.id)}
                               >
                                 <span className="flex items-center gap-1.5">
                                   <Eye className="w-3.5 h-3.5" />
                                   <span>กดเพื่อดูสลิป ({[r.slip_url, r.slip_url_2].filter(Boolean).length} รูป)</span>
                                 </span>
-                                <span className="text-[9px] text-muted-foreground bg-background px-1.5 py-0.5 rounded border border-border/40">
-                                  Click to view
+                                <span className="text-xs text-[var(--admin-text-muted)] bg-[var(--admin-surface-card)] px-1.5 py-0.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-subtle)]">
+                                  คลิกเพื่อดู
                                 </span>
                               </Button>
                             )}
                           </div>
                         ) : (
-                          <div className="flex items-center justify-between pt-2 border-t border-border/20">
-                            <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                          <div className="flex items-center justify-between pt-2 border-t border-[var(--admin-border-subtle)]">
+                            <AdminStatusBadge variant="warning" size="sm">
                               ⏳ รอการเพิ่มสลิป
-                            </span>
+                            </AdminStatusBadge>
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
-                              className="h-6 text-[10px] gap-1 px-2 border-dashed border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+                              className="h-8 text-xs gap-1 px-2.5 rounded-[var(--admin-radius-control)] border-dashed border-[var(--admin-status-warning-border)] text-[var(--admin-status-warning)] hover:bg-[var(--admin-status-warning-bg)]"
                               onClick={() => triggerAttachSlip(r)}
                               disabled={isAttachingSlip}
                             >
                               {isAttachingSlip && attachingRecord?.id === r.id ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               ) : (
-                                <Plus className="w-3 h-3" />
+                                <Plus className="w-3.5 h-3.5" />
                               )}
                               เพิ่มภาพ
                             </Button>
@@ -2752,270 +2927,16 @@ export function TradingHistoryManagement() {
                     </Card>
                   ))}
                 </div>
-              )}
-
-              {layoutView === 'list' && (
-                <div className="space-y-3">
-                  {paginatedRecords.map(r => {
-                    const slips = [r.slip_url, r.slip_url_2].filter(Boolean) as string[];
-                    const member = resolveDisplayName(r.member_id);
-                    const staff = resolveDisplayName(r.staff_id || '');
-                    return (
-                      <Card key={r.id} className={cn("overflow-hidden hover:shadow-sm transition-all relative", r.source === 'new' && 'border-primary/20')}>
-                        <div className="p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                          {/* Left: Date & Member/Staff avatars stack */}
-                          <div className="flex items-center gap-3 shrink-0">
-                            <div className="min-w-0">
-                              <p className="text-xs text-muted-foreground font-semibold flex items-center gap-1">
-                                <Calendar className="h-3 w-3" />
-                                {formatTransactionDate(r.transaction_date)}
-                                {r.source === 'new'
-                                  ? <Badge variant="outline" className="text-[8px] h-3.5 px-1 border-primary/30 text-primary">ใหม่</Badge>
-                                  : <Badge variant="outline" className="text-[8px] h-3.5 px-1 text-muted-foreground">เก่า</Badge>}
-                              </p>
-                              <div className="flex items-center gap-2 mt-1 min-w-0 font-medium">
-                                <div className="flex -space-x-1.5 shrink-0">
-                                  <Avatar className="h-7 w-7 border-2 border-background shrink-0" title={`ผู้ซื้อ: ${member.name}`}>
-                                    {member.avatar && <AvatarImage src={member.avatar} />}
-                                    <AvatarFallback className="text-[9px] bg-primary/10 text-primary">👤</AvatarFallback>
-                                  </Avatar>
-                                  {r.staff_id && (
-                                    <Avatar className="h-7 w-7 border-2 border-background shrink-0" title={`ผู้ดำเนินการ: ${staff.name}`}>
-                                      {staff.avatar && <AvatarImage src={staff.avatar} />}
-                                      <AvatarFallback className="text-[9px] bg-secondary/15 text-foreground">☕</AvatarFallback>
-                                    </Avatar>
-                                  )}
-                                </div>
-                                <div className="min-w-0 leading-tight">
-                                  <p className="text-xs font-bold truncate max-w-[120px]">{member.discord_username || member.name}</p>
-                                  {r.staff_id && <p className="text-[9px] text-muted-foreground truncate max-w-[120px]">โดย: {staff.discord_username || staff.name}</p>}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Middle: Items & Amount */}
-                          <div className="flex-1 min-w-0 space-y-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-xs font-bold text-primary flex items-center gap-1 bg-primary/5 px-2 py-0.5 rounded-full border border-primary/15">
-                                ฿{formatCurrency(r.total_amount)}
-                              </span>
-                              {r.type_bill && <Badge variant="secondary" className="text-[9px] h-4.5 px-1.5">{r.type_bill}</Badge>}
-                              {r.recipient_id && r.recipient_id !== r.member_id && (
-                                <Badge variant="secondary" className="text-[9px] h-4.5 px-1.5 font-medium">
-                                  ซื้อให้: {resolveDisplayName(r.recipient_id).discord_username || resolveDisplayName(r.recipient_id).name}
-                                </Badge>
-                              )}
-                              <span className="text-[10px] text-honey font-semibold flex items-center gap-0.5">
-                                <img src={fishIcon} className="w-3.5 h-3.5 object-contain" alt="" />
-                                +{computeSalmonDelta(r.total_amount)}
-                              </span>
-                            </div>
-                            {r.source === 'legacy' && r.item && (
-                              <p className="text-xs text-foreground truncate max-w-xl" title={r.item}>{r.item}</p>
-                            )}
-                            {r.source === 'new' && r.purchase_items && r.purchase_items.length > 0 && (
-                              <p className="text-xs text-foreground truncate max-w-xl" title={r.purchase_items.map(i => i.product_display_name).join(', ')}>
-                                {r.purchase_items.map(i => i.is_promotion ? `${i.product_display_name} (โปร)` : i.product_display_name).join(', ')}
-                              </p>
-                            )}
-                          </div>
-
-                          {/* Right: Slip previews and actions */}
-                          <div className="flex items-center gap-3 self-end md:self-center shrink-0">
-                            {slips.length > 0 ? (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-7 px-2.5 text-xs font-medium gap-1.5 text-primary hover:bg-primary/10 border-border/60 rounded-lg shrink-0"
-                                onClick={() => setPreviewImage(slips[0])}
-                                title="คลิกเพื่อดูสลิป"
-                              >
-                                <Eye className="w-3 h-3" />
-                                ดูสลิป ({slips.length})
-                              </Button>
-                            ) : (
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <Badge variant="secondary" className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-normal">
-                                  ⏳ รอการเพิ่ม
-                                </Badge>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-7 text-[10px] gap-1 px-2 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
-                                  onClick={() => triggerAttachSlip(r)}
-                                  disabled={isAttachingSlip}
-                                  title="เพิ่มภาพสลิป"
-                                >
-                                  {isAttachingSlip && attachingRecord?.id === r.id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin" />
-                                  ) : (
-                                    <Plus className="w-3 h-3" />
-                                  )}
-                                  เพิ่มภาพ
-                                </Button>
-                              </div>
-                            )}
-                            
-                            <div className="flex items-center gap-1 border-l border-latte/15 pl-3">
-                              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10"
-                                onClick={() => setEmbedTarget(r)} title="ส่ง Thank you embed">
-                                <Mail className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary"
-                                onClick={() => handleOpenCaseLogs(r)} title="ประวัติการแก้ไข">
-                                <History className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary"
-                                onClick={() => {
-                                  setEditTarget(r);
-                                  let formattedDate = '';
-                                  if (r.transaction_date) {
-                                    const parsed = parseTransactionDate(r.transaction_date);
-                                    if (parsed) {
-                                      formattedDate = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
-                                    }
-                                  }
-                                  setEditForm({
-                                    amount: String(r.total_amount),
-                                    transaction: formattedDate,
-                                    type_bill: r.type_bill ?? 'ธนาคารทั่วไป'
-                                  });
-                                }} title="แก้ไขข้อมูล">
-                                <Pencil className="h-3.5 w-3.5" />
-                              </Button>
-                              {user?.is_owner && (
-                                <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/5"
-                                  onClick={() => setDeleteTarget(r)} title="ลบข้อมูล">
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </Card>
-                    );
-                  })}
-                </div>
-              )}
-
-              {layoutView === 'compact' && (
-                <div className="border border-latte/40 rounded-2xl bg-card overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <table className="w-full border-collapse text-left text-xs">
-                      <thead>
-                        <tr className="bg-cream/10 dark:bg-card/40 border-b border-latte/45 text-xs font-bold text-[#8C6239] dark:text-[#EAD8C8]">
-                          <th className="py-3 px-4 font-mono">วันที่ทำรายการ</th>
-                          <th className="py-3 px-4">ผู้ซื้อ (Member)</th>
-                          <th className="py-3 px-4">ผู้ดำเนินการ (Staff)</th>
-                          <th className="py-3 px-4">สินค้า</th>
-                          <th className="py-3 px-4">ยอดเงิน</th>
-                          <th className="py-3 px-4">ประเภทบิล</th>
-                          <th className="py-3 px-4">สลิป</th>
-                          <th className="py-3 px-4 text-right">จัดการ</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {paginatedRecords.map(r => {
-                          const member = resolveDisplayName(r.member_id);
-                          const staff = resolveDisplayName(r.staff_id || '');
-                          const slips = [r.slip_url, r.slip_url_2].filter(Boolean) as string[];
-                          return (
-                            <tr key={r.id} className="border-b border-border/10 hover:bg-muted/10 transition-colors">
-                              <td className="py-2.5 px-4 font-mono font-medium">{formatTransactionDate(r.transaction_date)}</td>
-                              <td className="py-2.5 px-4 font-semibold">{member.discord_username || member.name}</td>
-                              <td className="py-2.5 px-4 text-muted-foreground">{r.staff_id ? (staff.discord_username || staff.name) : '-'}</td>
-                              <td className="py-2.5 px-4 max-w-xs truncate" title={r.source === 'legacy' ? (r.item || '') : r.purchase_items?.map(i => i.product_display_name).join(', ')}>
-                                {r.source === 'legacy' ? (r.item || '-') : r.purchase_items?.map(i => i.product_display_name).join(', ') || '-'}
-                              </td>
-                              <td className="py-2.5 px-4 font-bold text-primary">฿{formatCurrency(r.total_amount)}</td>
-                              <td className="py-2.5 px-4">{r.type_bill || '-'}</td>
-                              <td className="py-2.5 px-4">
-                                {slips.length > 0 ? (
-                                  <div className="flex gap-0.5">
-                                    {slips.map((url, i) => (
-                                      <button key={i} onClick={() => setPreviewImage(url)} className="w-8 h-5 border border-border rounded text-[9px] font-mono bg-muted/10 hover:border-primary transition-all">
-                                        รูป {i+1}
-                                      </button>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="text-[10px] text-amber-600 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 whitespace-nowrap">
-                                      ⏳ รอการเพิ่ม
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => triggerAttachSlip(r)}
-                                      disabled={isAttachingSlip}
-                                      className="text-[10px] text-primary hover:underline font-medium flex items-center gap-0.5 whitespace-nowrap disabled:opacity-50"
-                                      title="เพิ่มภาพสลิป"
-                                    >
-                                      {isAttachingSlip && attachingRecord?.id === r.id ? (
-                                        <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                                      ) : (
-                                        '+'
-                                      )}
-                                      เพิ่มภาพ
-                                    </button>
-                                  </div>
-                                )}
-                              </td>
-                              <td className="py-2.5 px-4 text-right">
-                                <div className="flex items-center justify-end gap-0.5">
-                                  <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-blue-500"
-                                    onClick={() => setEmbedTarget(r)} title="ส่ง Thank you embed">
-                                    <Mail className="h-3.5 w-3.5" />
-                                  </Button>
-                                  <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-primary"
-                                    onClick={() => handleOpenCaseLogs(r)} title="ประวัติการแก้ไข">
-                                    <History className="h-3.5 w-3.5" />
-                                  </Button>
-                                  <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-primary"
-                                    onClick={() => {
-                                      setEditTarget(r);
-                                      let formattedDate = '';
-                                      if (r.transaction_date) {
-                                        const parsed = parseTransactionDate(r.transaction_date);
-                                        if (parsed) {
-                                          formattedDate = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
-                                        }
-                                      }
-                                      setEditForm({
-                                        amount: String(r.total_amount),
-                                        transaction: formattedDate,
-                                        type_bill: r.type_bill ?? 'ธนาคารทั่วไป'
-                                      });
-                                    }} title="แก้ไขข้อมูล">
-                                      <Pencil className="h-3.5 w-3.5" />
-                                  </Button>
-                                  {user?.is_owner && (
-                                    <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                                      onClick={() => setDeleteTarget(r)} title="ลบข้อมูล">
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-center gap-2 pt-2">
-                  <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setCurrentPage(p => Math.max(1, p-1))}><ChevronLeft className="h-4 w-4" /></Button>
-                  <span className="text-sm text-muted-foreground">{currentPage} / {totalPages}</span>
-                  <Button variant="outline" size="sm" disabled={currentPage >= totalPages} onClick={() => setCurrentPage(p => Math.min(totalPages, p+1))}><ChevronRight className="h-4 w-4" /></Button>
-                </div>
-              )}
-            </>
-          )}
+                <AdminPagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={setCurrentPage}
+                  totalItems={filteredRecords.length}
+                  itemLabel="รายการ"
+                />
+              </>
+            )}
+          </AdminPageSection>
         </TabsContent>
       </Tabs>
 
@@ -3030,74 +2951,79 @@ export function TradingHistoryManagement() {
       </Dialog>
 
       {/* Delete confirm */}
-      <Dialog open={Boolean(deleteTarget)} onOpenChange={o => !o && setDeleteTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive"><Trash2 className="h-5 w-5" /> ยืนยันการลบข้อมูลถาวร</DialogTitle>
-            <DialogDescription>
-              คุณต้องการลบบิลของ <strong>{resolveDisplayName(deleteTarget?.member_id ?? '').name}</strong> ยอด <strong>{deleteTarget ? formatCurrency(deleteTarget.total_amount) : '0'}</strong> บาท ใช่หรือไม่?
-              <br /><span className="text-destructive font-semibold">การกระทำนี้ไม่สามารถย้อนกลับได้</span>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={isDeleting}>ยกเลิก</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={isDeleting} className="gap-2">
-              {isDeleting && <Loader2 className="h-4 w-4 animate-spin" />} ยืนยันการลบ
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AdminConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="ยืนยันการลบข้อมูลถาวร"
+        description={
+          <>
+            คุณต้องการลบบิลของ <strong className="text-[var(--admin-text-body)]">{resolveDisplayName(deleteTarget?.member_id ?? '').name}</strong> ยอด{' '}
+            <strong className="text-[var(--admin-text-body)]">{deleteTarget ? formatCurrency(deleteTarget.total_amount) : '0'}</strong> บาท ใช่หรือไม่?
+            <br />
+            <span className="text-[var(--admin-status-danger)] font-semibold">การกระทำนี้ไม่สามารถย้อนกลับได้</span>
+          </>
+        }
+        confirmLabel="ยืนยันการลบ"
+        onConfirm={handleDelete}
+        loading={isDeleting}
+        variant="destructive"
+      />
 
       {/* Edit dialog */}
       <Dialog open={Boolean(editTarget)} onOpenChange={o => !o && setEditTarget(null)}>
-        <DialogContent>
+        <DialogContent className="rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Pencil className="h-5 w-5" /> แก้ไขข้อมูลบิล</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="flex items-center gap-2 text-[var(--admin-text-heading)]"><Pencil className="h-5 w-5 text-[var(--admin-accent-amber)]" /> แก้ไขข้อมูลบิล</DialogTitle>
+            <DialogDescription className="text-[var(--admin-text-muted)]">
               {editTarget?.source === 'legacy' ? 'แก้ไขได้: ยอดเงิน วันที่ ประเภทบิล' : 'แก้ไขได้: วันที่ ประเภทบิล (ยอดเงินคำนวณจาก purchase_items อัตโนมัติ)'}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             {editTarget?.source === 'legacy' && (
               <div className="space-y-2">
-                <Label>ยอดเงิน (บาท)</Label>
-                <Input type="number" value={editForm.amount} onChange={e => setEditForm(p => ({ ...p, amount: e.target.value }))} />
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ยอดเงิน (บาท)</Label>
+                <Input
+                  type="number"
+                  value={editForm.amount}
+                  onChange={e => setEditForm(p => ({ ...p, amount: e.target.value }))}
+                  className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                />
               </div>
             )}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>วันทำรายการ</Label>
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">วันทำรายการ</Label>
                 <DatePicker
                   value={editForm.transaction}
                   onChange={date => setEditForm(p => ({ ...p, transaction: date }))}
                 />
               </div>
               <div className="space-y-2">
-                <Label>ประเภทบิล</Label>
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ประเภทบิล</Label>
                 <RichSelect
                   data={BILL_TYPE_RICH_OPTIONS}
                   value={editForm.type_bill}
                   onValueChange={v => setEditForm(p => ({ ...p, type_bill: v }))}
                   placeholder="เลือกประเภทบิล..."
-                  triggerClassName="h-9 text-xs rounded-xl bg-background border-border/50"
+                  triggerClassName="h-9 text-xs rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                 />
               </div>
             </div>
 
             {/* Slips in Edit Dialog */}
-            <div className="space-y-2 pt-2 border-t border-border/40">
+            <div className="space-y-2 pt-2 border-t border-[var(--admin-border-subtle)]">
               <div className="flex items-center justify-between">
-                <Label className="text-xs">หลักฐานการโอน (สลิป)</Label>
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">หลักฐานการโอน (สลิป)</Label>
                 {editTarget && !editTarget.slip_url && !editTarget.slip_url_2 && (
-                  <Badge variant="secondary" className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-normal">
+                  <AdminStatusBadge variant="warning" size="sm">
                     ⏳ รอการเพิ่ม
-                  </Badge>
+                  </AdminStatusBadge>
                 )}
               </div>
               {editTarget && (editTarget.slip_url || editTarget.slip_url_2) ? (
                 <div className="flex gap-2">
                   {[editTarget.slip_url, editTarget.slip_url_2].filter(Boolean).map((url, i) => (
-                    <div key={i} className="relative group rounded-lg overflow-hidden border border-border w-24 h-16 bg-muted/20">
+                    <div key={i} className="relative group rounded-[var(--admin-radius-control)] overflow-hidden border border-[var(--admin-border-default)] w-24 h-16 bg-[var(--admin-surface-subtle)]/40">
                       <img src={getOptimizedImageUrl(url, { width: 200, quality: 75 })} alt="" className="w-full h-full object-cover cursor-pointer" onClick={() => setPreviewImage(url!)} />
                     </div>
                   ))}
@@ -3107,7 +3033,7 @@ export function TradingHistoryManagement() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="w-full h-9 border-dashed text-xs gap-1.5 border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+                  className="w-full h-9 rounded-[var(--admin-radius-control)] border-dashed text-xs gap-1.5 border-[var(--admin-status-warning-border)] text-[var(--admin-status-warning)] hover:bg-[var(--admin-status-warning-bg)]"
                   onClick={() => editTarget && triggerAttachSlip(editTarget)}
                   disabled={isAttachingSlip}
                 >
@@ -3117,9 +3043,20 @@ export function TradingHistoryManagement() {
               )}
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditTarget(null)} disabled={editLoading}>ยกเลิก</Button>
-            <Button onClick={handleEditSave} disabled={editLoading} className="gap-2">
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setEditTarget(null)}
+              disabled={editLoading}
+              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+            >
+              ยกเลิก
+            </Button>
+            <Button
+              onClick={handleEditSave}
+              disabled={editLoading}
+              className="h-9 gap-2 rounded-[var(--admin-radius-control)]"
+            >
               {editLoading && <Loader2 className="h-4 w-4 animate-spin" />} บันทึก
             </Button>
           </DialogFooter>
@@ -3128,55 +3065,66 @@ export function TradingHistoryManagement() {
 
       {/* Send embed confirm */}
       <Dialog open={Boolean(embedTarget)} onOpenChange={o => !o && setEmbedTarget(null)}>
-        <DialogContent>
+        <DialogContent className="rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Mail className="h-5 w-5 text-blue-500" /> ยืนยันการส่ง Thank you embed</DialogTitle>
-            <DialogDescription>ระบบจะส่ง embed ขอบคุณไปยัง Discord สำหรับ <strong>{resolveDisplayName(embedTarget?.member_id ?? '').name}</strong></DialogDescription>
+            <DialogTitle className="flex items-center gap-2 text-[var(--admin-text-heading)]"><Mail className="h-5 w-5 text-[var(--admin-status-info)]" /> ยืนยันการส่ง Thank you embed</DialogTitle>
+            <DialogDescription className="text-[var(--admin-text-muted)]">ระบบจะส่ง embed ขอบคุณไปยัง Discord สำหรับ <strong className="text-[var(--admin-text-heading)]">{resolveDisplayName(embedTarget?.member_id ?? '').name}</strong></DialogDescription>
           </DialogHeader>
           {embedTarget && (
-            <div className="rounded-lg border bg-muted/40 p-3 space-y-2.5 text-sm">
-              <div className="flex justify-between items-center pb-2 border-b border-border/40">
-                <span className="text-muted-foreground text-xs">ผู้ซื้อ</span>
-                <span className="font-bold text-foreground">{resolveDisplayName(embedTarget.member_id).name}</span>
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-3.5 space-y-2.5 text-sm">
+              <div className="flex justify-between items-center pb-2 border-b border-[var(--admin-border-subtle)]">
+                <span className="text-[var(--admin-text-muted)] text-xs">ผู้ซื้อ</span>
+                <span className="font-bold text-[var(--admin-text-heading)]">{resolveDisplayName(embedTarget.member_id).name}</span>
               </div>
               
               {/* Product items in this bill */}
               <div className="space-y-1">
-                <span className="text-muted-foreground text-xs block mb-1">รายการสินค้าในบิล:</span>
+                <span className="text-[var(--admin-text-muted)] text-xs block mb-1">รายการสินค้าในบิล:</span>
                 {embedTarget.source === 'legacy' && embedTarget.item && (
-                  <p className="text-xs font-medium pl-2 border-l-2 border-primary/40 text-foreground break-words">{embedTarget.item}</p>
+                  <p className="text-xs font-medium pl-2 border-l-2 border-[var(--admin-accent-amber)]/40 text-[var(--admin-text-body)] break-words">{embedTarget.item}</p>
                 )}
                 {embedTarget.source === 'new' && embedTarget.purchase_items && embedTarget.purchase_items.length > 0 ? (
-                  <div className="pl-2 border-l-2 border-primary/40 space-y-1 max-h-32 overflow-y-auto">
+                  <div className="pl-2 border-l-2 border-[var(--admin-accent-amber)]/40 space-y-1 max-h-32 overflow-y-auto">
                     {embedTarget.purchase_items.map(item => (
                       <div key={item.id} className="flex justify-between text-xs">
-                        <span className="text-foreground/80 truncate max-w-[200px]">{item.product_display_name}</span>
-                        <span className="font-medium text-muted-foreground shrink-0">฿{formatCurrency(item.price_paid)}</span>
+                        <span className="text-[var(--admin-text-body)] truncate max-w-[200px]">{item.product_display_name}</span>
+                        <span className="font-medium text-[var(--admin-text-muted)] shrink-0">฿{formatCurrency(item.price_paid)}</span>
                       </div>
                     ))}
                   </div>
                 ) : embedTarget.source === 'new' && (
-                  <p className="text-xs italic text-muted-foreground pl-2 border-l-2 border-primary/40">ไม่มีข้อมูลสินค้า</p>
+                  <p className="text-xs italic text-[var(--admin-text-muted)] pl-2 border-l-2 border-[var(--admin-accent-amber)]/40">ไม่มีข้อมูลสินค้า</p>
                 )}
               </div>
 
-              <div className="flex justify-between items-center pt-2 border-t border-border/40">
-                <span className="text-muted-foreground text-xs">ยอดรวมบิลนี้</span>
-                <span className="font-bold text-sm text-primary">฿{formatCurrency(embedTarget.total_amount)} บาท</span>
+              <div className="flex justify-between items-center pt-2 border-t border-[var(--admin-border-subtle)]">
+                <span className="text-[var(--admin-text-muted)] text-xs">ยอดรวมบิลนี้</span>
+                <span className="font-bold text-sm text-[var(--admin-accent-amber)]">฿{formatCurrency(embedTarget.total_amount)} บาท</span>
               </div>
 
               <div className="flex justify-between items-center">
-                <span className="text-muted-foreground text-xs flex items-center gap-1">
+                <span className="text-[var(--admin-text-muted)] text-xs flex items-center gap-1">
                   <img src={fishIcon} className="w-3.5 h-3.5 object-contain" alt="Salmon" />
                   แต้มแซลมอนที่ได้รับจากบิลนี้
                 </span>
-                <span className="font-bold text-xs text-honey">+{computeSalmonDelta(embedTarget.total_amount)} แต้ม</span>
+                <span className="font-bold text-xs text-[var(--admin-accent-amber)]">+{computeSalmonDelta(embedTarget.total_amount)} แต้ม</span>
               </div>
             </div>
           )}
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setEmbedTarget(null)} disabled={isSendingEmbed}>ยกเลิก</Button>
-            <Button onClick={() => embedTarget && handleSendEmbed(embedTarget)} disabled={isSendingEmbed} className="gap-2 bg-honey hover:bg-honey/90 text-accent-foreground">
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setEmbedTarget(null)}
+              disabled={isSendingEmbed}
+              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+            >
+              ยกเลิก
+            </Button>
+            <Button
+              onClick={() => embedTarget && handleSendEmbed(embedTarget)}
+              disabled={isSendingEmbed}
+              className="h-9 gap-2 rounded-[var(--admin-radius-control)]"
+            >
               {isSendingEmbed ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />} ส่ง embed
             </Button>
           </DialogFooter>
@@ -3185,12 +3133,12 @@ export function TradingHistoryManagement() {
 
       {/* Case Logs Dialog */}
       <Dialog open={isCaseLogsOpen} onOpenChange={setIsCaseLogsOpen}>
-        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto rounded-2xl border-latte/45 bg-cream/10 dark:bg-card/95">
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-[#8C6239] dark:text-[#EAD8C8]">
-              <History className="h-5 w-5 text-primary" /> ประวัติการแก้ไขบิล
+            <DialogTitle className="flex items-center gap-2 text-[var(--admin-text-heading)]">
+              <History className="h-5 w-5 text-[var(--admin-accent-amber)]" /> ประวัติการแก้ไขบิล
             </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               ดูรายละเอียดประวัติการแก้ไขข้อมูลของบิลนี้
             </DialogDescription>
           </DialogHeader>
@@ -3198,41 +3146,41 @@ export function TradingHistoryManagement() {
           <div className="space-y-4 py-2">
             {loadingCaseLogs ? (
               <div className="flex items-center justify-center py-10">
-                <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                <Loader2 className="w-6 h-6 animate-spin text-[var(--admin-accent-amber)]" />
               </div>
             ) : selectedCaseLogs.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-10">บิลนี้ยังไม่เคยถูกแก้ไขประวัติ</p>
+              <p className="text-sm text-[var(--admin-text-muted)] text-center py-10">บิลนี้ยังไม่เคยถูกแก้ไขประวัติ</p>
             ) : (
               <div className="space-y-4">
                 {selectedCaseLogs.map((log) => (
-                  <div key={log.id} className="p-3 border border-latte/30 rounded-xl bg-card shadow-sm space-y-2">
-                    <div className="flex items-center justify-between">
+                  <div key={log.id} className="p-3.5 border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-card)] shadow-sm space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <Avatar className="h-6 w-6">
                           {log.operator_avatar && <AvatarImage src={log.operator_avatar} />}
-                          <AvatarFallback className="text-[10px] bg-primary/10 text-primary">👤</AvatarFallback>
+                          <AvatarFallback className="text-xs bg-[var(--admin-accent-amber-soft)] text-[var(--admin-accent-amber)]">👤</AvatarFallback>
                         </Avatar>
-                        <span className="text-xs font-bold">{log.operator_name}</span>
+                        <span className="text-xs font-bold text-[var(--admin-text-heading)]">{log.operator_name}</span>
                       </div>
-                      <span className="text-[10px] text-muted-foreground">{formatThaiDate(log.created_at)}</span>
+                      <span className="text-xs text-[var(--admin-text-muted)]">{formatThaiDate(log.created_at)}</span>
                     </div>
-                    <div className="text-xs text-foreground bg-muted/30 p-2 rounded-lg font-semibold">
+                    <div className="text-xs text-[var(--admin-text-body)] bg-[var(--admin-surface-subtle)] p-2.5 rounded-[var(--admin-radius-control)] font-semibold">
                       รายละเอียด: {log.details}
                     </div>
                     
                     {log.before_data && log.after_data && (
-                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-border/40 text-[11px]">
+                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[var(--admin-border-subtle)] text-xs">
                         <div className="space-y-1">
-                          <span className="font-bold text-destructive font-semibold">ก่อนแก้:</span>
-                          <div className="p-1.5 bg-red-500/5 border border-red-500/10 rounded text-[10px] space-y-1 text-muted-foreground">
+                          <span className="font-bold text-[var(--admin-status-danger)]">ก่อนแก้:</span>
+                          <div className="p-2 bg-[var(--admin-status-danger-bg)] border border-[var(--admin-status-danger-border)] rounded-[var(--admin-radius-control)] text-xs space-y-1 text-[var(--admin-text-body)]">
                             <p><strong>ยอดเงิน:</strong> ฿{formatCurrency(log.before_data.amount)}</p>
                             <p><strong>วันที่:</strong> {formatTransactionDate(log.before_data.transaction)}</p>
                             <p><strong>ประเภทบิล:</strong> {log.before_data.type_bill || '-'}</p>
                           </div>
                         </div>
                         <div className="space-y-1">
-                          <span className="font-bold text-green-600 dark:text-green-400 font-semibold">หลังแก้:</span>
-                          <div className="p-1.5 bg-green-500/5 border border-green-500/10 rounded text-[10px] space-y-1">
+                          <span className="font-bold text-[var(--admin-status-success)]">หลังแก้:</span>
+                          <div className="p-2 bg-[var(--admin-status-success-bg)] border border-[var(--admin-status-success-border)] rounded-[var(--admin-radius-control)] text-xs space-y-1 text-[var(--admin-text-body)]">
                             <p><strong>ยอดเงิน:</strong> ฿{formatCurrency(log.after_data.amount)}</p>
                             <p><strong>วันที่:</strong> {formatTransactionDate(log.after_data.transaction)}</p>
                             <p><strong>ประเภทบิล:</strong> {log.after_data.type_bill || '-'}</p>

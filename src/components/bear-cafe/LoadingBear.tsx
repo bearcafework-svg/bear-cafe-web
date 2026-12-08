@@ -1,5 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { t } from '@/content';
 
 interface LoadingBearProps {
   message?: string;
@@ -119,7 +120,7 @@ interface LoadingPageProps {
   message?: string;
 }
 
-export function LoadingPage({ message = "กำลังโหลด..." }: LoadingPageProps) {
+export function LoadingPage({ message = t('layout.loading.default') }: LoadingPageProps) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background bg-pattern-dots p-4">
       <LoadingBear message={message} />

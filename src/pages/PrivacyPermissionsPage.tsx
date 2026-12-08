@@ -20,7 +20,9 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth-context';
 import { CozyPageFooter } from '@/components/bear-cafe/CozyPageFooter';
 import { PolicyNavTabs } from '@/components/bear-cafe/PolicyNavTabs';
+import { DoodleCoffeeCup } from '@/components/discord/CafeDoodles';
 import { motion } from 'framer-motion';
+import { t } from '@/content';
 import { 
   PRIVACY_METADATA, 
   DATA_TYPES, 
@@ -57,9 +59,9 @@ export default function PrivacyPermissionsPage() {
   // Helper for System Label (user-friendly names)
   const systemLabel = (raw: string) => {
     switch (raw) {
-      case 'bearcafe-bot': return 'บอท';
-      case 'bear-cafe-web': return 'เว็บไซต์';
-      case 'ทั้งสองระบบ': return 'บอทและเว็บไซต์';
+      case 'bearcafe-bot': return t('legal.permissions.systemBot');
+      case 'bear-cafe-web': return t('legal.permissions.systemWeb');
+      case 'ทั้งสองระบบ': return t('legal.permissions.systemBoth');
       default: return raw;
     }
   };
@@ -115,9 +117,9 @@ export default function PrivacyPermissionsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors selection:bg-amber-500/30 selection:text-foreground flex flex-col font-sans">
-      {/* Top Header - Edge-to-Edge aligned with CozyNavbar */}
-      <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-card/85 border-b border-border shadow-xs">
+    <div className="min-h-screen cafe-paper-bg text-foreground transition-colors selection:bg-amber-500/30 selection:text-foreground flex flex-col font-sans">
+      {/* Top Header - Cozy Café Paper Bar */}
+      <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[hsl(var(--cafe-paper-card))]/92 border-b border-dashed border-[hsl(var(--cafe-ink-soft))]">
         <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div
             onClick={() => navigate('/')}
@@ -127,10 +129,10 @@ export default function PrivacyPermissionsPage() {
               <BearLogo size="sm" noFloat />
             </div>
             <div>
-              <span className="font-semibold text-base sm:text-lg text-foreground tracking-tight flex items-center gap-1.5">
+              <span className="font-semibold text-base sm:text-lg text-foreground tracking-tight flex items-center gap-2">
                 Bear Café
-                <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-honey/15 text-bear-brown dark:text-honey border border-honey/25 hidden sm:inline-block">
-                  Data & Permissions
+                <span className="cafe-receipt-label font-semibold px-2.5 py-0.5 rounded-full cafe-kraft-surface text-foreground/80 hidden sm:inline-block">
+                  DATA &amp; PERMISSIONS
                 </span>
               </span>
             </div>
@@ -142,10 +144,10 @@ export default function PrivacyPermissionsPage() {
               variant="outline"
               size="sm"
               onClick={() => navigate(isAuthenticated ? '/' : '/login')}
-              className="rounded-xl border-border hover:bg-secondary text-xs sm:text-sm font-medium bg-card"
+              className="rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))] text-foreground text-xs sm:text-sm font-medium px-3.5"
             >
               <ArrowLeft className="w-4 h-4 mr-1.5" />
-              {isAuthenticated ? 'กลับหน้าหลัก' : 'เข้าสู่ระบบ'}
+              {isAuthenticated ? t('legal.common.backHome') : t('legal.common.login')}
             </Button>
           </div>
         </div>
@@ -153,26 +155,30 @@ export default function PrivacyPermissionsPage() {
 
       {/* Main Content Layout */}
       <main className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6 px-4 py-6 sm:gap-8 sm:px-6 sm:py-8 lg:gap-8 flex-1">
-        {/* Main Page Style Hero Banner with Thai-first minimalist typography */}
+        {/* Cozy Café Doodle Hero Banner */}
         <motion.div
           initial={{ opacity: 0.92, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="relative h-[180px] overflow-hidden rounded-2xl bg-cover bg-center bg-no-repeat sm:h-[220px] sm:rounded-3xl lg:h-[240px]"
+          className="relative h-[190px] overflow-hidden rounded-2xl bg-cover bg-center bg-no-repeat sm:h-[225px] sm:rounded-3xl lg:h-[245px] border-[1.5px] border-[hsl(var(--cafe-ink-soft))] shadow-[4px_4px_0_0_var(--cafe-shadow-ink)]"
           style={{
             backgroundImage:
-              "linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.6) 50%, rgba(0,0,0,0.4) 100%), url('/banner/welcome_banner.jpg')",
+              "linear-gradient(to top, rgba(20,16,14,0.92) 0%, rgba(20,16,14,0.62) 55%, rgba(20,16,14,0.38) 100%), url('/banner/welcome_banner.jpg')",
           }}
         >
-          <div className="flex h-full flex-col justify-end gap-1.5 px-4 pb-4 sm:justify-center sm:gap-2 sm:px-6 sm:pb-0 lg:px-10">
+          <div className="flex h-full flex-col justify-end gap-2 px-4 pb-4 sm:justify-center sm:gap-2.5 sm:px-6 sm:pb-0 lg:px-10">
+            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-white/90 w-fit">
+              <DoodleCoffeeCup className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span className="cafe-receipt-label font-semibold">DATA ACCESS • RETENTION</span>
+            </span>
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white tracking-tight">
               {PRIVACY_METADATA.title}
             </h1>
             <div className="space-y-0.5 sm:space-y-1">
-              <p className="text-sm sm:text-base font-normal text-[#D6C3B5] leading-relaxed">
+              <p className="text-sm sm:text-base font-normal text-[#E8DACD] leading-relaxed">
                 การจัดการข้อมูลและความเป็นส่วนตัวเชิงเทคนิคของระบบคอมมูนิตี้ Bear Café
               </p>
-              <p className="text-xs sm:text-sm font-normal text-[#D6C3B5]/80 line-clamp-2 sm:line-clamp-none">
+              <p className="text-xs sm:text-sm font-normal text-[#E8DACD]/80 line-clamp-2 sm:line-clamp-none">
                 {PRIVACY_METADATA.subtitle}
               </p>
             </div>

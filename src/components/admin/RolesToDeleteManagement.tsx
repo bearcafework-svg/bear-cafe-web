@@ -1,31 +1,35 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { readRoleBanPayload } from '@/lib/role-ban';
 import { Trash2, Plus, AlertTriangle, Loader2, Search, Pencil, ArrowRight, Shield } from 'lucide-react';
-import { SearchBar } from '@/components/admin/SearchBar';
-import { AdminEmptyState } from '@/components/admin/AdminEmptyState';
 import { useBulkSelection } from '@/hooks/useBulkSelection';
 import { BulkDeleteToolbar } from '@/components/admin/BulkDeleteToolbar';
+import {
+  AdminPageSection,
+  AdminSearch,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableRow,
+  AdminTableHead,
+  AdminTableCell,
+  AdminStatusBadge,
+  AdminConfirmDialog,
+  AdminSkeletonTable,
+  AdminEmptyState,
+} from '@/components/admin/ui';
 
 interface RoleToDelete {
   id: string;
@@ -265,70 +269,68 @@ export function RolesToDeleteManagement() {
 
   return (
     <>
-      <Card className="admin-card">
-        <CardHeader className="pb-4">
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <CardTitle className="flex items-center gap-2 text-base font-semibold">
-              <Trash2 className="w-4 h-4 text-destructive" />
-              ยศที่ต้องลบเมื่อย้าย
-            </CardTitle>
-            <div className="flex items-center gap-2">
-              <SearchBar
-                value={searchQuery}
-                onChange={setSearchQuery}
-                placeholder="ค้นหา Role..."
-                className="w-64"
-              />
-              <Button onClick={openCreateDialog} className="gap-2">
-                <Plus className="w-4 h-4" />
-                เพิ่ม Role
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="mb-4 p-4 bg-warning/10 border border-warning/30 rounded-lg flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
-            <div className="text-sm flex-1">
-              <p className="font-medium text-warning">
-                ยศในรายการนี้จะถูกลบออกจากผู้ทำเรื่องย้าย (ต้นทาง) โดยอัตโนมัติ
-              </p>
-              <p className="text-muted-foreground mt-1">
-                ยศเหล่านี้จะ<strong>ไม่ถูกย้าย</strong>ไปให้ผู้รับ (ปลายทาง) — ถูกลบออกจากต้นทางเท่านั้น
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="shrink-0 gap-1.5 text-xs border-warning/40 text-warning hover:bg-warning/10 hover:border-warning/60"
-              onClick={() => navigate('/admin/role-transfer')}
-            >
-              ไปหน้าย้ายบทบาท
-              <ArrowRight className="w-3 h-3" />
+      <AdminPageSection
+        title="ยศที่ต้องลบเมื่อย้าย"
+        description="ยศในรายการนี้จะถูกลบออกจากผู้ทำเรื่องย้าย (ต้นทาง) โดยอัตโนมัติ"
+        icon={Trash2}
+        actions={
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            <AdminSearch
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="ค้นหา Role..."
+              className="w-full sm:w-64"
+            />
+            <Button onClick={openCreateDialog} className="h-9 rounded-[var(--admin-radius-control)] gap-2 shrink-0">
+              <Plus className="w-4 h-4" />
+              เพิ่ม Role
             </Button>
           </div>
+        }
+      >
+        <div className="mb-4 p-4 rounded-[var(--admin-radius-card)] bg-[var(--admin-status-warning-bg)] border border-[var(--admin-status-warning-border)] flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-[var(--admin-status-warning-text)] shrink-0 mt-0.5" />
+          <div className="text-sm flex-1">
+            <p className="font-medium text-[var(--admin-status-warning-text)]">
+              ยศในรายการนี้จะถูกลบออกจากผู้ทำเรื่องย้าย (ต้นทาง) โดยอัตโนมัติ
+            </p>
+            <p className="text-xs text-[var(--admin-text-muted)] mt-1">
+              ยศเหล่านี้จะ<strong>ไม่ถูกย้าย</strong>ไปให้ผู้รับ (ปลายทาง) — ถูกลบออกจากต้นทางเท่านั้น
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 shrink-0 gap-1.5 text-xs rounded-[var(--admin-radius-control)] border-[var(--admin-status-warning-border)] text-[var(--admin-status-warning-text)] hover:bg-[var(--admin-status-warning-bg)]"
+            onClick={() => navigate('/admin/role-transfer')}
+          >
+            ไปหน้าย้ายบทบาท
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Button>
+        </div>
 
-          <BulkDeleteToolbar
-            selectedCount={selectedCount}
-            onDelete={() => setBulkDeleteDialogOpen(true)}
-            onClear={clearSelection}
-            isDeleting={isDeleting}
-            itemLabel="Role"
+        <BulkDeleteToolbar
+          selectedCount={selectedCount}
+          onDelete={() => setBulkDeleteDialogOpen(true)}
+          onClear={clearSelection}
+          isDeleting={isDeleting}
+          itemLabel="Role"
+        />
+
+        {loading ? (
+          <AdminSkeletonTable rows={5} cols={6} />
+        ) : filteredRoles.length === 0 ? (
+          <AdminEmptyState
+            icon={Trash2}
+            title={searchQuery ? 'ไม่พบ Role ที่ค้นหา' : 'ยังไม่มียศที่ต้องลบ'}
+            description={searchQuery ? 'ลองเปลี่ยนคำค้นหา' : 'กด "เพิ่ม Role" เพื่อเพิ่มรายการแรก'}
           />
-
-          {loading ? (
-            <div className="text-center py-8 text-muted-foreground">กำลังโหลด...</div>
-          ) : filteredRoles.length === 0 ? (
-            <AdminEmptyState
-              icon={Trash2}
-              title={searchQuery ? 'ไม่พบ Role ที่ค้นหา' : 'ยังไม่มียศที่ต้องลบ'}
-              description={searchQuery ? 'ลองเปลี่ยนคำค้นหา' : 'กด "เพิ่ม Role" เพื่อเพิ่มรายการแรก'}
-            />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-12">
+        ) : (
+          <AdminDataTable>
+            <AdminTable>
+              <AdminTableHeader>
+                <AdminTableRow>
+                  <AdminTableHead className="w-12">
                     <Checkbox
                       checked={isAllSelected}
                       onCheckedChange={toggleAll}
@@ -336,52 +338,49 @@ export function RolesToDeleteManagement() {
                       className={isSomeSelected ? 'data-[state=checked]:bg-primary/50' : ''}
                       {...(isSomeSelected ? { 'data-state': 'checked' } : {})}
                     />
-                  </TableHead>
-                  <TableHead>ชื่อ Role</TableHead>
-                  <TableHead>Discord Role ID</TableHead>
-                  <TableHead>เหตุผล</TableHead>
-                  <TableHead>วันที่เพิ่ม</TableHead>
-                  <TableHead className="text-right">จัดการ</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+                  </AdminTableHead>
+                  <AdminTableHead>ชื่อ Role</AdminTableHead>
+                  <AdminTableHead>Discord Role ID</AdminTableHead>
+                  <AdminTableHead>เหตุผล</AdminTableHead>
+                  <AdminTableHead>วันที่เพิ่ม</AdminTableHead>
+                  <AdminTableHead className="text-right">จัดการ</AdminTableHead>
+                </AdminTableRow>
+              </AdminTableHeader>
+              <AdminTableBody>
                 {filteredRoles.map((role) => (
-                  <TableRow key={role.id} className={isSelected(role.id) ? 'bg-muted/50' : ''}>
-                    <TableCell>
+                  <AdminTableRow key={role.id} selected={isSelected(role.id)}>
+                    <AdminTableCell>
                       <Checkbox
                         checked={isSelected(role.id)}
                         onCheckedChange={() => toggleItem(role.id)}
                         aria-label={`เลือก ${role.role_name}`}
                       />
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant="outline"
-                        className="gap-1 border-destructive/50 text-destructive"
-                      >
-                        <Trash2 className="w-3 h-3" />
+                    </AdminTableCell>
+                    <AdminTableCell>
+                      <AdminStatusBadge variant="danger" icon={<Trash2 className="w-3 h-3" />}>
                         {role.role_name}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="font-mono text-sm text-muted-foreground">
+                      </AdminStatusBadge>
+                    </AdminTableCell>
+                    <AdminTableCell className="font-mono text-xs text-[var(--admin-text-muted)]">
                       {role.discord_role_id}
-                    </TableCell>
-                    <TableCell className="max-w-xs truncate text-sm">
+                    </AdminTableCell>
+                    <AdminTableCell className="max-w-xs truncate text-sm text-[var(--admin-text-primary)]">
                       {role.reason || '-'}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    </AdminTableCell>
+                    <AdminTableCell className="text-xs text-[var(--admin-text-muted)]">
                       {new Date(role.created_at).toLocaleDateString('th-TH', {
                         year: 'numeric',
                         month: 'short',
                         day: 'numeric',
                       })}
-                    </TableCell>
-                    <TableCell className="text-right">
+                    </AdminTableCell>
+                    <AdminTableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => openEditDialog(role)}
+                          className="h-8 w-8 p-0 rounded-[var(--admin-radius-control)]"
                         >
                           <Pencil className="w-4 h-4" />
                         </Button>
@@ -389,29 +388,29 @@ export function RolesToDeleteManagement() {
                           variant="ghost"
                           size="sm"
                           onClick={() => { setDeletingRole(role); setDeleteDialogOpen(true); }}
-                          className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                          className="h-8 w-8 p-0 rounded-[var(--admin-radius-control)] text-[var(--admin-status-danger-text)] hover:text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)]"
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>
                       </div>
-                    </TableCell>
-                  </TableRow>
+                    </AdminTableCell>
+                  </AdminTableRow>
                 ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+              </AdminTableBody>
+            </AdminTable>
+          </AdminDataTable>
+        )}
+      </AdminPageSection>
 
       {/* Add / Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-primary)]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-destructive" />
+            <DialogTitle className="flex items-center gap-2 text-[var(--admin-text-primary)]">
+              <Trash2 className="w-5 h-5 text-[var(--admin-status-danger-text)]" />
               {editingRole ? 'แก้ไขยศที่ต้องลบ' : 'เพิ่มยศที่ต้องลบเมื่อย้าย'}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               {editingRole
                 ? 'แก้ไขข้อมูลยศที่ต้องลบออกจากต้นทางเมื่อมีการย้ายบทบาท'
                 : 'เลือก Role จาก Discord ที่ต้องการให้ถูกลบออกจากต้นทางเมื่อมีการย้ายบทบาท (เลือกได้หลาย Role)'}
@@ -422,15 +421,17 @@ export function RolesToDeleteManagement() {
             {editingRole ? (
               <>
                 <div className="space-y-2">
-                  <Label>ชื่อ Role</Label>
+                  <Label className="text-xs text-[var(--admin-text-secondary)]">ชื่อ Role</Label>
                   <Input
+                    className="h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-input)] border-[var(--admin-border-default)]"
                     value={editFormData.role_name}
                     onChange={(e) => setEditFormData({ ...editFormData, role_name: e.target.value })}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>เหตุผล (ไม่บังคับ)</Label>
+                  <Label className="text-xs text-[var(--admin-text-secondary)]">เหตุผล (ไม่บังคับ)</Label>
                   <Textarea
+                    className="rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-input)] border-[var(--admin-border-default)]"
                     placeholder="เหตุผลที่ต้องลบยศนี้..."
                     value={editFormData.reason}
                     onChange={(e) => setEditFormData({ ...editFormData, reason: e.target.value })}
@@ -443,27 +444,27 @@ export function RolesToDeleteManagement() {
               <>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label>เลือก Role จาก Discord</Label>
+                    <Label className="text-xs text-[var(--admin-text-secondary)]">เลือก Role จาก Discord</Label>
                     {selectedDiscordRoles.size > 0 && (
-                      <Badge variant="secondary">{selectedDiscordRoles.size} เลือกแล้ว</Badge>
+                      <AdminStatusBadge variant="info">{selectedDiscordRoles.size} เลือกแล้ว</AdminStatusBadge>
                     )}
                   </div>
                   <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--admin-text-muted)]" />
                     <Input
                       placeholder="ค้นหา Role..."
                       value={addSearchQuery}
                       onChange={(e) => setAddSearchQuery(e.target.value)}
-                      className="pl-9"
+                      className="h-9 pl-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-input)] border-[var(--admin-border-default)]"
                     />
                   </div>
-                  <ScrollArea className="h-64 rounded-md border">
+                  <ScrollArea className="h-64 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]">
                     {loadingDiscordRoles ? (
-                      <div className="flex items-center justify-center py-8 text-muted-foreground">
+                      <div className="flex items-center justify-center py-8 text-xs text-[var(--admin-text-muted)]">
                         <Loader2 className="w-4 h-4 animate-spin mr-2" /> กำลังโหลด...
                       </div>
                     ) : filteredAvailableRoles.length === 0 ? (
-                      <div className="py-8 text-center text-sm text-muted-foreground">
+                      <div className="py-8 text-center text-sm text-[var(--admin-text-muted)]">
                         {addSearchQuery ? 'ไม่พบ Role ที่ค้นหา' : 'ไม่มี Role ให้เลือก'}
                       </div>
                     ) : (
@@ -474,10 +475,10 @@ export function RolesToDeleteManagement() {
                             <div
                               key={role.id}
                               onClick={() => toggleDiscordRole(role.id)}
-                              className={`flex items-center gap-3 p-2.5 rounded-md cursor-pointer transition-colors ${
+                              className={`flex items-center gap-3 p-2.5 rounded-[var(--admin-radius-control)] cursor-pointer transition-colors ${
                                 checked
-                                  ? 'bg-honey/10 border border-honey/30'
-                                  : 'hover:bg-muted/50 border border-transparent'
+                                  ? 'bg-[var(--admin-accent-primary)]/10 border border-[var(--admin-accent-primary)]/40'
+                                  : 'hover:bg-[var(--admin-surface-hover)] border border-transparent'
                               }`}
                             >
                               <Checkbox
@@ -489,18 +490,18 @@ export function RolesToDeleteManagement() {
                                 {role.icon ? (
                                   <img src={role.icon} alt="" className="w-4 h-4 rounded-sm object-cover shrink-0" />
                                 ) : role.color ? (
-                                  <div className="w-3 h-3 rounded-full shrink-0 border border-border/40" style={{ backgroundColor: role.color }} />
+                                  <div className="w-3 h-3 rounded-full shrink-0 border border-[var(--admin-border-default)]" style={{ backgroundColor: role.color }} />
                                 ) : (
-                                  <Shield className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                                  <Shield className="w-3.5 h-3.5 text-[var(--admin-text-muted)] shrink-0" />
                                 )}
                                 <span
-                                  className="text-sm font-medium truncate"
+                                  className="text-sm font-medium truncate text-[var(--admin-text-primary)]"
                                   style={{ color: role.color || undefined }}
                                 >
                                   {role.name}
                                 </span>
                               </div>
-                              <span className="text-xs text-muted-foreground font-mono shrink-0">
+                              <span className="text-xs text-[var(--admin-text-muted)] font-mono shrink-0">
                                 {role.id}
                               </span>
                             </div>
@@ -511,8 +512,9 @@ export function RolesToDeleteManagement() {
                   </ScrollArea>
                 </div>
                 <div className="space-y-2">
-                  <Label>เหตุผล (ไม่บังคับ — ใช้กับทุก Role ที่เลือก)</Label>
+                  <Label className="text-xs text-[var(--admin-text-secondary)]">เหตุผล (ไม่บังคับ — ใช้กับทุก Role ที่เลือก)</Label>
                   <Textarea
+                    className="rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-input)] border-[var(--admin-border-default)]"
                     placeholder="เหตุผลที่ต้องลบยศเหล่านี้..."
                     value={formReason}
                     onChange={(e) => setFormReason(e.target.value)}
@@ -524,14 +526,15 @@ export function RolesToDeleteManagement() {
             )}
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDialogOpen(false)} className="h-9 rounded-[var(--admin-radius-control)]">
               ยกเลิก
             </Button>
             <Button
+              variant="destructive"
               onClick={handleSubmit}
               disabled={isSaving || (!editingRole && selectedDiscordRoles.size === 0)}
-              className="bg-destructive hover:bg-destructive/90"
+              className="h-9 rounded-[var(--admin-radius-control)]"
             >
               {isSaving && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               {editingRole
@@ -543,48 +546,29 @@ export function RolesToDeleteManagement() {
       </Dialog>
 
       {/* Delete Confirmation */}
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>ยืนยันการลบ</AlertDialogTitle>
-            <AlertDialogDescription>
-              ต้องการลบ "{deletingRole?.role_name}" ออกจากรายการยศที่ต้องลบหรือไม่?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              ลบ
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AdminConfirmDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        title="ยืนยันการลบ"
+        description={`ต้องการลบ "${deletingRole?.role_name ?? ''}" ออกจากรายการยศที่ต้องลบหรือไม่?`}
+        confirmLabel="ลบ"
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        onConfirm={handleDelete}
+      />
 
       {/* Bulk Delete Confirmation */}
-      <AlertDialog open={bulkDeleteDialogOpen} onOpenChange={setBulkDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>ยืนยันการลบ {selectedCount} รายการ</AlertDialogTitle>
-            <AlertDialogDescription>
-              การดำเนินการนี้ไม่สามารถย้อนกลับได้
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleBulkDelete}
-              disabled={isDeleting}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {isDeleting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
-              ลบ {selectedCount} รายการ
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AdminConfirmDialog
+        open={bulkDeleteDialogOpen}
+        onOpenChange={setBulkDeleteDialogOpen}
+        title={`ยืนยันการลบ ${selectedCount} รายการ`}
+        description="การดำเนินการนี้ไม่สามารถย้อนกลับได้"
+        confirmLabel={`ลบ ${selectedCount} รายการ`}
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        loading={isDeleting}
+        onConfirm={handleBulkDelete}
+      />
     </>
   );
 }

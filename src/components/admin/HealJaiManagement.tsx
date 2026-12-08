@@ -3,7 +3,6 @@ import imageCompression from 'browser-image-compression';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,21 +14,33 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
-  HeartHandshake, Users, ClipboardList, Wallet, Plus, Edit2, Trash2, Search,
-  RefreshCw, CheckCircle2, Clock, AlertTriangle, Eye, DollarSign, Calendar,
-  ChevronLeft, ChevronRight, Copy, Check, MessageSquare, PhoneCall,
-  VolumeX, Image as ImageIcon, Sparkles, X, UserCheck, ShieldAlert,
-  ArrowRight, FileText, Download, CheckCheck, Loader2, RotateCcw
+  HeartHandshake, Users, ClipboardList, Wallet, Plus, Edit2, Trash2,
+  RefreshCw, AlertTriangle, Eye, DollarSign, Calendar,
+  Copy, Check, MessageSquare, PhoneCall,
+  VolumeX, Sparkles, X, ShieldAlert,
+  CheckCheck, Loader2, RotateCcw, Clock
 } from 'lucide-react';
 import { cn, getOptimizedImageUrl } from '@/lib/utils';
+import {
+  AdminPageSection,
+  AdminToolbar,
+  AdminSearch,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableRow,
+  AdminTableHead,
+  AdminTableCell,
+  AdminStatusBadge,
+  AdminConfirmDialog,
+  AdminEmptyState,
+} from '@/components/admin/ui';
 
 interface Counselor {
   id: number;
@@ -892,64 +903,61 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
   return (
     <div className="space-y-6 text-sm">
       {/* ─── Page Top Bar & Tab Navigation ─── */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-card/70 dark:bg-card/40 backdrop-blur-md p-5 rounded-3xl border border-border/70 shadow-xs">
-        <div className="flex items-center gap-3.5">
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
-            <HeartHandshake className="w-7 h-7" />
-          </div>
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-foreground flex items-center gap-2.5">
-              จัดการโปรเจกต์ฮีลใจ (HealJai)
-              <Badge variant="outline" className="text-xs font-semibold px-2.5 py-0.5 bg-amber-500/10 text-amber-600 border-amber-500/30">
-                Staff & Revenue Hub
-              </Badge>
-            </h2>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              บริหารจัดการบัตรพนักงาน, ตรวจสอบบันทึก Log ออเดอร์, และตัดรอบคำนวณส่วนแบ่งรายได้
-            </p>
-          </div>
-        </div>
+      <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 sm:p-6 shadow-sm">
+        <AdminToolbar
+          title={
+            <span className="flex items-center gap-2.5 flex-wrap">
+              <HeartHandshake className="w-6 h-6 text-[var(--admin-accent-primary)]" />
+              <span>จัดการโปรเจกต์ฮีลใจ (HealJai)</span>
+              <AdminStatusBadge variant="warning">Staff & Revenue Hub</AdminStatusBadge>
+            </span>
+          }
+          actions={
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  fetchCounselors();
+                  fetchOrders();
+                  fetchPayouts();
+                }}
+                className="h-9 rounded-[var(--admin-radius-control)] gap-2 text-xs font-medium px-3.5"
+              >
+                <RefreshCw className={cn('w-4 h-4', (loadingCounselors || loadingOrders || loadingPayouts) && 'animate-spin')} />
+                รีเฟรช
+              </Button>
 
-        <div className="flex items-center gap-2.5 self-stretch sm:self-auto">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              fetchCounselors();
-              fetchOrders();
-              fetchPayouts();
-            }}
-            className="rounded-xl gap-2 text-sm font-medium h-10 px-4"
-          >
-            <RefreshCw className={cn('w-4 h-4', (loadingCounselors || loadingOrders || loadingPayouts) && 'animate-spin')} />
-            รีเฟรช
-          </Button>
-
-          {activeTab === 'counselors' && (
-            <Button
-              onClick={openAddCounselor}
-              size="sm"
-              className="rounded-xl gap-2 text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4"
-            >
-              <Plus className="w-4 h-4" />
-              เพิ่มพนักงาน
-            </Button>
-          )}
-        </div>
+              {activeTab === 'counselors' && (
+                <Button
+                  onClick={openAddCounselor}
+                  size="sm"
+                  className="h-9 rounded-[var(--admin-radius-control)] gap-2 text-xs font-semibold px-4"
+                >
+                  <Plus className="w-4 h-4" />
+                  เพิ่มพนักงาน
+                </Button>
+              )}
+            </div>
+          }
+        />
+        <p className="text-xs text-[var(--admin-text-muted)] mt-1.5">
+          บริหารจัดการบัตรพนักงาน, ตรวจสอบบันทึก Log ออเดอร์, และตัดรอบคำนวณส่วนแบ่งรายได้
+        </p>
       </div>
 
       {/* ─── Navigation Tabs ─── */}
       <Tabs value={activeTab} onValueChange={(val: any) => setActiveTab(val)} className="w-full">
-        <TabsList className="bg-muted/50 p-1.5 rounded-2xl h-12 border border-border/60">
-          <TabsTrigger value="counselors" className="rounded-xl text-sm sm:text-base gap-2 font-semibold px-4 py-2">
+        <TabsList className="bg-[var(--admin-surface-subtle)] p-1 rounded-[var(--admin-radius-control)] h-auto border border-[var(--admin-border-default)] flex-wrap">
+          <TabsTrigger value="counselors" className="rounded-[var(--admin-radius-control)] h-9 text-xs sm:text-sm gap-2 font-semibold px-4">
             <Users className="w-4 h-4" />
             จัดการพนักงาน ({counselors.length})
           </TabsTrigger>
-          <TabsTrigger value="logs" className="rounded-xl text-sm sm:text-base gap-2 font-semibold px-4 py-2">
+          <TabsTrigger value="logs" className="rounded-[var(--admin-radius-control)] h-9 text-xs sm:text-sm gap-2 font-semibold px-4">
             <ClipboardList className="w-4 h-4" />
             บันทึก Log ทั้งหมด ({orders.length})
           </TabsTrigger>
-          <TabsTrigger value="revenue" className="rounded-xl text-sm sm:text-base gap-2 font-semibold px-4 py-2">
+          <TabsTrigger value="revenue" className="rounded-[var(--admin-radius-control)] h-9 text-xs sm:text-sm gap-2 font-semibold px-4">
             <Wallet className="w-4 h-4" />
             รายได้และรอบโอนเงิน
           </TabsTrigger>
@@ -961,24 +969,19 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
         <TabsContent value="counselors" className="space-y-4 pt-3">
           {/* Controls Bar */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-1 max-w-md">
-              <div className="relative w-full">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="ค้นหาชื่อ หรือ Discord ID..."
-                  value={counselorSearch}
-                  onChange={(e) => setCounselorSearch(e.target.value)}
-                  className="pl-10 h-10 text-sm rounded-xl"
-                />
-              </div>
-            </div>
+            <AdminSearch
+              value={counselorSearch}
+              onChange={setCounselorSearch}
+              placeholder="ค้นหาชื่อ หรือ Discord ID..."
+              className="w-full max-w-md"
+            />
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[160px] h-10 text-sm rounded-xl">
+                <SelectTrigger className="w-[160px] h-9 text-xs rounded-[var(--admin-radius-control)]">
                   <SelectValue placeholder="สถานะทั้งหมด" />
                 </SelectTrigger>
-                <SelectContent className="rounded-xl text-sm">
+                <SelectContent className="rounded-[var(--admin-radius-card)] text-sm">
                   <SelectItem value="ALL">สถานะทั้งหมด</SelectItem>
                   <SelectItem value="ONLINE">🟢 ออนไลน์</SelectItem>
                   <SelectItem value="BUSY">🟡 กำลังให้บริการ</SelectItem>
@@ -995,7 +998,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                   setResetAllConfirmationText('');
                   setIsResetAllDialogOpen(true);
                 }}
-                className="rounded-xl h-10 text-xs sm:text-sm text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 border-amber-500/30 gap-1.5 font-medium px-3.5"
+                className="rounded-[var(--admin-radius-control)] h-9 text-xs text-[var(--admin-status-warning-text)] hover:bg-[var(--admin-status-warning-bg)] border-[var(--admin-status-warning-border)] gap-1.5 font-medium px-3.5"
                 title="รีเซ็ตยอดรายได้สะสมของพนักงานทุกคนเป็น ฿0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -1006,45 +1009,43 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
 
           {/* Counselors Grid */}
           {loadingCounselors ? (
-            <div className="flex flex-col items-center justify-center p-12 text-muted-foreground gap-3">
-              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            <div className="flex flex-col items-center justify-center p-12 text-[var(--admin-text-muted)] gap-3">
+              <Loader2 className="w-8 h-8 animate-spin text-[var(--admin-accent-primary)]" />
               <p className="text-sm">กำลังโหลดข้อมูลพนักงาน...</p>
             </div>
           ) : filteredCounselors.length === 0 ? (
-            <Card className="rounded-3xl border border-dashed border-border/80">
-              <CardContent className="p-12 text-center text-muted-foreground space-y-2">
-                <Users className="w-12 h-12 mx-auto text-muted-foreground/50" />
-                <p className="text-base font-semibold text-foreground">ไม่พบข้อมูลพนักงาน</p>
-                <p className="text-sm">สามารถกดปุ่ม "เพิ่มพนักงาน" เพื่อลงทะเบียนพนักงานใหม่ได้ทันที</p>
-              </CardContent>
-            </Card>
+            <AdminEmptyState
+              icon={Users}
+              title="ไม่พบข้อมูลพนักงาน"
+              description='สามารถกดปุ่ม "เพิ่มพนักงาน" เพื่อลงทะเบียนพนักงานใหม่ได้ทันที'
+            />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredCounselors.map((c) => {
                 const modes = Array.isArray(c.service_modes) ? c.service_modes : [];
                 return (
-                  <Card
+                  <div
                     key={c.id}
-                    className="rounded-3xl border border-border/60 bg-card/70 hover:bg-card hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between"
+                    className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between"
                   >
                     <div>
                       {/* Card Header with Status & Avatar */}
                       <div className="p-5 pb-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-3.5">
-                            <Avatar className="w-14 h-14 rounded-2xl border border-border/80 ring-2 ring-primary/20 shrink-0">
+                            <Avatar className="w-14 h-14 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)] ring-2 ring-[var(--admin-accent-primary)]/20 shrink-0">
                               {c.image_url ? (
                                 <AvatarImage src={c.image_url} alt={c.display_name || ''} className="object-cover" />
                               ) : null}
-                              <AvatarFallback className="bg-gradient-to-br from-amber-500/20 to-primary/20 font-bold text-base">
+                              <AvatarFallback className="bg-[var(--admin-surface-subtle)] font-bold text-base">
                                 {(c.display_name || c.user_id).slice(0, 2).toUpperCase()}
                               </AvatarFallback>
                             </Avatar>
                             <div className="min-w-0">
-                              <h3 className="font-bold text-base text-foreground truncate">
+                              <h3 className="font-bold text-base text-[var(--admin-text-primary)] truncate">
                                 {c.display_name || 'ไม่ระบุชื่อ'}
                               </h3>
-                              <p className="text-xs text-muted-foreground font-mono flex items-center gap-1.5 mt-0.5">
+                              <p className="text-xs text-[var(--admin-text-muted)] font-mono flex items-center gap-1.5 mt-0.5">
                                 {c.user_id}
                                 <button
                                   type="button"
@@ -1052,7 +1053,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                                     navigator.clipboard.writeText(c.user_id);
                                     toast({ title: 'คัดลอก Discord ID แล้ว' });
                                   }}
-                                  className="hover:text-foreground"
+                                  className="hover:text-[var(--admin-text-primary)]"
                                   title="คัดลอก ID"
                                 >
                                   <Copy className="w-3.5 h-3.5" />
@@ -1067,11 +1068,11 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                               <button
                                 type="button"
                                 className={cn(
-                                  'px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border shadow-2xs transition-all',
-                                  c.status === 'ONLINE' && 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400',
-                                  c.status === 'BUSY' && 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400',
-                                  c.status === 'BREAK' && 'bg-blue-500/10 border-blue-500/30 text-blue-600 dark:text-blue-400',
-                                  c.status === 'OFFLINE' && 'bg-zinc-500/10 border-zinc-500/30 text-zinc-600 dark:text-zinc-400'
+                                  'h-8 px-3 rounded-[var(--admin-radius-control)] text-xs font-semibold flex items-center gap-1.5 border shadow-2xs transition-all cursor-pointer',
+                                  c.status === 'ONLINE' && 'bg-[var(--admin-status-success-bg)] border-[var(--admin-status-success-border)] text-[var(--admin-status-success-text)]',
+                                  c.status === 'BUSY' && 'bg-[var(--admin-status-warning-bg)] border-[var(--admin-status-warning-border)] text-[var(--admin-status-warning-text)]',
+                                  c.status === 'BREAK' && 'bg-[var(--admin-status-info-bg)] border-[var(--admin-status-info-border)] text-[var(--admin-status-info-text)]',
+                                  c.status === 'OFFLINE' && 'bg-[var(--admin-surface-subtle)] border-[var(--admin-border-default)] text-[var(--admin-text-muted)]'
                                 )}
                               >
                                 <span
@@ -1089,7 +1090,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                                 {c.status === 'OFFLINE' && 'ออฟไลน์'}
                               </button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="rounded-2xl text-sm">
+                            <DropdownMenuContent align="end" className="rounded-[var(--admin-radius-card)] text-sm">
                               <DropdownMenuItem onClick={() => handleQuickStatusChange(c.id, 'ONLINE')}>
                                 🟢 ตั้งเป็น ออนไลน์ (ONLINE)
                               </DropdownMenuItem>
@@ -1107,39 +1108,36 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                         </div>
 
                         {/* Bio snippet */}
-                        <p className="mt-3.5 text-sm text-muted-foreground leading-relaxed line-clamp-2 min-h-[42px] bg-muted/20 p-2.5 rounded-xl">
+                        <p className="mt-3.5 text-sm text-[var(--admin-text-muted)] leading-relaxed line-clamp-2 min-h-[42px] bg-[var(--admin-surface-subtle)] p-2.5 rounded-[var(--admin-radius-control)]">
                           {c.bio || 'ยังไม่มีคำแนะนำตัวในบัตรพนักงาน'}
                         </p>
 
                         {/* Badges / Service Capabilities */}
                         <div className="flex flex-wrap gap-2 mt-3.5">
                           {modes.includes('chat') && (
-                            <Badge variant="outline" className="text-xs px-2.5 py-1 gap-1.5 bg-primary/5 text-primary border-primary/20 font-medium">
-                              <MessageSquare className="w-3 h-3" />
+                            <AdminStatusBadge variant="info" icon={<MessageSquare className="w-3 h-3" />}>
                               พิมพ์แชท
-                            </Badge>
+                            </AdminStatusBadge>
                           )}
                           {modes.includes('voice') && (
-                            <Badge variant="outline" className="text-xs px-2.5 py-1 gap-1.5 bg-amber-500/10 text-amber-600 border-amber-500/20 font-medium">
-                              <PhoneCall className="w-3 h-3" />
+                            <AdminStatusBadge variant="warning" icon={<PhoneCall className="w-3 h-3" />}>
                               คอลเสียง
-                            </Badge>
+                            </AdminStatusBadge>
                           )}
                           {c.is_silent_companion && (
-                            <Badge variant="outline" className="text-xs px-2.5 py-1 gap-1.5 bg-emerald-500/10 text-emerald-600 border-emerald-500/20 font-medium">
-                              <VolumeX className="w-3 h-3" />
+                            <AdminStatusBadge variant="success" icon={<VolumeX className="w-3 h-3" />}>
                               นั่งเงียบ
-                            </Badge>
+                            </AdminStatusBadge>
                           )}
                         </div>
 
                         {/* Specialty Tags */}
                         {Array.isArray(c.specialty_tags) && c.specialty_tags.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-3 pt-2.5 border-t border-border/40">
+                          <div className="flex flex-wrap gap-1 mt-3 pt-2.5 border-t border-[var(--admin-border-subtle)]">
                             {c.specialty_tags.map((tag, idx) => (
                               <span
                                 key={idx}
-                                className="inline-flex items-center text-[11px] px-2 py-0.5 rounded-md bg-secondary/80 text-foreground/80 font-medium"
+                                className="inline-flex items-center text-xs px-2 py-0.5 rounded-md bg-[var(--admin-surface-subtle)] text-[var(--admin-text-secondary)] font-medium"
                               >
                                 #{tag}
                               </span>
@@ -1149,33 +1147,33 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                       </div>
 
                       {/* Stats Section */}
-                      <div className="px-5 py-3.5 border-t border-border/40 grid grid-cols-3 gap-2 bg-muted/10 text-center">
+                      <div className="px-5 py-3.5 border-t border-[var(--admin-border-subtle)] grid grid-cols-3 gap-2 bg-[var(--admin-surface-subtle)] text-center">
                         <div>
-                          <p className="text-xs text-muted-foreground font-medium">เคสทั้งหมด</p>
-                          <p className="text-sm font-bold text-foreground mt-0.5">{c.total_sessions || 0}</p>
+                          <p className="text-xs text-[var(--admin-text-muted)] font-medium">เคสทั้งหมด</p>
+                          <p className="text-sm font-bold text-[var(--admin-text-primary)] mt-0.5">{c.total_sessions || 0}</p>
                         </div>
                         <div>
-                          <p className="text-xs text-muted-foreground font-medium">คะแนนรีวิว</p>
+                          <p className="text-xs text-[var(--admin-text-muted)] font-medium">คะแนนรีวิว</p>
                           <p className="text-sm font-bold text-amber-500 mt-0.5">
                             ★ {Number(c.average_rating || 5.0).toFixed(1)}
                           </p>
                         </div>
                         <div>
                           <div className="flex items-center justify-center gap-1">
-                            <p className="text-xs text-muted-foreground font-medium">รายได้สะสม</p>
+                            <p className="text-xs text-[var(--admin-text-muted)] font-medium">รายได้สะสม</p>
                             <button
                               type="button"
                               onClick={() => {
                                 setResetTargetCounselor(c);
                                 setIsResetSingleDialogOpen(true);
                               }}
-                              className="text-muted-foreground/60 hover:text-amber-600 transition-colors p-0.5 rounded"
+                              className="text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-primary)] transition-colors p-0.5 rounded"
                               title="รียอดสะสมเป็น ฿0"
                             >
                               <RotateCcw className="w-3 h-3" />
                             </button>
                           </div>
-                          <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                          <p className="text-sm font-bold text-[var(--admin-status-success-text)] mt-0.5">
                             ฿{(Number(c.accumulated_earnings) || 0).toLocaleString()}
                           </p>
                         </div>
@@ -1183,16 +1181,16 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                     </div>
 
                     {/* Card Actions Footer */}
-                    <div className="p-3.5 border-t border-border/40 flex items-center justify-between gap-2 bg-muted/30">
-                      <div className="text-xs text-muted-foreground truncate max-w-[190px]" title={c.payout_account || 'ไม่มีบัญชี'}>
-                        💳 <span className="font-mono font-medium text-foreground">{c.payout_account || 'ยังไม่ระบุบัญชี'}</span>
+                    <div className="p-3.5 border-t border-[var(--admin-border-subtle)] flex items-center justify-between gap-2 bg-[var(--admin-surface-subtle)]">
+                      <div className="text-xs text-[var(--admin-text-muted)] truncate max-w-[190px]" title={c.payout_account || 'ไม่มีบัญชี'}>
+                        💳 <span className="font-mono font-medium text-[var(--admin-text-primary)]">{c.payout_account || 'ยังไม่ระบุบัญชี'}</span>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => openEditCounselor(c)}
-                          className="h-9 px-3 rounded-xl text-xs sm:text-sm gap-1.5 hover:bg-primary/10 hover:text-primary font-medium"
+                          className="h-8 px-3 rounded-[var(--admin-radius-control)] text-xs gap-1.5 hover:bg-[var(--admin-accent-primary)]/10 hover:text-[var(--admin-accent-primary)] font-medium"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                           แก้ไขบัตร
@@ -1201,13 +1199,13 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                           variant="ghost"
                           size="icon"
                           onClick={() => handleDeleteCounselor(c.id, c.display_name || c.user_id)}
-                          className="h-9 w-9 rounded-xl text-destructive hover:bg-destructive/10"
+                          className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)]"
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>
                       </div>
                     </div>
-                  </Card>
+                  </div>
                 );
               })}
             </div>
@@ -1219,25 +1217,20 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
            ═══════════════════════════════════════════════════════════ */}
         <TabsContent value="logs" className="space-y-4 pt-3">
           {/* Controls Bar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-card/60 p-4 rounded-2xl border border-border/60">
-            <div className="flex items-center gap-2 flex-1 max-w-md">
-              <div className="relative w-full">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="ค้นหารหัสออเดอร์, ลูกค้า, หรือผู้รับฟัง..."
-                  value={logSearch}
-                  onChange={(e) => setLogSearch(e.target.value)}
-                  className="pl-10 h-10 text-sm rounded-xl"
-                />
-              </div>
-            </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[var(--admin-surface-card)] p-4 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)]">
+            <AdminSearch
+              value={logSearch}
+              onChange={setLogSearch}
+              placeholder="ค้นหารหัสออเดอร์, ลูกค้า, หรือผู้รับฟัง..."
+              className="w-full max-w-md"
+            />
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <Select value={logStatusFilter} onValueChange={setLogStatusFilter}>
-                <SelectTrigger className="w-[160px] h-10 text-sm rounded-xl">
+                <SelectTrigger className="w-[160px] h-9 text-xs rounded-[var(--admin-radius-control)]">
                   <SelectValue placeholder="สถานะทั้งหมด" />
                 </SelectTrigger>
-                <SelectContent className="rounded-xl text-sm">
+                <SelectContent className="rounded-[var(--admin-radius-card)] text-sm">
                   <SelectItem value="ALL">สถานะทั้งหมด</SelectItem>
                   <SelectItem value="WAITING">🟠 รอรับเคส</SelectItem>
                   <SelectItem value="DISPATCHING">📡 กำลังจับคู่</SelectItem>
@@ -1254,7 +1247,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                   variant="destructive"
                   size="sm"
                   onClick={() => setIsDeleteSelectedOpen(true)}
-                  className="rounded-xl h-10 text-sm gap-2 px-3.5 font-medium"
+                  className="rounded-[var(--admin-radius-control)] h-9 text-xs gap-2 px-3.5 font-medium"
                 >
                   <Trash2 className="w-4 h-4" />
                   ลบที่เลือก ({selectedOrderIds.length})
@@ -1265,7 +1258,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                 variant="outline"
                 size="sm"
                 onClick={() => setIsPurgeAllLogsOpen(true)}
-                className="rounded-xl h-10 text-sm text-destructive hover:bg-destructive/10 border-destructive/30 gap-2 px-3.5 font-medium"
+                className="rounded-[var(--admin-radius-control)] h-9 text-xs text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)] border-[var(--admin-status-danger-border)] gap-2 px-3.5 font-medium"
               >
                 <ShieldAlert className="w-4 h-4" />
                 ล้าง Log ทั้งหมด
@@ -1274,172 +1267,170 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
           </div>
 
           {/* Orders Table */}
-          <Card className="rounded-3xl border border-border/60 overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader className="bg-muted/40">
-                  <TableRow>
-                    <TableHead className="w-[50px] text-center py-3.5">
-                      <Checkbox
-                        checked={
-                          filteredOrders.length > 0 &&
-                          selectedOrderIds.length === filteredOrders.length
-                        }
-                        onCheckedChange={toggleSelectAllOrders}
-                        aria-label="เลือกทั้งหมด"
-                      />
-                    </TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">รหัสออเดอร์</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">ลูกค้า</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">ผู้รับฟัง</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">แพ็กเกจ / โหมด</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">ยอดเงิน</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">สลิป</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">สถานะ</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">เวลา</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loadingOrders ? (
-                    <TableRow>
-                      <TableCell colSpan={9} className="text-center py-12 text-sm text-muted-foreground">
-                        <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
-                        กำลังโหลดประวัติ Log ออเดอร์...
-                      </TableCell>
-                    </TableRow>
-                  ) : filteredOrders.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={9} className="text-center py-12 text-sm text-muted-foreground">
-                        ไม่พบบันทึกประวัติ Log ตามเงื่อนไขที่เลือก
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredOrders.map((o) => {
-                      const isSelected = selectedOrderIds.includes(o.id);
-                      return (
-                        <TableRow key={o.id} className={cn('py-3', isSelected && 'bg-primary/5')}>
-                          <TableCell className="text-center py-3">
-                            <Checkbox
-                              checked={isSelected}
-                              onCheckedChange={() => toggleSelectOrder(o.id)}
-                            />
-                          </TableCell>
-                          <TableCell className="font-mono text-sm font-bold text-foreground py-3">
-                            #{o.order_code}
-                          </TableCell>
-                          <TableCell className="text-sm py-3">
-                            <span className="font-mono text-xs bg-muted px-2.5 py-1 rounded-md">
-                              {o.customer_id}
+          <AdminDataTable>
+            <AdminTable>
+              <AdminTableHeader>
+                <AdminTableRow>
+                  <AdminTableHead className="w-[50px] text-center">
+                    <Checkbox
+                      checked={
+                        filteredOrders.length > 0 &&
+                        selectedOrderIds.length === filteredOrders.length
+                      }
+                      onCheckedChange={toggleSelectAllOrders}
+                      aria-label="เลือกทั้งหมด"
+                    />
+                  </AdminTableHead>
+                  <AdminTableHead>รหัสออเดอร์</AdminTableHead>
+                  <AdminTableHead>ลูกค้า</AdminTableHead>
+                  <AdminTableHead>ผู้รับฟัง</AdminTableHead>
+                  <AdminTableHead>แพ็กเกจ / โหมด</AdminTableHead>
+                  <AdminTableHead>ยอดเงิน</AdminTableHead>
+                  <AdminTableHead>สลิป</AdminTableHead>
+                  <AdminTableHead>สถานะ</AdminTableHead>
+                  <AdminTableHead>เวลา</AdminTableHead>
+                </AdminTableRow>
+              </AdminTableHeader>
+              <AdminTableBody>
+                {loadingOrders ? (
+                  <AdminTableRow>
+                    <AdminTableCell colSpan={9} className="text-center py-12 text-sm text-[var(--admin-text-muted)]">
+                      <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-[var(--admin-accent-primary)]" />
+                      กำลังโหลดประวัติ Log ออเดอร์...
+                    </AdminTableCell>
+                  </AdminTableRow>
+                ) : filteredOrders.length === 0 ? (
+                  <AdminTableRow>
+                    <AdminTableCell colSpan={9} className="text-center py-12 text-sm text-[var(--admin-text-muted)]">
+                      ไม่พบบันทึกประวัติ Log ตามเงื่อนไขที่เลือก
+                    </AdminTableCell>
+                  </AdminTableRow>
+                ) : (
+                  filteredOrders.map((o) => {
+                    const isSelected = selectedOrderIds.includes(o.id);
+                    return (
+                      <AdminTableRow key={o.id} selected={isSelected}>
+                        <AdminTableCell className="text-center">
+                          <Checkbox
+                            checked={isSelected}
+                            onCheckedChange={() => toggleSelectOrder(o.id)}
+                          />
+                        </AdminTableCell>
+                        <AdminTableCell className="font-mono text-sm font-bold text-[var(--admin-text-primary)]">
+                          #{o.order_code}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-sm">
+                          <span className="font-mono text-xs bg-[var(--admin-surface-subtle)] px-2.5 py-1 rounded-md">
+                            {o.customer_id}
+                          </span>
+                        </AdminTableCell>
+                        <AdminTableCell className="text-sm">
+                          {o.counselor_id ? (
+                            <span className="font-mono text-xs bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)] px-2.5 py-1 rounded-md font-medium">
+                              {o.counselor_id}
                             </span>
-                          </TableCell>
-                          <TableCell className="text-sm py-3">
-                            {o.counselor_id ? (
-                              <span className="font-mono text-xs bg-amber-500/10 text-amber-700 dark:text-amber-400 px-2.5 py-1 rounded-md font-medium">
-                                {o.counselor_id}
-                              </span>
-                            ) : (
-                              <span className="text-muted-foreground text-xs">สุ่ม / ไม่เจาะจง</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-sm py-3">
-                            <div>
-                              <p className="font-semibold text-foreground truncate max-w-[170px]">
-                                {o.package_name || 'แพ็กเกจมาตรฐาน'}
-                              </p>
-                              <div className="flex items-center gap-1.5 mt-0.5 text-xs text-muted-foreground">
-                                <span>{o.service_mode === 'voice' ? '🎙️ คอลเสียง' : '💬 แชท'}</span>
-                                {o.is_silent && <span className="text-emerald-600 font-medium">🌿 นั่งเงียบ</span>}
-                              </div>
+                          ) : (
+                            <span className="text-[var(--admin-text-muted)] text-xs">สุ่ม / ไม่เจาะจง</span>
+                          )}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-sm">
+                          <div>
+                            <p className="font-semibold text-[var(--admin-text-primary)] truncate max-w-[170px]">
+                              {o.package_name || 'แพ็กเกจมาตรฐาน'}
+                            </p>
+                            <div className="flex items-center gap-1.5 mt-0.5 text-xs text-[var(--admin-text-muted)]">
+                              <span>{o.service_mode === 'voice' ? '🎙️ คอลเสียง' : '💬 แชท'}</span>
+                              {o.is_silent && <span className="text-[var(--admin-status-success-text)] font-medium">🌿 นั่งเงียบ</span>}
                             </div>
-                          </TableCell>
-                          <TableCell className="text-sm font-bold text-foreground py-3">
-                            ฿{o.total_price}
-                          </TableCell>
-                          <TableCell className="text-sm py-3">
-                            {o.slip_url ? (
-                              <div className="flex items-center gap-1.5">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setViewingSlipUrl(o.slip_url)}
-                                  className="h-8 px-2.5 text-xs font-medium gap-1 text-primary hover:bg-primary/10 rounded-lg"
-                                  title="ดูสลิป"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  ดูสลิป
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={isAttachingSlip && attachingOrderId === o.id}
-                                  onClick={() => triggerAttachSlip(o.id)}
-                                  className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground rounded-lg gap-1 border-border/60"
-                                  title="เปลี่ยนภาพสลิป"
-                                >
-                                  {isAttachingSlip && attachingOrderId === o.id ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <Edit2 className="w-3.5 h-3.5" />
-                                  )}
-                                  แก้ไข
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={deletingSlipOrderId === o.id}
-                                  onClick={() => handleDeleteSlip(o.id, o.slip_url!)}
-                                  className="h-8 w-8 p-0 text-destructive hover:bg-destructive/10 rounded-lg"
-                                  title="ลบสลิป"
-                                >
-                                  {deletingSlipOrderId === o.id ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  )}
-                                </Button>
-                              </div>
-                            ) : (
+                          </div>
+                        </AdminTableCell>
+                        <AdminTableCell className="text-sm font-bold text-[var(--admin-text-primary)]">
+                          ฿{o.total_price}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-sm">
+                          {o.slip_url ? (
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setViewingSlipUrl(o.slip_url)}
+                                className="h-8 px-2.5 text-xs font-medium gap-1 text-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary)]/10 rounded-[var(--admin-radius-control)]"
+                                title="ดูสลิป"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                ดูสลิป
+                              </Button>
                               <Button
                                 variant="outline"
                                 size="sm"
                                 disabled={isAttachingSlip && attachingOrderId === o.id}
                                 onClick={() => triggerAttachSlip(o.id)}
-                                className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground rounded-lg gap-1.5 border-dashed border-border/80 hover:border-primary/50 hover:bg-primary/5 font-medium transition-colors"
+                                className="h-8 px-2 text-xs text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)] rounded-[var(--admin-radius-control)] gap-1 border-[var(--admin-border-default)]"
+                                title="เปลี่ยนภาพสลิป"
                               >
                                 {isAttachingSlip && attachingOrderId === o.id ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                 ) : (
-                                  <Plus className="w-3.5 h-3.5 text-muted-foreground" />
+                                  <Edit2 className="w-3.5 h-3.5" />
                                 )}
-                                เพิ่มภาพ
+                                แก้ไข
                               </Button>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-sm py-3">
-                            <Badge
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={deletingSlipOrderId === o.id}
+                                onClick={() => handleDeleteSlip(o.id, o.slip_url!)}
+                                className="h-8 w-8 p-0 text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)] rounded-[var(--admin-radius-control)]"
+                                title="ลบสลิป"
+                              >
+                                {deletingSlipOrderId === o.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                )}
+                              </Button>
+                            </div>
+                          ) : (
+                            <Button
                               variant="outline"
-                              className={cn(
-                                'text-xs font-semibold px-2.5 py-0.5',
-                                SESSION_STATUS_MAP[o.session_status]?.className || 'bg-muted/40 text-muted-foreground border-border'
-                              )}
+                              size="sm"
+                              disabled={isAttachingSlip && attachingOrderId === o.id}
+                              onClick={() => triggerAttachSlip(o.id)}
+                              className="h-8 px-2.5 text-xs text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)] rounded-[var(--admin-radius-control)] gap-1.5 border-dashed border-[var(--admin-border-default)] font-medium transition-colors"
                             >
-                              {SESSION_STATUS_MAP[o.session_status]?.label || o.session_status}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground font-mono py-3">
-                            {new Date(o.created_at).toLocaleString('th-TH', {
-                              dateStyle: 'short',
-                              timeStyle: 'short',
-                            })}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </Card>
+                              {isAttachingSlip && attachingOrderId === o.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Plus className="w-3.5 h-3.5 text-[var(--admin-text-muted)]" />
+                              )}
+                              เพิ่มภาพ
+                            </Button>
+                          )}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-sm">
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              'text-xs font-semibold px-2.5 py-0.5',
+                              SESSION_STATUS_MAP[o.session_status]?.className || 'bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)] border-[var(--admin-border-default)]'
+                            )}
+                          >
+                            {SESSION_STATUS_MAP[o.session_status]?.label || o.session_status}
+                          </Badge>
+                        </AdminTableCell>
+                        <AdminTableCell className="text-xs text-[var(--admin-text-muted)] font-mono">
+                          {new Date(o.created_at).toLocaleString('th-TH', {
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })}
+                        </AdminTableCell>
+                      </AdminTableRow>
+                    );
+                  })
+                )}
+              </AdminTableBody>
+            </AdminTable>
+          </AdminDataTable>
         </TabsContent>
 
         {/* ═══════════════════════════════════════════════════════════
@@ -1447,10 +1438,10 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
            ═══════════════════════════════════════════════════════════ */}
         <TabsContent value="revenue" className="space-y-6 pt-3">
           {/* Month & Year Filter Bar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-card/70 p-4 rounded-3xl border border-border/70">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[var(--admin-surface-card)] p-4 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)]">
             <div className="flex items-center gap-2.5">
-              <Calendar className="w-5 h-5 text-amber-500" />
-              <span className="text-base font-bold text-foreground">เลือกช่วงเวลารอบบัญชี:</span>
+              <Calendar className="w-5 h-5 text-[var(--admin-accent-primary)]" />
+              <span className="text-base font-bold text-[var(--admin-text-primary)]">เลือกช่วงเวลารอบบัญชี:</span>
             </div>
 
             <div className="flex items-center gap-2.5">
@@ -1458,10 +1449,10 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                 value={String(selectedMonth)}
                 onValueChange={(val) => setSelectedMonth(Number(val))}
               >
-                <SelectTrigger className="w-[150px] h-10 text-sm rounded-xl">
+                <SelectTrigger className="w-[150px] h-9 text-sm rounded-[var(--admin-radius-control)]">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="rounded-xl text-sm">
+                <SelectContent className="rounded-[var(--admin-radius-control)] text-sm">
                   {[
                     'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
                     'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
@@ -1477,10 +1468,10 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                 value={String(selectedYear)}
                 onValueChange={(val) => setSelectedYear(Number(val))}
               >
-                <SelectTrigger className="w-[130px] h-10 text-sm rounded-xl">
+                <SelectTrigger className="w-[130px] h-9 text-sm rounded-[var(--admin-radius-control)]">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="rounded-xl text-sm">
+                <SelectContent className="rounded-[var(--admin-radius-control)] text-sm">
                   {[2025, 2026, 2027].map((y) => (
                     <SelectItem key={y} value={String(y)}>
                       พ.ศ. {y + 543}
@@ -1493,86 +1484,82 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
 
           {/* Metric Cards Overview */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="rounded-3xl border border-border/60 bg-gradient-to-br from-card to-card/60 p-5 shadow-xs">
-              <p className="text-sm text-muted-foreground font-semibold">ยอดขายรวมทั้งโปรเจกต์ (100%)</p>
-              <h3 className="text-3xl font-extrabold text-foreground mt-2">฿{totalGross.toLocaleString()}</h3>
-              <p className="text-xs text-muted-foreground mt-1">คำนวณจากเคสที่จบสมบูรณ์ในเดือนนี้</p>
-            </Card>
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-5 shadow-xs">
+              <p className="text-sm text-[var(--admin-text-secondary)] font-semibold">ยอดขายรวมทั้งโปรเจกต์ (100%)</p>
+              <h3 className="text-3xl font-extrabold text-[var(--admin-text-primary)] mt-2">฿{totalGross.toLocaleString()}</h3>
+              <p className="text-xs text-[var(--admin-text-muted)] mt-1">คำนวณจากเคสที่จบสมบูรณ์ในเดือนนี้</p>
+            </div>
 
-            <Card className="rounded-3xl border border-border/60 bg-gradient-to-br from-emerald-500/10 to-card p-5 shadow-xs">
-              <p className="text-sm text-emerald-600 dark:text-emerald-400 font-semibold">ส่วนแบ่งพนักงานรวม (70%)</p>
-              <h3 className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-status-success-border)] bg-[var(--admin-surface-card)] p-5 shadow-xs">
+              <p className="text-sm text-[var(--admin-status-success-text)] font-semibold">ส่วนแบ่งพนักงานรวม (70%)</p>
+              <h3 className="text-3xl font-extrabold text-[var(--admin-status-success-text)] mt-2">
                 ฿{totalCounselorsShare.toLocaleString()}
               </h3>
-              <p className="text-xs text-muted-foreground mt-1">ยอดค่าตอบแทนที่ต้องจัดสรรให้พนักงาน</p>
-            </Card>
+              <p className="text-xs text-[var(--admin-text-muted)] mt-1">ยอดค่าตอบแทนที่ต้องจัดสรรให้พนักงาน</p>
+            </div>
 
-            <Card className="rounded-3xl border border-border/60 bg-gradient-to-br from-amber-500/10 to-card p-5 shadow-xs">
-              <p className="text-sm text-amber-600 dark:text-amber-400 font-semibold">ส่วนแบ่งเจ้าของโปรเจกต์ (30%)</p>
-              <h3 className="text-3xl font-extrabold text-amber-600 dark:text-amber-400 mt-2">
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-status-warning-border)] bg-[var(--admin-surface-card)] p-5 shadow-xs">
+              <p className="text-sm text-[var(--admin-status-warning-text)] font-semibold">ส่วนแบ่งเจ้าของโปรเจกต์ (30%)</p>
+              <h3 className="text-3xl font-extrabold text-[var(--admin-status-warning-text)] mt-2">
                 ฿{totalPlatformShare.toLocaleString()}
               </h3>
-              <p className="text-xs text-muted-foreground mt-1">รายได้สุทธิเข้าคลังโปรเจกต์ / แพลตฟอร์ม</p>
-            </Card>
+              <p className="text-xs text-[var(--admin-text-muted)] mt-1">รายได้สุทธิเข้าคลังโปรเจกต์ / แพลตฟอร์ม</p>
+            </div>
 
-            <Card className="rounded-3xl border border-border/60 bg-gradient-to-br from-card to-card/60 p-5 shadow-xs">
-              <p className="text-sm text-muted-foreground font-semibold">จำนวนเคสที่จบแล้ว</p>
-              <h3 className="text-3xl font-extrabold text-foreground mt-2">{monthlyOrders.length} เซสชัน</h3>
-              <p className="text-xs text-muted-foreground mt-1">เซสชันที่ให้บริการสำเร็จในเดือนนี้</p>
-            </Card>
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-5 shadow-xs">
+              <p className="text-sm text-[var(--admin-text-secondary)] font-semibold">จำนวนเคสที่จบแล้ว</p>
+              <h3 className="text-3xl font-extrabold text-[var(--admin-text-primary)] mt-2">{monthlyOrders.length} เซสชัน</h3>
+              <p className="text-xs text-[var(--admin-text-muted)] mt-1">เซสชันที่ให้บริการสำเร็จในเดือนนี้</p>
+            </div>
           </div>
 
           {/* Section 1: สรุปรายได้แยกตามพนักงานในเดือนนี้ */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-foreground">สรุปรายได้แยกตามพนักงาน (ประจำเดือน)</h3>
-                <p className="text-sm text-muted-foreground">แสดงยอดเคสและค่าตอบแทน 70% พร้อมสร้างรายการโอนเงิน</p>
-              </div>
-            </div>
-
-            <Card className="rounded-3xl border border-border/60 overflow-hidden shadow-xs">
-              <Table>
-                <TableHeader className="bg-muted/40">
-                  <TableRow>
-                    <TableHead className="text-sm font-semibold py-3.5">พนักงาน / ผู้รับฟัง</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">บัญชีรับเงิน (PromptPay)</TableHead>
-                    <TableHead className="text-sm font-semibold text-center py-3.5">เคสสำเร็จ</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">ยอดขายรวม</TableHead>
-                    <TableHead className="text-sm font-semibold text-emerald-600 py-3.5">ส่วนแบ่งที่ได้รับ (70%)</TableHead>
-                    <TableHead className="text-sm font-semibold text-right py-3.5">ดำเนินการ</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+          <AdminPageSection
+            title="สรุปรายได้แยกตามพนักงาน (ประจำเดือน)"
+            description="แสดงยอดเคสและค่าตอบแทน 70% พร้อมสร้างรายการโอนเงิน"
+          >
+            <AdminDataTable>
+              <AdminTable>
+                <AdminTableHeader>
+                  <AdminTableRow>
+                    <AdminTableHead>พนักงาน / ผู้รับฟัง</AdminTableHead>
+                    <AdminTableHead>บัญชีรับเงิน (PromptPay)</AdminTableHead>
+                    <AdminTableHead className="text-center">เคสสำเร็จ</AdminTableHead>
+                    <AdminTableHead>ยอดขายรวม</AdminTableHead>
+                    <AdminTableHead className="text-[var(--admin-status-success-text)]">ส่วนแบ่งที่ได้รับ (70%)</AdminTableHead>
+                    <AdminTableHead className="text-right">ดำเนินการ</AdminTableHead>
+                  </AdminTableRow>
+                </AdminTableHeader>
+                <AdminTableBody>
                   {counselorMonthlySummary.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-10 text-sm text-muted-foreground">
+                    <AdminTableRow>
+                      <AdminTableCell colSpan={6} className="text-center py-10 text-sm text-[var(--admin-text-muted)]">
                         ไม่มีประวัติการให้บริการในเดือนที่เลือก
-                      </TableCell>
-                    </TableRow>
+                      </AdminTableCell>
+                    </AdminTableRow>
                   ) : (
                     counselorMonthlySummary.map((item) => (
-                      <TableRow key={item.counselorId} className="py-3.5">
-                        <TableCell className="text-sm py-3.5">
+                      <AdminTableRow key={item.counselorId}>
+                        <AdminTableCell>
                           <div>
-                            <p className="font-bold text-foreground text-sm">{item.counselorName}</p>
-                            <p className="text-xs font-mono text-muted-foreground">{item.counselorId}</p>
+                            <p className="font-bold text-[var(--admin-text-primary)] text-sm">{item.counselorName}</p>
+                            <p className="text-xs font-mono text-[var(--admin-text-muted)]">{item.counselorId}</p>
                           </div>
-                        </TableCell>
-                        <TableCell className="text-sm font-mono py-3.5 font-medium">{item.payoutAccount}</TableCell>
-                        <TableCell className="text-sm text-center font-bold py-3.5">{item.totalCases} เคส</TableCell>
-                        <TableCell className="text-sm font-medium py-3.5">฿{item.grossRevenue.toLocaleString()}</TableCell>
-                        <TableCell className="text-sm font-bold text-emerald-600 dark:text-emerald-400 py-3.5">
+                        </AdminTableCell>
+                        <AdminTableCell className="text-sm font-mono font-medium">{item.payoutAccount}</AdminTableCell>
+                        <AdminTableCell className="text-sm text-center font-bold">{item.totalCases} เคส</AdminTableCell>
+                        <AdminTableCell className="text-sm font-medium">฿{item.grossRevenue.toLocaleString()}</AdminTableCell>
+                        <AdminTableCell className="text-sm font-bold text-[var(--admin-status-success-text)]">
                           ฿{item.earnings70.toLocaleString()}
-                        </TableCell>
-                        <TableCell className="text-right py-3.5">
+                        </AdminTableCell>
+                        <AdminTableCell className="text-right">
                           <div className="flex items-center justify-end gap-1.5">
                             <Button
                               size="sm"
                               onClick={() => openCreatePayoutModal(item)}
-                              className="rounded-xl h-9 text-xs sm:text-sm gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 font-medium"
+                              className="rounded-[var(--admin-radius-control)] h-8 text-xs gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 font-medium"
                             >
-                              <DollarSign className="w-4 h-4" />
+                              <DollarSign className="w-3.5 h-3.5" />
                               ตัดรอบ / ทำรายการโอน
                             </Button>
                             <Button
@@ -1585,107 +1572,103 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                                   setIsResetSingleDialogOpen(true);
                                 }
                               }}
-                              className="rounded-xl h-9 text-xs text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 border-amber-500/30 px-2.5 font-medium gap-1"
+                              className="rounded-[var(--admin-radius-control)] h-8 text-xs text-[var(--admin-status-warning-text)] hover:bg-[var(--admin-status-warning-bg)] border-[var(--admin-status-warning-border)] px-2.5 font-medium gap-1"
                               title="รียอดสะสมของพนักงานคนนี้"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                               รียอด
                             </Button>
                           </div>
-                        </TableCell>
-                      </TableRow>
+                        </AdminTableCell>
+                      </AdminTableRow>
                     ))
                   )}
-                </TableBody>
-              </Table>
-            </Card>
-          </div>
+                </AdminTableBody>
+              </AdminTable>
+            </AdminDataTable>
+          </AdminPageSection>
 
           {/* Section 2: ประวัติรอบการโอนเงิน (Payout Management) */}
-          <div className="space-y-3 pt-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-foreground">ประวัติรอบการโอนเงิน (Payout Management)</h3>
-                <p className="text-sm text-muted-foreground">ตรวจสอบสถานะการโอนเงินให้พนักงาน (กำลังรอ, โอนแล้ว, ยกเลิก)</p>
-              </div>
-            </div>
-
-            <Card className="rounded-3xl border border-border/60 overflow-hidden shadow-xs">
-              <Table>
-                <TableHeader className="bg-muted/40">
-                  <TableRow>
-                    <TableHead className="text-sm font-semibold py-3.5">วันที่สร้าง</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">พนักงาน</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">งวดสิ้นสุด</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">ยอดโอน (บาท)</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">บัญชีปลายทาง</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">สถานะ</TableHead>
-                    <TableHead className="text-sm font-semibold py-3.5">หมายเหตุ / เวลาโอน</TableHead>
-                    <TableHead className="text-sm font-semibold text-right py-3.5">ปรับสถานะ</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+          <AdminPageSection
+            title="ประวัติรอบการโอนเงิน (Payout Management)"
+            description="ตรวจสอบสถานะการโอนเงินให้พนักงาน (กำลังรอ, โอนแล้ว, ยกเลิก)"
+          >
+            <AdminDataTable>
+              <AdminTable>
+                <AdminTableHeader>
+                  <AdminTableRow>
+                    <AdminTableHead>วันที่สร้าง</AdminTableHead>
+                    <AdminTableHead>พนักงาน</AdminTableHead>
+                    <AdminTableHead>งวดสิ้นสุด</AdminTableHead>
+                    <AdminTableHead>ยอดโอน (บาท)</AdminTableHead>
+                    <AdminTableHead>บัญชีปลายทาง</AdminTableHead>
+                    <AdminTableHead>สถานะ</AdminTableHead>
+                    <AdminTableHead>หมายเหตุ / เวลาโอน</AdminTableHead>
+                    <AdminTableHead className="text-right">ปรับสถานะ</AdminTableHead>
+                  </AdminTableRow>
+                </AdminTableHeader>
+                <AdminTableBody>
                   {loadingPayouts ? (
-                    <TableRow>
-                      <TableCell colSpan={8} className="text-center py-10 text-sm text-muted-foreground">
+                    <AdminTableRow>
+                      <AdminTableCell colSpan={8} className="text-center py-10 text-sm text-[var(--admin-text-muted)]">
                         กำลังโหลดประวัติการโอนเงิน...
-                      </TableCell>
-                    </TableRow>
+                      </AdminTableCell>
+                    </AdminTableRow>
                   ) : payouts.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={8} className="text-center py-10 text-sm text-muted-foreground">
+                    <AdminTableRow>
+                      <AdminTableCell colSpan={8} className="text-center py-10 text-sm text-[var(--admin-text-muted)]">
                         ยังไม่มีประวัติการตัดรอบโอนเงินในระบบ
-                      </TableCell>
-                    </TableRow>
+                      </AdminTableCell>
+                    </AdminTableRow>
                   ) : (
                     payouts.map((p) => {
                       const found = counselors.find((c) => c.user_id === p.counselor_id);
                       return (
-                        <TableRow key={p.id} className="py-3.5">
-                          <TableCell className="text-xs font-mono text-muted-foreground py-3.5">
+                        <AdminTableRow key={p.id}>
+                          <AdminTableCell className="text-xs font-mono text-[var(--admin-text-muted)]">
                             {new Date(p.created_at).toLocaleDateString('th-TH')}
-                          </TableCell>
-                          <TableCell className="text-sm py-3.5">
-                            <p className="font-bold text-foreground">{found?.display_name || p.counselor_id}</p>
-                          </TableCell>
-                          <TableCell className="text-sm font-mono py-3.5">{p.period_end}</TableCell>
-                          <TableCell className="text-sm font-bold text-foreground py-3.5">
+                          </AdminTableCell>
+                          <AdminTableCell className="text-sm">
+                            <p className="font-bold text-[var(--admin-text-primary)]">{found?.display_name || p.counselor_id}</p>
+                          </AdminTableCell>
+                          <AdminTableCell className="text-sm font-mono">{p.period_end}</AdminTableCell>
+                          <AdminTableCell className="text-sm font-bold text-[var(--admin-text-primary)]">
                             ฿{Number(p.amount).toLocaleString()}
-                          </TableCell>
-                          <TableCell className="text-sm font-mono py-3.5">{p.payout_account || '-'}</TableCell>
-                          <TableCell className="text-sm py-3.5">
-                            <Badge
-                              variant="outline"
-                              className={cn(
-                                'text-xs font-semibold px-2.5 py-1 gap-1.5',
-                                p.status === 'paid' && 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30',
-                                p.status === 'pending' && 'bg-amber-500/10 text-amber-600 border-amber-500/30',
-                                p.status === 'cancelled' && 'bg-red-500/10 text-red-600 border-red-500/30'
-                              )}
+                          </AdminTableCell>
+                          <AdminTableCell className="text-sm font-mono">{p.payout_account || '-'}</AdminTableCell>
+                          <AdminTableCell>
+                            <AdminStatusBadge
+                              variant={p.status === 'paid' ? 'success' : p.status === 'pending' ? 'warning' : 'danger'}
+                              icon={
+                                p.status === 'paid' ? (
+                                  <CheckCheck className="w-3.5 h-3.5" />
+                                ) : p.status === 'pending' ? (
+                                  <Clock className="w-3.5 h-3.5" />
+                                ) : (
+                                  <X className="w-3.5 h-3.5" />
+                                )
+                              }
                             >
-                              {p.status === 'paid' && <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />}
-                              {p.status === 'pending' && <Clock className="w-3.5 h-3.5 text-amber-600" />}
-                              {p.status === 'cancelled' && <X className="w-3.5 h-3.5 text-red-600" />}
                               {p.status === 'paid' ? 'โอนเงินแล้ว' : p.status === 'pending' ? 'กำลังรอ' : 'ยกเลิก'}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground py-3.5">
-                            <p className="truncate max-w-[170px] text-sm text-foreground">{p.notes || '-'}</p>
+                            </AdminStatusBadge>
+                          </AdminTableCell>
+                          <AdminTableCell className="text-xs text-[var(--admin-text-muted)]">
+                            <p className="truncate max-w-[170px] text-sm text-[var(--admin-text-primary)]">{p.notes || '-'}</p>
                             {p.paid_at && (
-                              <p className="text-xs text-emerald-600 mt-0.5">
+                              <p className="text-xs text-[var(--admin-status-success-text)] mt-0.5">
                                 โอนเมื่อ: {new Date(p.paid_at).toLocaleString('th-TH')}
                               </p>
                             )}
-                          </TableCell>
-                          <TableCell className="text-right py-3.5">
+                          </AdminTableCell>
+                          <AdminTableCell className="text-right">
                             <div className="flex items-center justify-end gap-1.5">
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button variant="outline" size="sm" className="h-8 text-xs font-medium rounded-xl">
+                                  <Button variant="outline" size="sm" className="h-8 text-xs font-medium rounded-[var(--admin-radius-control)]">
                                     เปลี่ยนสถานะ
                                   </Button>
                                 </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="rounded-xl text-sm">
+                                <DropdownMenuContent align="end" className="rounded-[var(--admin-radius-control)] text-sm">
                                   <DropdownMenuItem onClick={() => handleUpdatePayoutStatus(p.id, 'paid')}>
                                     ✅ ทำเครื่องหมายว่าโอนแล้ว
                                   </DropdownMenuItem>
@@ -1702,20 +1685,20 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                                 variant="ghost"
                                 size="icon"
                                 onClick={() => handleDeletePayout(p.id)}
-                                className="h-8 w-8 text-destructive hover:bg-destructive/10 rounded-xl"
+                                className="h-8 w-8 text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)] rounded-[var(--admin-radius-control)]"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </Button>
                             </div>
-                          </TableCell>
-                        </TableRow>
+                          </AdminTableCell>
+                        </AdminTableRow>
                       );
                     })
                   )}
-                </TableBody>
-              </Table>
-            </Card>
-          </div>
+                </AdminTableBody>
+              </AdminTable>
+            </AdminDataTable>
+          </AdminPageSection>
         </TabsContent>
       </Tabs>
 
@@ -1723,13 +1706,13 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
           DIALOG 1: แก้ไข / เพิ่มพนักงาน (Counselor Form Dialog)
          ═══════════════════════════════════════════════════════════ */}
       <Dialog open={isCounselorDialogOpen} onOpenChange={setIsCounselorDialogOpen}>
-        <DialogContent className="max-w-lg rounded-3xl p-6 sm:p-7">
+        <DialogContent className="max-w-lg rounded-[var(--admin-radius-modal)] p-6 sm:p-7">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2.5 text-lg font-bold">
-              <Users className="w-5 h-5 text-primary" />
+              <Users className="w-5 h-5 text-[var(--admin-accent-primary)]" />
               {editingCounselor ? 'แก้ไขข้อมูลบัตรพนักงาน' : 'เพิ่มพนักงานผู้รับฟังใหม่'}
             </DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground">
+            <DialogDescription className="text-sm text-[var(--admin-text-muted)]">
               ข้อมูลจะถูกอัปเดตลงฐานข้อมูล และซิงค์กับการ์ดแนะนำตัวใน Discord โดยอัตโนมัติ
             </DialogDescription>
           </DialogHeader>
@@ -1743,7 +1726,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                   placeholder="เช่น 123456789012345678"
                   value={counselorForm.user_id}
                   onChange={(e) => setCounselorForm({ ...counselorForm, user_id: e.target.value })}
-                  className="rounded-xl h-10 text-sm font-mono"
+                  className="rounded-[var(--admin-radius-control)] h-9 text-sm font-mono"
                 />
               </div>
 
@@ -1753,7 +1736,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                   placeholder="เช่น พี่หมีใจดี"
                   value={counselorForm.display_name}
                   onChange={(e) => setCounselorForm({ ...counselorForm, display_name: e.target.value })}
-                  className="rounded-xl h-10 text-sm"
+                  className="rounded-[var(--admin-radius-control)] h-9 text-sm"
                 />
               </div>
             </div>
@@ -1765,7 +1748,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                 placeholder="คำแนะนำตัวสั้นๆ สไตล์การรับฟัง..."
                 value={counselorForm.bio}
                 onChange={(e) => setCounselorForm({ ...counselorForm, bio: e.target.value })}
-                className="w-full rounded-xl border border-input bg-transparent px-3 py-2 text-sm leading-relaxed shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="w-full rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)] bg-transparent px-3 py-2 text-sm leading-relaxed shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--admin-accent-primary)]"
               />
             </div>
 
@@ -1776,10 +1759,10 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                   value={counselorForm.status}
                   onValueChange={(val) => setCounselorForm({ ...counselorForm, status: val })}
                 >
-                  <SelectTrigger className="rounded-xl h-10 text-sm">
+                  <SelectTrigger className="rounded-[var(--admin-radius-control)] h-9 text-sm">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl text-sm">
+                  <SelectContent className="rounded-[var(--admin-radius-control)] text-sm">
                     <SelectItem value="ONLINE">🟢 ออนไลน์ (ONLINE)</SelectItem>
                     <SelectItem value="BUSY">🟡 กำลังให้บริการ (BUSY)</SelectItem>
                     <SelectItem value="BREAK">⚪ พักเบรก (BREAK)</SelectItem>
@@ -1801,7 +1784,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                       total_sessions: Math.max(0, parseInt(e.target.value) || 0),
                     })
                   }
-                  className="rounded-xl h-10 text-sm font-mono font-semibold"
+                  className="rounded-[var(--admin-radius-control)] h-9 text-sm font-mono font-semibold"
                 />
               </div>
 
@@ -1811,58 +1794,58 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                   placeholder="https://cdn.discordapp.com/..."
                   value={counselorForm.image_url}
                   onChange={(e) => setCounselorForm({ ...counselorForm, image_url: e.target.value })}
-                  className="rounded-xl h-10 text-sm font-mono"
+                  className="rounded-[var(--admin-radius-control)] h-9 text-sm font-mono"
                 />
               </div>
             </div>
 
             {/* Payout Details (Bank Name, Account / PromptPay Number, Recipient Name) */}
-            <div className="p-4 bg-muted/20 rounded-2xl border border-border/60 space-y-3">
-              <Label className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                <Wallet className="w-4 h-4 text-emerald-500" />
+            <div className="p-4 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] space-y-3">
+              <Label className="text-sm font-bold text-[var(--admin-text-primary)] flex items-center gap-1.5">
+                <Wallet className="w-4 h-4 text-[var(--admin-status-success-text)]" />
                 ข้อมูลบัญชีรับเงิน (PromptPay / บัญชีธนาคาร)
               </Label>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-muted-foreground">ชื่อธนาคาร / บริการ</Label>
+                  <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ชื่อธนาคาร / บริการ</Label>
                   <Input
                     placeholder="เช่น กสิกรไทย, พร้อมเพย์, SCB"
                     value={counselorForm.payout_bank}
                     onChange={(e) => setCounselorForm({ ...counselorForm, payout_bank: e.target.value })}
-                    className="rounded-xl h-10 text-sm"
+                    className="rounded-[var(--admin-radius-control)] h-9 text-sm"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-muted-foreground">เลขบัญชี / เบอร์พร้อมเพย์</Label>
+                  <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">เลขบัญชี / เบอร์พร้อมเพย์</Label>
                   <Input
                     placeholder="เช่น 0812345678 หรือ 1234567890"
                     value={counselorForm.payout_account}
                     onChange={(e) => setCounselorForm({ ...counselorForm, payout_account: e.target.value })}
-                    className="rounded-xl h-10 text-sm font-mono"
+                    className="rounded-[var(--admin-radius-control)] h-9 text-sm font-mono"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-muted-foreground">ชื่อ-นามสกุล ผู้รับเงิน</Label>
+                  <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ชื่อ-นามสกุล ผู้รับเงิน</Label>
                   <Input
                     placeholder="เช่น นายใจดี มีสุข"
                     value={counselorForm.payout_name}
                     onChange={(e) => setCounselorForm({ ...counselorForm, payout_name: e.target.value })}
-                    className="rounded-xl h-10 text-sm"
+                    className="rounded-[var(--admin-radius-control)] h-9 text-sm"
                   />
                 </div>
               </div>
             </div>
 
             {/* Specialty Tags Pill Selector (Predefined Only) */}
-            <div className="space-y-2.5 p-3.5 bg-muted/20 rounded-2xl border border-border/60">
+            <div className="space-y-2.5 p-3.5 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)]">
               <div className="flex items-center justify-between">
-                <Label className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-amber-500" />
+                <Label className="text-sm font-bold text-[var(--admin-text-primary)] flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[var(--admin-accent-primary)]" />
                   แท็กความเชี่ยวชาญ / เรื่องที่รับฟัง (เลือกได้หลายข้อ)
                 </Label>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs text-[var(--admin-text-muted)]">
                   เลือกแล้ว {counselorForm.specialty_tags.length} จาก {ALL_SPECIALTIES.length} ข้อ
                 </span>
               </div>
@@ -1877,10 +1860,10 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                       type="button"
                       onClick={() => handleToggleTag(tag)}
                       className={cn(
-                        'inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium transition-all cursor-pointer border text-left',
+                        'inline-flex items-center gap-2 px-3.5 py-2 rounded-[var(--admin-radius-control)] text-sm font-medium transition-all cursor-pointer border text-left',
                         isSelected
-                          ? 'bg-primary text-primary-foreground border-primary shadow-xs font-semibold'
-                          : 'bg-background hover:bg-muted text-muted-foreground border-border/80 hover:text-foreground'
+                          ? 'bg-[var(--admin-accent-primary)] text-white border-[var(--admin-accent-primary)] shadow-xs font-semibold'
+                          : 'bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-hover)] text-[var(--admin-text-secondary)] border-[var(--admin-border-default)] hover:text-[var(--admin-text-primary)]'
                       )}
                     >
                       {isSelected && <Check className="w-4 h-4 shrink-0" />}
@@ -1892,8 +1875,8 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
             </div>
 
             {/* Service Modes Checkbox */}
-            <div className="p-3.5 bg-muted/30 rounded-2xl border border-border/60 space-y-2">
-              <Label className="text-sm font-bold text-foreground">โหมดบริการที่รองรับ</Label>
+            <div className="p-3.5 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] space-y-2">
+              <Label className="text-sm font-bold text-[var(--admin-text-primary)]">โหมดบริการที่รองรับ</Label>
               <div className="flex flex-wrap items-center gap-5 pt-1">
                 <label className="flex items-center gap-2 text-sm cursor-pointer">
                   <Checkbox
@@ -1938,14 +1921,14 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
             <Button
               variant="outline"
               onClick={() => setIsCounselorDialogOpen(false)}
-              className="rounded-xl h-10 text-sm px-4"
+              className="rounded-[var(--admin-radius-control)] h-9 text-sm px-4"
             >
               ยกเลิก
             </Button>
             <Button
               onClick={handleSaveCounselor}
               disabled={savingCounselor}
-              className="rounded-xl h-10 text-sm bg-primary text-primary-foreground px-5 font-semibold"
+              className="rounded-[var(--admin-radius-control)] h-9 text-sm bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white px-5 font-semibold"
             >
               {savingCounselor && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               บันทึกข้อมูล
@@ -1958,10 +1941,10 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
           DIALOG 2: ดูภาพสลิปโอนเงิน (Slip Preview Modal)
          ═══════════════════════════════════════════════════════════ */}
       <Dialog open={Boolean(viewingSlipUrl)} onOpenChange={() => setViewingSlipUrl(null)}>
-        <DialogContent className="max-w-md rounded-3xl p-6 text-center">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] p-6 text-center">
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center justify-center gap-2">
-              <Eye className="w-5 h-5 text-primary" />
+              <Eye className="w-5 h-5 text-[var(--admin-accent-primary)]" />
               หลักฐานสลิปโอนเงิน
             </DialogTitle>
           </DialogHeader>
@@ -1970,7 +1953,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
               <img
                 src={getOptimizedImageUrl(viewingSlipUrl, { width: 800, quality: 80 })}
                 alt="สลิปโอนเงิน"
-                className="max-h-[500px] w-auto rounded-2xl border border-border shadow-sm object-contain"
+                className="max-h-[500px] w-auto rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] shadow-sm object-contain"
               />
             )}
           </div>
@@ -1978,7 +1961,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
             <Button
               variant="outline"
               onClick={() => setViewingSlipUrl(null)}
-              className="w-full rounded-xl h-10 text-sm"
+              className="w-full rounded-[var(--admin-radius-control)] h-9 text-sm"
             >
               ปิดหน้าต่าง
             </Button>
@@ -1989,51 +1972,35 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
       {/* ═══════════════════════════════════════════════════════════
           DIALOG 3: ลบรายการ Log ที่เลือก (Bulk Delete Selected)
          ═══════════════════════════════════════════════════════════ */}
-      <Dialog open={isDeleteSelectedOpen} onOpenChange={setIsDeleteSelectedOpen}>
-        <DialogContent className="max-w-md rounded-3xl p-6">
-          <DialogHeader>
-            <DialogTitle className="text-base sm:text-lg font-bold text-destructive flex items-center gap-2">
-              <Trash2 className="w-5 h-5" />
-              ยืนยันการลบ Log ที่เลือก ({selectedOrderIds.length} รายการ)
-            </DialogTitle>
-            <DialogDescription className="text-sm pt-1.5 text-muted-foreground leading-relaxed">
-              รายการที่เลือกจะถูกลบออกจากฐานข้อมูลประวัติการทำงานถาวร
-              <br />
-              <strong className="text-foreground">หมายเหตุ:</strong> การลบนี้จะไม่กระทบยอดเงินสะสมของพนักงานและประวัติรอบโอนเงินที่บันทึกไว้
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="pt-4 gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setIsDeleteSelectedOpen(false)}
-              className="rounded-xl h-10 text-sm px-4"
-            >
-              ยกเลิก
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDeleteSelectedLogs}
-              disabled={deletingLogs}
-              className="rounded-xl h-10 text-sm px-4 font-semibold"
-            >
-              {deletingLogs && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              ยืนยันการลบ
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AdminConfirmDialog
+        open={isDeleteSelectedOpen}
+        onOpenChange={setIsDeleteSelectedOpen}
+        title={`ยืนยันการลบ Log ที่เลือก (${selectedOrderIds.length} รายการ)`}
+        description={
+          <span>
+            รายการที่เลือกจะถูกลบออกจากฐานข้อมูลประวัติการทำงานถาวร
+            <br />
+            <strong className="text-[var(--admin-text-primary)]">หมายเหตุ:</strong> การลบนี้จะไม่กระทบยอดเงินสะสมของพนักงานและประวัติรอบโอนเงินที่บันทึกไว้
+          </span>
+        }
+        confirmLabel="ยืนยันการลบ"
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        loading={deletingLogs}
+        onConfirm={handleDeleteSelectedLogs}
+      />
 
       {/* ═══════════════════════════════════════════════════════════
           DIALOG 4: ล้าง Log ทั้งหมด (Safety Purge All Logs)
          ═══════════════════════════════════════════════════════════ */}
       <Dialog open={isPurgeAllLogsOpen} onOpenChange={setIsPurgeAllLogsOpen}>
-        <DialogContent className="max-w-md rounded-3xl p-6">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] p-6">
           <DialogHeader>
-            <DialogTitle className="text-base sm:text-lg font-bold text-destructive flex items-center gap-2">
+            <DialogTitle className="text-base sm:text-lg font-bold text-[var(--admin-status-danger-text)] flex items-center gap-2">
               <ShieldAlert className="w-5 h-5" />
               คำเตือนความปลอดภัย: ล้างประวัติ Log ทั้งหมด
             </DialogTitle>
-            <DialogDescription className="text-sm pt-1.5 text-muted-foreground leading-relaxed">
+            <DialogDescription className="text-sm pt-1.5 text-[var(--admin-text-muted)] leading-relaxed">
               ระบบจะลบข้อมูลออเดอร์และเซสชันที่สถานะเป็น "จบแล้ว (COMPLETED)" และ "ยกเลิกแล้ว (CANCELLED)" ทั้งหมด
               <br />
               ยอดเงินสะสมและประวัติการโอนเงินจะยังคงอยู่ปลอดภัย
@@ -2041,14 +2008,14 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
           </DialogHeader>
 
           <div className="space-y-2 py-3">
-            <Label className="text-sm font-semibold text-foreground">
-              พิมพ์คำว่า <span className="font-mono text-destructive font-bold">DELETE</span> เพื่อยืนยัน:
+            <Label className="text-sm font-semibold text-[var(--admin-text-primary)]">
+              พิมพ์คำว่า <span className="font-mono text-[var(--admin-status-danger-text)] font-bold">DELETE</span> เพื่อยืนยัน:
             </Label>
             <Input
               placeholder="DELETE"
               value={purgeConfirmationText}
               onChange={(e) => setPurgeConfirmationText(e.target.value)}
-              className="rounded-xl h-10 text-sm font-mono"
+              className="rounded-[var(--admin-radius-control)] h-9 text-sm font-mono"
             />
           </div>
 
@@ -2059,7 +2026,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                 setIsPurgeAllLogsOpen(false);
                 setPurgeConfirmationText('');
               }}
-              className="rounded-xl h-10 text-sm px-4"
+              className="rounded-[var(--admin-radius-control)] h-9 text-sm px-4"
             >
               ยกเลิก
             </Button>
@@ -2067,7 +2034,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
               variant="destructive"
               disabled={purgeConfirmationText !== 'DELETE' || deletingLogs}
               onClick={handlePurgeAllLogs}
-              className="rounded-xl h-10 text-sm px-4 font-semibold"
+              className="rounded-[var(--admin-radius-control)] h-9 text-sm px-4 font-semibold"
             >
               {deletingLogs && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               ล้างประวัติ Log ทั้งหมด
@@ -2080,24 +2047,24 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
           DIALOG 5: สร้างรอบโอนเงิน (Create Payout Modal)
          ═══════════════════════════════════════════════════════════ */}
       <Dialog open={isCreatePayoutOpen} onOpenChange={setIsCreatePayoutOpen}>
-        <DialogContent className="max-w-md rounded-3xl p-6">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] p-6">
           <DialogHeader>
-            <DialogTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-foreground">
-              <Wallet className="w-5 h-5 text-emerald-600" />
+            <DialogTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-[var(--admin-text-primary)]">
+              <Wallet className="w-5 h-5 text-[var(--admin-status-success-text)]" />
               สร้างรายการตัดรอบโอนเงิน
             </DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground">
+            <DialogDescription className="text-sm text-[var(--admin-text-muted)]">
               บันทึกรายการจ่ายเงินเข้าสู่ระบบรอบบัญชีเพื่อรอการโอนเงินจริง
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3.5 py-2">
-            <div className="p-3.5 bg-muted/30 rounded-2xl border border-border/60 space-y-1">
-              <p className="text-sm font-bold text-foreground">
+            <div className="p-3.5 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] space-y-1">
+              <p className="text-sm font-bold text-[var(--admin-text-primary)]">
                 ผู้รับฟัง: {payoutTargetCounselor?.display_name || payoutTargetCounselor?.user_id}
               </p>
-              <p className="text-xs text-muted-foreground font-mono">
-                บัญชีพร้อมเพย์: <span className="font-semibold text-foreground">{payoutTargetCounselor?.payout_account || 'ยังไม่ระบุ'}</span>
+              <p className="text-xs text-[var(--admin-text-muted)] font-mono">
+                บัญชีพร้อมเพย์: <span className="font-semibold text-[var(--admin-text-primary)]">{payoutTargetCounselor?.payout_account || 'ยังไม่ระบุ'}</span>
               </p>
             </div>
 
@@ -2107,7 +2074,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                 type="number"
                 value={payoutAmount}
                 onChange={(e) => setPayoutAmount(Number(e.target.value))}
-                className="rounded-xl h-10 text-sm font-bold text-emerald-600"
+                className="rounded-[var(--admin-radius-control)] h-9 text-sm font-bold text-[var(--admin-status-success-text)]"
               />
             </div>
 
@@ -2117,18 +2084,18 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
                 value={payoutNotes}
                 onChange={(e) => setPayoutNotes(e.target.value)}
                 placeholder="เช่น ค่าตอบแทนประจำรอบ 15 ต.ค. 2026"
-                className="rounded-xl h-10 text-sm"
+                className="rounded-[var(--admin-radius-control)] h-9 text-sm"
               />
             </div>
 
-            <label className="flex items-center gap-2.5 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 cursor-pointer mt-2">
+            <label className="flex items-center gap-2.5 p-3 rounded-[var(--admin-radius-card)] bg-[var(--admin-status-warning-bg)] border border-[var(--admin-status-warning-border)] cursor-pointer mt-2">
               <Checkbox
                 checked={resetEarningsOnPayout}
                 onCheckedChange={(checked) => setResetEarningsOnPayout(Boolean(checked))}
               />
               <div className="text-xs">
-                <span className="font-bold text-amber-700 dark:text-amber-400">รียอดสะสมของพนักงานท่านนี้เป็น ฿0 ทันที</span>
-                <p className="text-muted-foreground mt-0.5">ระบบจะหักล้างยอดสะสมปัจจุบันเพื่อเริ่มนับรอบบัญชีใหม่</p>
+                <span className="font-bold text-[var(--admin-status-warning-text)]">รียอดสะสมของพนักงานท่านนี้เป็น ฿0 ทันที</span>
+                <p className="text-[var(--admin-text-muted)] mt-0.5">ระบบจะหักล้างยอดสะสมปัจจุบันเพื่อเริ่มนับรอบบัญชีใหม่</p>
               </div>
             </label>
           </div>
@@ -2137,14 +2104,14 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
             <Button
               variant="outline"
               onClick={() => setIsCreatePayoutOpen(false)}
-              className="rounded-xl h-10 text-sm px-4"
+              className="rounded-[var(--admin-radius-control)] h-9 text-sm px-4"
             >
               ยกเลิก
             </Button>
             <Button
               onClick={handleConfirmCreatePayout}
               disabled={creatingPayout || payoutAmount <= 0}
-              className="rounded-xl h-10 text-sm bg-emerald-600 text-white hover:bg-emerald-700 px-5 font-semibold"
+              className="rounded-[var(--admin-radius-control)] h-9 text-sm bg-emerald-600 text-white hover:bg-emerald-700 px-5 font-semibold"
             >
               {creatingPayout && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               บันทึกรายการรอบโอน
@@ -2156,66 +2123,51 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
       {/* ═══════════════════════════════════════════════════════════
           DIALOG 6: ยืนยันการรียอดสะสมรายคน (Reset Single Counselor)
          ═══════════════════════════════════════════════════════════ */}
-      <Dialog open={isResetSingleDialogOpen} onOpenChange={setIsResetSingleDialogOpen}>
-        <DialogContent className="max-w-md rounded-3xl p-6">
-          <DialogHeader>
-            <DialogTitle className="text-base sm:text-lg font-bold text-amber-600 flex items-center gap-2">
-              <RotateCcw className="w-5 h-5" />
-              ยืนยันการรียอดสะสม
-            </DialogTitle>
-            <DialogDescription className="text-sm pt-1.5 text-muted-foreground leading-relaxed">
-              คุณต้องการรีเซ็ตยอดรายได้สะสมของ{' '}
-              <strong className="text-foreground">
-                {resetTargetCounselor?.display_name || resetTargetCounselor?.user_id}
-              </strong>{' '}
-              (ยอดปัจจุบัน: ฿{(Number(resetTargetCounselor?.accumulated_earnings) || 0).toLocaleString()}) ให้กลับเป็น <strong className="text-amber-600">฿0</strong> ใช่หรือไม่?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="pt-4 gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setIsResetSingleDialogOpen(false)}
-              className="rounded-xl h-10 text-sm px-4"
-            >
-              ยกเลิก
-            </Button>
-            <Button
-              onClick={handleConfirmResetSingleEarnings}
-              disabled={isResettingEarnings}
-              className="rounded-xl h-10 text-sm bg-amber-600 text-white hover:bg-amber-700 px-4 font-semibold"
-            >
-              {isResettingEarnings && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              ยืนยันรียอดเป็น ฿0
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AdminConfirmDialog
+        open={isResetSingleDialogOpen}
+        onOpenChange={setIsResetSingleDialogOpen}
+        title="ยืนยันการรียอดสะสม"
+        description={
+          <span>
+            คุณต้องการรีเซ็ตยอดรายได้สะสมของ{' '}
+            <strong className="text-[var(--admin-text-primary)]">
+              {resetTargetCounselor?.display_name || resetTargetCounselor?.user_id}
+            </strong>{' '}
+            (ยอดปัจจุบัน: ฿{(Number(resetTargetCounselor?.accumulated_earnings) || 0).toLocaleString()}) ให้กลับเป็น <strong className="text-[var(--admin-status-warning-text)]">฿0</strong> ใช่หรือไม่?
+          </span>
+        }
+        confirmLabel="ยืนยันรียอดเป็น ฿0"
+        cancelLabel="ยกเลิก"
+        variant="warning"
+        loading={isResettingEarnings}
+        onConfirm={handleConfirmResetSingleEarnings}
+      />
 
       {/* ═══════════════════════════════════════════════════════════
           DIALOG 7: ยืนยันการรียอดสะสมทุกคน (Reset All Counselors)
          ═══════════════════════════════════════════════════════════ */}
       <Dialog open={isResetAllDialogOpen} onOpenChange={setIsResetAllDialogOpen}>
-        <DialogContent className="max-w-md rounded-3xl p-6">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] p-6">
           <DialogHeader>
-            <DialogTitle className="text-base sm:text-lg font-bold text-destructive flex items-center gap-2">
+            <DialogTitle className="text-base sm:text-lg font-bold text-[var(--admin-status-danger-text)] flex items-center gap-2">
               <AlertTriangle className="w-5 h-5" />
               ยืนยันการรียอดสะสมพนักงานทุกคน
             </DialogTitle>
-            <DialogDescription className="text-sm pt-1.5 text-muted-foreground leading-relaxed">
-              คำเตือน: การดำเนินการนี้จะปรับค่า <strong className="text-foreground">รายได้สะสม</strong> ของพนักงานทั้งหมด{' '}
-              <strong className="text-foreground">({counselors.length} คน)</strong> ให้เป็น <strong className="text-destructive">฿0</strong> ทันที
+            <DialogDescription className="text-sm pt-1.5 text-[var(--admin-text-muted)] leading-relaxed">
+              คำเตือน: การดำเนินการนี้จะปรับค่า <strong className="text-[var(--admin-text-primary)]">รายได้สะสม</strong> ของพนักงานทั้งหมด{' '}
+              <strong className="text-[var(--admin-text-primary)]">({counselors.length} คน)</strong> ให้เป็น <strong className="text-[var(--admin-status-danger-text)]">฿0</strong> ทันที
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-2">
-            <p className="text-xs text-muted-foreground">
-              พิมพ์คำว่า <code className="bg-muted px-1.5 py-0.5 rounded text-destructive font-bold font-mono">RESET</code> ในช่องด้านล่างเพื่อยืนยัน:
+            <p className="text-xs text-[var(--admin-text-muted)]">
+              พิมพ์คำว่า <code className="bg-[var(--admin-surface-subtle)] px-1.5 py-0.5 rounded text-[var(--admin-status-danger-text)] font-bold font-mono">RESET</code> ในช่องด้านล่างเพื่อยืนยัน:
             </p>
             <Input
               value={resetAllConfirmationText}
               onChange={(e) => setResetAllConfirmationText(e.target.value)}
               placeholder="พิมพ์คำว่า RESET"
-              className="rounded-xl font-mono text-center tracking-widest text-destructive font-bold h-10"
+              className="rounded-[var(--admin-radius-control)] font-mono text-center tracking-widest text-[var(--admin-status-danger-text)] font-bold h-9"
             />
           </div>
 
@@ -2223,7 +2175,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
             <Button
               variant="outline"
               onClick={() => setIsResetAllDialogOpen(false)}
-              className="rounded-xl h-10 text-sm px-4"
+              className="rounded-[var(--admin-radius-control)] h-9 text-sm px-4"
             >
               ยกเลิก
             </Button>
@@ -2231,7 +2183,7 @@ export function HealJaiManagement({ currentUser, isOwner }: HealJaiManagementPro
               variant="destructive"
               onClick={handleConfirmResetAllEarnings}
               disabled={resetAllConfirmationText !== 'RESET' || isResettingEarnings}
-              className="rounded-xl h-10 text-sm px-4 font-semibold"
+              className="rounded-[var(--admin-radius-control)] h-9 text-sm px-4 font-semibold"
             >
               {isResettingEarnings && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               ยืนยันรียอดทุกคนเป็น ฿0

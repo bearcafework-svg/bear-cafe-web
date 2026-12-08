@@ -39,6 +39,11 @@ import {
 } from './minigames/Game13SentenceBuilder';
 import { Game1LivePreview } from './minigames/Game1LivePreview';
 import { validateAndEvaluateGame1Word } from '@/lib/minigames/game1Masking';
+import {
+  AdminPageSection,
+  AdminToolbar,
+  AdminStatusBadge,
+} from '@/components/admin/ui';
 
 export interface MinigameConfig {
   id: number;
@@ -545,18 +550,18 @@ export function CategoryCombobox({
           aria-expanded={open}
           disabled={disabled}
           className={cn(
-            'w-full justify-between font-normal text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520] bg-white dark:bg-[#1E1B18] hover:bg-[#FAF6F0] dark:hover:bg-[#25201C] transition-colors h-10 px-3',
+            'w-full justify-between font-normal text-xs rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-subtle)] transition-colors h-10 px-3',
             !value && 'text-muted-foreground',
             className
           )}
         >
           <div className="flex items-center gap-2 min-w-0 truncate">
             <Tag className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 opacity-80" />
-            <span className="truncate text-[#2D2520] dark:text-[#F8EBD8] font-medium">
+            <span className="truncate text-[var(--admin-text-heading)] font-medium">
               {value || placeholder}
             </span>
             {value && categoryCounts[value] !== undefined && categoryCounts[value] > 0 && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium shrink-0 ml-1">
+              <span className="text-xs px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium shrink-0 ml-1">
                 {categoryCounts[value]} ข้อ
               </span>
             )}
@@ -565,14 +570,14 @@ export function CategoryCombobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-[--radix-popover-trigger-width] min-w-[280px] p-0 z-50 bg-[#FDFBF7] dark:bg-[#1D1815] border-[#EAD8C8] dark:border-[#2D2520] shadow-lg rounded-2xl overflow-hidden"
+        className="w-[--radix-popover-trigger-width] min-w-[280px] p-0 z-50 bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] shadow-lg rounded-2xl overflow-hidden"
         align="start"
       >
         <Command shouldFilter={false}>
-          <div className="flex items-center border-b border-[#EAD8C8] dark:border-[#2D2520] px-3 bg-white/60 dark:bg-[#181513]/60">
+          <div className="flex items-center border-b border-[var(--admin-border-default)] px-3 bg-[var(--admin-surface-subtle)]">
             <Search className="mr-2 h-3.5 w-3.5 shrink-0 opacity-50 text-amber-700 dark:text-amber-400" />
             <input
-              className="flex h-10 w-full rounded-md bg-transparent py-2 text-xs outline-none placeholder:text-muted-foreground text-[#2D2520] dark:text-[#F8EBD8]"
+              className="flex h-10 w-full rounded-md bg-transparent py-2 text-xs outline-none placeholder:text-muted-foreground text-[var(--admin-text-heading)]"
               placeholder="ค้นหา หรือพิมพ์หมวดหมู่ใหม่..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -636,7 +641,7 @@ export function CategoryCombobox({
                       'flex items-center justify-between px-3 py-2 text-xs rounded-xl cursor-pointer transition-colors my-0.5',
                       isSelected
                         ? 'bg-amber-500/15 text-amber-900 dark:text-amber-200 font-semibold'
-                        : 'hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-300 text-[#4A3B32] dark:text-[#EAD8C8]'
+                        : 'hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-300 text-[var(--admin-text-body)]'
                     )}
                   >
                     <div className="flex items-center gap-2 min-w-0 truncate">
@@ -649,7 +654,7 @@ export function CategoryCombobox({
                       <span className="truncate">{cat}</span>
                     </div>
                     {count !== undefined && count > 0 && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-[#EAD8C8]/60 dark:bg-[#2D2520] text-[#6B5A4B] dark:text-[#EAD8C8] font-normal shrink-0 ml-2">
+                      <span className="text-xs px-1.5 py-0.5 rounded-md bg-[var(--admin-surface-subtle)] text-[var(--admin-text-heading)] font-normal shrink-0 ml-2">
                         {count} ข้อ
                       </span>
                     )}
@@ -691,15 +696,15 @@ function UserAvatarBadge({
       <Tooltip>
         <TooltipTrigger asChild>
           <div className={cn("inline-flex items-center gap-1.5 min-w-0 cursor-default select-none group", className)}>
-            <Avatar className="w-5 h-5 rounded-full ring-1 ring-[#EAD8C8] dark:ring-[#3D322A] shrink-0 bg-[#F5EBE1] dark:bg-[#2A221C] transition-transform group-hover:scale-105">
+            <Avatar className="w-5 h-5 rounded-full ring-1 ring-[var(--admin-border-default)] shrink-0 bg-[var(--admin-surface-subtle)] transition-transform group-hover:scale-105">
               {isSystem ? (
-                <AvatarFallback className="text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                <AvatarFallback className="text-xs font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300">
                   🐻
                 </AvatarFallback>
               ) : (
                 <>
                   {avatarUrl && <AvatarImage src={avatarUrl} alt={displayName} className="object-cover" />}
-                  <AvatarFallback className="text-[9px] font-bold bg-amber-500/10 text-amber-800 dark:text-amber-200">
+                  <AvatarFallback className="text-xs font-bold bg-amber-500/10 text-amber-800 dark:text-amber-200">
                     {initial}
                   </AvatarFallback>
                 </>
@@ -712,7 +717,7 @@ function UserAvatarBadge({
             )}
           </div>
         </TooltipTrigger>
-        <TooltipContent side="top" className="text-xs p-2 rounded-xl shadow-xl border-[#EAD8C8] dark:border-[#2D2520] bg-white dark:bg-[#1E1B18]">
+        <TooltipContent side="top" className="text-xs p-2 rounded-xl shadow-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
           <div className="flex items-center gap-2">
             <Avatar className="w-7 h-7 rounded-full shrink-0 ring-1 ring-amber-500/30">
               {isSystem ? (
@@ -725,9 +730,9 @@ function UserAvatarBadge({
             </Avatar>
             <div className="min-w-0">
               <p className="font-bold text-xs leading-tight text-foreground truncate">{displayName}</p>
-              {discordTag && <p className="text-[10px] text-muted-foreground leading-tight mt-0.5 truncate">@{discordTag}</p>}
+              {discordTag && <p className="text-xs text-muted-foreground leading-tight mt-0.5 truncate">@{discordTag}</p>}
               {userId && !isSystem && (
-                <p className="text-[9px] text-muted-foreground/70 font-mono leading-tight mt-0.5 truncate">
+                <p className="text-xs text-muted-foreground/70 font-mono leading-tight mt-0.5 truncate">
                   ID: {userId}
                 </p>
               )}
@@ -781,7 +786,7 @@ function QuickCategoryEditor({
         >
           <Badge
             variant="secondary"
-            className="text-[10px] bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20 font-medium group-hover:bg-purple-500/20 group-hover:border-purple-500/40 transition-colors cursor-pointer flex items-center gap-1"
+            className="text-xs bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20 font-medium group-hover:bg-purple-500/20 group-hover:border-purple-500/40 transition-colors cursor-pointer flex items-center gap-1"
           >
             <span>{currentCategory || 'คำทั่วไป'}</span>
             <Edit2 className="w-2.5 h-2.5 opacity-60 group-hover:opacity-100 transition-opacity" />
@@ -789,15 +794,15 @@ function QuickCategoryEditor({
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-72 p-3 z-50 bg-[#FDFBF7] dark:bg-[#1D1815] border-[#EAD8C8] dark:border-[#2D2520] shadow-xl rounded-2xl"
+        className="w-72 p-3 z-50 bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] shadow-xl rounded-2xl"
         align="start"
       >
         <div className="space-y-2">
-          <div className="flex items-center justify-between pb-1 border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
-            <span className="text-xs font-bold text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-1.5">
+          <div className="flex items-center justify-between pb-1 border-b border-[var(--admin-border-subtle)]">
+            <span className="text-xs font-bold text-[var(--admin-text-heading)] flex items-center gap-1.5">
               <Tag className="w-3.5 h-3.5 text-amber-600" /> แก้ไขหมวดหมู่
             </span>
-            <span className="text-[10px] text-muted-foreground font-medium">สิทธิ์ Owner</span>
+            <span className="text-xs text-muted-foreground font-medium">สิทธิ์ Owner</span>
           </div>
           <CategoryCombobox
             value={currentCategory}
@@ -2130,45 +2135,56 @@ export function MinigamesManagement() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#FDFBF7] dark:bg-[hsl(var(--card))] border border-[#EAD8C8] dark:border-[#2D2520] p-5 rounded-3xl shadow-xs">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-2.5">
-            <Gamepad2 className="w-6 h-6 text-primary" />
-            ระบบจัดการมินิเกมและคลังโจทย์ (Mini-Games Hub)
-          </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            ศูนย์กลางควบคุมคลังคำศัพท์ทั้ง 13 มินิเกมของ Bear Cafe Discord Bot, กำหนด Channel ID & แต้มรางวัล, และติดตาม Hall of Fame
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="px-3 py-1 rounded-xl text-xs font-semibold bg-primary/10 text-primary border-primary/20">
-            🎮 ครบ 13 มินิเกม
-          </Badge>
-          <Button size="sm" variant="outline" className="rounded-xl text-xs gap-1.5 border-[#EAD8C8] dark:border-[#2D2520]" onClick={() => { fetchQuestions(); fetchGameCounts(); fetchSettings(); fetchPendingRequests(); }}>
-            <RefreshCw className={cn("w-3.5 h-3.5", loadingQuestions && "animate-spin")} /> ดึงข้อมูลสด
-          </Button>
-        </div>
+      <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 shadow-xs">
+        <AdminToolbar
+          title={
+            <span className="flex items-center gap-2.5 text-lg sm:text-xl font-bold text-[var(--admin-text-heading)]">
+              <Gamepad2 className="w-6 h-6 text-[var(--admin-accent-amber)] shrink-0" />
+              ระบบจัดการมินิเกมและคลังโจทย์ (Mini-Games Hub)
+            </span>
+          }
+          left={
+            <p className="text-xs sm:text-sm text-[var(--admin-text-muted)] w-full">
+              ศูนย์กลางควบคุมคลังคำศัพท์ทั้ง 13 มินิเกมของ Bear Cafe Discord Bot, กำหนด Channel ID &amp; แต้มรางวัล, และติดตาม Hall of Fame
+            </p>
+          }
+          actions={
+            <div className="flex items-center gap-2">
+              <AdminStatusBadge variant="warning" size="md">
+                🎮 ครบ 13 มินิเกม
+              </AdminStatusBadge>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 rounded-[var(--admin-radius-control)] text-xs gap-1.5 border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                onClick={() => { fetchQuestions(); fetchGameCounts(); fetchSettings(); fetchPendingRequests(); }}
+              >
+                <RefreshCw className={cn("w-3.5 h-3.5", loadingQuestions && "animate-spin")} /> ดึงข้อมูลสด
+              </Button>
+            </div>
+          }
+        />
       </div>
 
       {/* Main Tabs Navigation */}
       <Tabs defaultValue="questions" className="w-full space-y-6">
-        <TabsList className="bg-[#FAF6F0] dark:bg-[#25201C] p-1.5 rounded-2xl border border-[#EAD8C8] dark:border-[#2D2520] grid grid-cols-2 sm:grid-cols-4 h-auto gap-1">
-          <TabsTrigger value="questions" className="rounded-xl py-2.5 text-xs sm:text-sm font-bold gap-2 data-[state=active]:bg-white dark:data-[state=active]:bg-[#1E1B18] data-[state=active]:shadow-xs">
-            <Edit3 className="w-4 h-4 text-blue-500 shrink-0" /> 1. คลังคำศัพท์ & จัดการโจทย์
+        <TabsList className="bg-[var(--admin-surface-subtle)] p-1.5 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] grid grid-cols-2 sm:grid-cols-4 h-auto gap-1">
+          <TabsTrigger value="questions" className="rounded-[var(--admin-radius-control)] py-2.5 text-xs sm:text-sm font-bold gap-2 data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-text-heading)] data-[state=active]:shadow-xs">
+            <Edit3 className="w-4 h-4 text-[var(--admin-status-info)] shrink-0" /> 1. คลังคำศัพท์ &amp; จัดการโจทย์
           </TabsTrigger>
-          <TabsTrigger value="pending" className="rounded-xl py-2.5 text-xs sm:text-sm font-bold gap-2 data-[state=active]:bg-white dark:data-[state=active]:bg-[#1E1B18] data-[state=active]:shadow-xs">
-            <Clock className="w-4 h-4 text-amber-500 shrink-0" /> 2. รายการรอดำเนินการ
+          <TabsTrigger value="pending" className="rounded-[var(--admin-radius-control)] py-2.5 text-xs sm:text-sm font-bold gap-2 data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-text-heading)] data-[state=active]:shadow-xs">
+            <Clock className="w-4 h-4 text-[var(--admin-status-warning)] shrink-0" /> 2. รายการรอดำเนินการ
             {pendingRequests.length > 0 && (
-              <Badge className="bg-amber-500 hover:bg-amber-600 text-white text-[10px] px-1.5 py-0 h-4 min-w-4 rounded-full font-bold ml-1">
+              <AdminStatusBadge variant="warning" size="sm">
                 {pendingRequests.length}
-              </Badge>
+              </AdminStatusBadge>
             )}
           </TabsTrigger>
-          <TabsTrigger value="settings" className="rounded-xl py-2.5 text-xs sm:text-sm font-bold gap-2 data-[state=active]:bg-white dark:data-[state=active]:bg-[#1E1B18] data-[state=active]:shadow-xs">
-            <Settings2 className="w-4 h-4 text-purple-500 shrink-0" /> 3. ตั้งค่าห้อง & แต้มรางวัล
+          <TabsTrigger value="settings" className="rounded-[var(--admin-radius-control)] py-2.5 text-xs sm:text-sm font-bold gap-2 data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-text-heading)] data-[state=active]:shadow-xs">
+            <Settings2 className="w-4 h-4 text-[var(--admin-accent-amber)] shrink-0" /> 3. ตั้งค่าห้อง &amp; แต้มรางวัล
           </TabsTrigger>
-          <TabsTrigger value="leaderboard" className="rounded-xl py-2.5 text-xs sm:text-sm font-bold gap-2 data-[state=active]:bg-white dark:data-[state=active]:bg-[#1E1B18] data-[state=active]:shadow-xs">
-            <Trophy className="w-4 h-4 text-amber-500 shrink-0" /> 4. จัดอันดับผู้ชนะ
+          <TabsTrigger value="leaderboard" className="rounded-[var(--admin-radius-control)] py-2.5 text-xs sm:text-sm font-bold gap-2 data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-text-heading)] data-[state=active]:shadow-xs">
+            <Trophy className="w-4 h-4 text-[var(--admin-accent-amber)] shrink-0" /> 4. จัดอันดับผู้ชนะ
           </TabsTrigger>
         </TabsList>
 
@@ -2177,41 +2193,41 @@ export function MinigamesManagement() {
 
           {/* Staff vs Owner Permission Mode Banner */}
           {user?.is_owner ? (
-            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+            <div className="p-3.5 rounded-[var(--admin-radius-card)] bg-[var(--admin-status-warning-bg)] border border-[var(--admin-status-warning-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[var(--admin-text-body)]">
               <div className="flex items-center gap-2.5">
-                <Crown className="w-5 h-5 text-amber-600 shrink-0" />
+                <Crown className="w-5 h-5 text-[var(--admin-accent-amber)] shrink-0" />
                 <div>
-                  <strong className="font-bold text-sm block text-amber-800 dark:text-amber-300">โหมดเจ้าของร้าน (Owner Mode)</strong>
-                  <span>ท่านมีสิทธิ์อนุมัติและปรับปรุงคลังคำศัพท์โดยตรง ทุกการดำเนินการจะถูกบันทึกประวัติผู้แก้ไขอัตโนมัติ</span>
+                  <strong className="font-bold text-sm block text-[var(--admin-text-heading)]">โหมดเจ้าของร้าน (Owner Mode)</strong>
+                  <span className="text-[var(--admin-text-muted)]">ท่านมีสิทธิ์อนุมัติและปรับปรุงคลังคำศัพท์โดยตรง ทุกการดำเนินการจะถูกบันทึกประวัติผู้แก้ไขอัตโนมัติ</span>
                 </div>
               </div>
               <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                <Badge className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] shrink-0">
+                <AdminStatusBadge variant="owner" size="md">
                   สิทธิ์ Owner
-                </Badge>
+                </AdminStatusBadge>
               </div>
             </div>
           ) : (
-            <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-3 text-xs text-blue-900 dark:text-blue-200">
+            <div className="p-3.5 rounded-[var(--admin-radius-card)] bg-[var(--admin-status-info-bg)] border border-[var(--admin-status-info-border)] flex items-center justify-between gap-3 text-xs text-[var(--admin-text-body)]">
               <div className="flex items-center gap-2.5">
-                <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0" />
+                <ShieldCheck className="w-5 h-5 text-[var(--admin-status-info)] shrink-0" />
                 <div>
-                  <strong className="font-bold text-sm block text-blue-800 dark:text-blue-300">โหมดทีมงาน (Staff Mode)</strong>
-                  <span>การเพิ่ม แก้ไข หรือลบคำศัพท์จะถูกส่งเป็นคำขอไปยังหน้า <strong>Admin &gt; Reports</strong> เพื่อรอให้ Owner อนุมัติก่อนขึ้นระบบจริง</span>
+                  <strong className="font-bold text-sm block text-[var(--admin-text-heading)]">โหมดทีมงาน (Staff Mode)</strong>
+                  <span className="text-[var(--admin-text-muted)]">การเพิ่ม แก้ไข หรือลบคำศัพท์จะถูกส่งเป็นคำขอไปยังหน้า <strong>Admin &gt; Reports</strong> เพื่อรอให้ Owner อนุมัติก่อนขึ้นระบบจริง</span>
                 </div>
               </div>
-              <Badge className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] shrink-0">
+              <AdminStatusBadge variant="info" size="md">
                 สิทธิ์ Staff
-              </Badge>
+              </AdminStatusBadge>
             </div>
           )}
 
           {/* Section 1: Quick Interactive Game Selector Grid */}
-          <Card className="border-[#EAD8C8] dark:border-[#2D2520] bg-[#FDFBF7] dark:bg-[hsl(var(--card))] shadow-xs rounded-3xl overflow-hidden">
-            <CardHeader className="pb-3 border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
+          <Card className="border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] shadow-xs rounded-[var(--admin-radius-section)] overflow-hidden">
+            <CardHeader className="pb-3 border-b border-[var(--admin-border-subtle)]">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div>
-                  <CardTitle className="text-base font-bold text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-2">
+                  <CardTitle className="text-base font-bold text-[var(--admin-text-heading)] flex items-center gap-2">
                     <ListFilter className="w-4 h-4 text-primary" />
                     เลือกมินิเกมด่วน (Quick Game Selector)
                   </CardTitle>
@@ -2223,7 +2239,7 @@ export function MinigamesManagement() {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="h-7 text-xs font-semibold rounded-xl border-[#EAD8C8] dark:border-[#2D2520] hover:bg-white"
+                    className="h-8 text-xs font-semibold rounded-xl border-[var(--admin-border-default)] hover:bg-white"
                     onClick={() => setSelectedGameFilter('all')}
                   >
                     ✕ รีเซ็ตเป็นดูทุกเกม ({questions.length})
@@ -2239,10 +2255,10 @@ export function MinigamesManagement() {
                     size="sm"
                     variant={selectedGroupTab === grp.id ? 'default' : 'outline'}
                     className={cn(
-                      "h-7 text-[11px] font-semibold rounded-xl gap-1 border-[#EAD8C8] dark:border-[#2D2520]",
+                      "h-8 text-xs font-semibold rounded-xl gap-1 border-[var(--admin-border-default)]",
                       selectedGroupTab === grp.id
-                        ? "bg-[#8C6239] hover:bg-[#74502D] text-white"
-                        : "bg-white/80 dark:bg-[#1E1B18]/80 hover:bg-white"
+                        ? "bg-[var(--admin-accent-amber)] hover:opacity-90 text-white"
+                        : "bg-[var(--admin-surface-card)] hover:bg-white"
                     )}
                     onClick={() => setSelectedGroupTab(grp.id)}
                   >
@@ -2273,7 +2289,7 @@ export function MinigamesManagement() {
                         "relative text-left p-3 rounded-2xl border transition-all duration-200 flex flex-col justify-between gap-2 group cursor-pointer",
                         isSelected
                           ? "bg-amber-500/10 dark:bg-amber-500/15 border-amber-500 ring-2 ring-amber-500/20 shadow-xs"
-                          : "bg-white dark:bg-[#1E1B18] border-[#EAD8C8] dark:border-[#2D2520] hover:border-amber-400 hover:shadow-xs"
+                          : "bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] hover:border-amber-400 hover:shadow-xs"
                       )}
                     >
                       <div className="flex items-start justify-between gap-1">
@@ -2282,7 +2298,7 @@ export function MinigamesManagement() {
                           {isShared && (
                             <Badge
                               variant="secondary"
-                              className="text-[9px] px-1 py-0 bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
+                              className="text-xs px-1 py-0 bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
                               title="เกมนี้แชร์คลังโจทย์ร่วมกับอีกเกมในบอท Discord"
                             >
                               แชร์พูล
@@ -2291,7 +2307,7 @@ export function MinigamesManagement() {
                           <Badge
                             variant="outline"
                             className={cn(
-                              "text-[10px] px-1.5 py-0 font-mono font-bold rounded-md",
+                              "text-xs px-1.5 py-0 font-mono font-bold rounded-md",
                               isSelected
                                 ? "bg-amber-500 text-white border-transparent"
                                 : "bg-muted/70 text-muted-foreground"
@@ -2303,13 +2319,13 @@ export function MinigamesManagement() {
                       </div>
 
                       <div className="space-y-0.5">
-                        <p className={cn("text-xs font-bold leading-snug line-clamp-1", isSelected ? "text-[#8C6239] dark:text-[#EAD8C8]" : "text-foreground")}>
+                        <p className={cn("text-xs font-bold leading-snug line-clamp-1", isSelected ? "text-[var(--admin-text-heading)]" : "text-foreground")}>
                           {g.name}
                         </p>
-                        <p className="text-[10px] text-muted-foreground line-clamp-1">{g.tag}</p>
+                        <p className="text-xs text-muted-foreground line-clamp-1">{g.tag}</p>
                       </div>
 
-                      <div className="pt-1.5 border-t border-[#EAD8C8]/60 dark:border-[#2D2520] space-y-0.5 text-[10px]">
+                      <div className="pt-1.5 border-t border-[var(--admin-border-subtle)] space-y-0.5 text-xs">
                         <div className="flex items-center justify-between">
                           <span className="text-muted-foreground font-medium">พูลบอท:</span>
                           {g.id === 3 ? (
@@ -2321,7 +2337,7 @@ export function MinigamesManagement() {
                           )}
                         </div>
                         {isShared && (
-                          <div className="flex items-center justify-between text-[9px] text-muted-foreground/80">
+                          <div className="flex items-center justify-between text-xs text-muted-foreground/80">
                             <span>เฉพาะ ID #{g.id}:</span>
                             <span className="font-mono">{directCount.toLocaleString()} ข้อ</span>
                           </div>
@@ -2339,11 +2355,11 @@ export function MinigamesManagement() {
             
             {/* Left Col (7 cols): Input Form */}
             <div className="lg:col-span-7 flex flex-col">
-              <Card className="border-[#EAD8C8] bg-[#FDFBF7] dark:bg-[hsl(var(--card))] dark:border-[#2D2520] shadow-sm rounded-3xl flex-1 flex flex-col">
-                <CardHeader className="pb-3 border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
+              <Card className="border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] shadow-sm rounded-[var(--admin-radius-section)] flex-1 flex flex-col">
+                <CardHeader className="pb-3 border-b border-[var(--admin-border-subtle)]">
                   <div className="flex items-center justify-between">
                     <div>
-                      <CardTitle className="text-base font-bold text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-2">
+                      <CardTitle className="text-base font-bold text-[var(--admin-text-heading)] flex items-center gap-2">
                         <Plus className="w-4 h-4 text-primary" />
                         เพิ่มคำศัพท์ / โจทย์ใหม่ (เกม #{selectedGId})
                       </CardTitle>
@@ -2351,7 +2367,7 @@ export function MinigamesManagement() {
                         {selectedConfig.desc}
                       </CardDescription>
                     </div>
-                    <Badge variant="outline" className="text-xs font-semibold px-2.5 py-1 bg-white dark:bg-[#1E1B18] border-[#EAD8C8] dark:border-[#2D2520]">
+                    <Badge variant="outline" className="text-xs font-semibold px-2.5 py-1 bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]">
                       {selectedConfig.icon} เกม {selectedConfig.id}
                     </Badge>
                   </div>
@@ -2375,7 +2391,7 @@ export function MinigamesManagement() {
                       {/* Category Selector (ONLY for games that use category: 1, 2, 6, 7) */}
                       {isCategoryGame(selectedGId) && (
                         <div>
-                          <label className="text-xs sm:text-sm font-bold text-[#6B5A4B] dark:text-[#EAD8C8] mb-1.5 block">
+                          <label className="text-xs sm:text-sm font-bold text-[var(--admin-text-heading)] mb-1.5 block">
                             หมวดหมู่ (Category)
                           </label>
                           <CategoryCombobox
@@ -2425,7 +2441,7 @@ export function MinigamesManagement() {
                                 {/* Question Input */}
                                 <div className="space-y-1.5">
                                   <div className="flex items-center justify-between">
-                                    <label className="text-xs sm:text-sm font-bold text-[#6B5A4B] dark:text-[#EAD8C8] block">
+                                    <label className="text-xs sm:text-sm font-bold text-[var(--admin-text-heading)] block">
                                       {selectedGId === 1 && '🇹🇭 คำศัพท์ภาษาไทย (เติมคำ & พิมพ์เร็ว)'}
                                       {selectedGId === 2 && '🇬🇧 คำศัพท์ภาษาอังกฤษ (เติมคำ & พิมพ์เร็ว)'}
                                       {selectedGId === 4 && '💡 ชื่อคำศัพท์ / สิ่งของ (เฉลยข้อนี้)'}
@@ -2440,13 +2456,13 @@ export function MinigamesManagement() {
                                       {selectedGId === 13 && '🔤 ความหมายสำนวน / คำแปลภาษาไทย (โจทย์)'}
                                     </label>
                                     {isSingleTextGame && (
-                                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
+                                      <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
                                         ✨ ช่องเดียวจบ บันทึกคำตอบตรงกันอัตโนมัติ
                                       </span>
                                     )}
                                   </div>
                                   <Input
-                                    className="h-10 text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520] bg-white dark:bg-[#1E1B18]"
+                                    className="h-10 text-xs rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                                     placeholder={
                                       selectedGId === 1 ? 'เช่น สวัสดี, ไอศกรีม, ประเทศไทย' :
                                       selectedGId === 2 ? 'เช่น banana, strawberry, computer' :
@@ -2469,12 +2485,12 @@ export function MinigamesManagement() {
                                     <Game1LivePreview word={formQuestion} />
                                   )}
                                   {selectedGId === 1 && (
-                                    <span className="text-[11px] text-muted-foreground block">
+                                    <span className="text-xs text-muted-foreground block">
                                       💡 บอทจะนำคำนี้ไปใช้ทั้งในเกม 1 (สุ่มซ่อนขีดเส้นใต้) และเกม 6 (ประโยคพิมพ์เร็ว)
                                     </span>
                                   )}
                                   {selectedGId === 2 && (
-                                    <span className="text-[11px] text-muted-foreground block">
+                                    <span className="text-xs text-muted-foreground block">
                                       💡 บอทจะนำคำนี้ไปใช้ทั้งในเกม 2 (สุ่มซ่อนตัวอักษร) และเกม 7 (ประโยคพิมพ์เร็วอังกฤษ)
                                     </span>
                                   )}
@@ -2483,7 +2499,7 @@ export function MinigamesManagement() {
                                 {/* Answer Input or True/False Selector (HIDDEN for single-text games and Game 13) */}
                                 {!isSingleTextGame && selectedGId !== 13 && (
                                   <div className="space-y-1.5">
-                                    <label className="text-xs sm:text-sm font-bold text-[#6B5A4B] dark:text-[#EAD8C8] block">
+                                    <label className="text-xs sm:text-sm font-bold text-[var(--admin-text-heading)] block">
                                       {selectedGId === 4 && 'คำตอบที่ต้องพิมพ์ตอบ'}
                                       {selectedGId === 8 && 'คำแปลภาษาไทย (เฉลย)'}
                                       {selectedGId === 9 && 'คำแปลภาษาไทย (เฉลย)'}
@@ -2515,7 +2531,7 @@ export function MinigamesManagement() {
                                       </div>
                                     ) : (
                                       <Input
-                                        className="h-10 text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520] bg-white dark:bg-[#1E1B18]"
+                                        className="h-10 text-xs rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                                         placeholder={
                                           selectedGId === 8 || selectedGId === 9
                                             ? 'เช่น แอปเปิ้ล, กล้วย, บ้าน'
@@ -2565,11 +2581,11 @@ export function MinigamesManagement() {
                                 <strong className="font-bold text-amber-700 dark:text-amber-300">
                                   ตรวจพบข้อมูลซ้ำในคลัง!
                                 </strong>
-                                <Badge variant="outline" className="text-[10px] bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300">
+                                <Badge variant="outline" className="text-xs bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300">
                                   ID #{duplicateMatch.id}
                                 </Badge>
                               </div>
-                              <div className="flex items-center gap-2 text-[11px] leading-relaxed flex-wrap">
+                              <div className="flex items-center gap-2 text-xs leading-relaxed flex-wrap">
                                 <span>
                                   ข้อความนี้มีอยู่แล้วใน <strong>เกม {duplicateMatch.game_id} ({MINIGAME_CONFIGS[duplicateMatch.game_id]?.name || 'มินิเกม'})</strong>
                                 </span>
@@ -2585,7 +2601,7 @@ export function MinigamesManagement() {
                                   </span>
                                 )}
                               </div>
-                              <div className="p-2 rounded-xl bg-white/70 dark:bg-[#1E1B18]/70 border border-amber-500/20 font-mono text-[11px] text-foreground flex flex-wrap gap-x-4 gap-y-1">
+                              <div className="p-2 rounded-xl bg-[var(--admin-surface-card)]/80 border border-[var(--admin-status-warning-border)] font-mono text-xs text-[var(--admin-text-body)] flex flex-wrap gap-x-4 gap-y-1">
                                 <span>โจทย์: <strong>"{duplicateMatch.word_or_question}"</strong></span>
                                 {duplicateMatch.answer && <span>เฉลย: <strong>"{duplicateMatch.answer}"</strong></span>}
                               </div>
@@ -2599,11 +2615,11 @@ export function MinigamesManagement() {
                                 <strong className="font-bold text-amber-800 dark:text-amber-300">
                                   พบคำนี้อยู่ในคิวรอดำเนินการ (Pending)!
                                 </strong>
-                                <Badge variant="outline" className="text-[10px] bg-amber-500/25 border-amber-500/50 text-amber-800 dark:text-amber-200 font-bold">
+                                <Badge variant="outline" className="text-xs bg-amber-500/25 border-amber-500/50 text-amber-800 dark:text-amber-200 font-bold">
                                   รอ Owner ตรวจสอบ
                                 </Badge>
                               </div>
-                              <div className="flex items-center gap-2 text-[11px] leading-relaxed flex-wrap">
+                              <div className="flex items-center gap-2 text-xs leading-relaxed flex-wrap">
                                 <span>
                                   มีผู้ส่งคำขอนี้เข้ามาแล้วใน <strong>เกม {pendingDuplicateMatch.game_id} ({MINIGAME_CONFIGS[pendingDuplicateMatch.game_id]?.name || 'มินิเกม'})</strong>
                                 </span>
@@ -2618,18 +2634,18 @@ export function MinigamesManagement() {
                                   </span>
                                 )}
                               </div>
-                              <div className="p-2 rounded-xl bg-white/70 dark:bg-[#1E1B18]/70 border border-amber-500/20 font-mono text-[11px] text-foreground flex flex-wrap gap-x-4 gap-y-1">
+                              <div className="p-2 rounded-xl bg-[var(--admin-surface-card)]/80 border border-[var(--admin-status-warning-border)] font-mono text-xs text-[var(--admin-text-body)] flex flex-wrap gap-x-4 gap-y-1">
                                 <span>โจทย์: <strong>"{pendingDuplicateMatch.word_or_question}"</strong></span>
                               </div>
                             </div>
                           </div>
                         ) : formQuestion.trim().length >= 2 && !checkingDuplicate ? (
-                          <div className="px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+                          <div className="px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                             <span>ไม่พบข้อมูลซ้ำทั้งในคลังและคิวรอดำเนินการ สามารถเพิ่มคำนี้ได้ทันที</span>
                           </div>
                         ) : checkingDuplicate ? (
-                          <div className="px-3 py-1.5 rounded-xl bg-muted/60 flex items-center gap-2 text-[11px] text-muted-foreground">
+                          <div className="px-3 py-1.5 rounded-xl bg-muted/60 flex items-center gap-2 text-xs text-muted-foreground">
                             <RefreshCw className="w-3 h-3 animate-spin" />
                             <span>กำลังตรวจสอบข้อมูลซ้ำในคลังและคำที่รอดำเนินการ...</span>
                           </div>
@@ -2637,8 +2653,8 @@ export function MinigamesManagement() {
 
                         {/* Hints 1, 2, 3 (ONLY for Game 4) */}
                         {selectedGId === 4 && (
-                          <div className="p-4 rounded-2xl bg-[#FAF6F0]/80 dark:bg-[#25201C]/80 border border-[#EAD8C8] dark:border-[#2D2520] space-y-2.5">
-                            <label className="text-xs font-bold text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-1.5">
+                          <div className="p-4 rounded-2xl bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-default)] space-y-2.5">
+                            <label className="text-xs font-bold text-[var(--admin-text-heading)] flex items-center gap-1.5">
                               <Info className="w-3.5 h-3.5 text-amber-500" />
                               คำใบ้ 3 ข้อความ (บอทจะทยอยเปิดคำใบ้ตามเวลา)
                             </label>
@@ -2663,7 +2679,7 @@ export function MinigamesManagement() {
                             "w-full rounded-2xl h-11 gap-2 text-white font-bold text-sm shadow-xs cursor-pointer mt-2 transition-all",
                             duplicateMatch || pendingDuplicateMatch || (selectedGId === 1 && !validateAndEvaluateGame1Word(formQuestion).isValid) || (selectedGId === 13 && !!validateGame13Sentence(formHint1, formAnswer))
                               ? "bg-muted-foreground/50 cursor-not-allowed opacity-60"
-                              : "bg-[#8C6239] hover:bg-[#74502D]"
+                              : "bg-[var(--admin-accent-amber)] hover:opacity-90"
                           )}
                         >
                           <Plus className="w-4 h-4 text-white" /> บันทึกเข้าคลังคำศัพท์เกม {selectedGId}
@@ -2677,9 +2693,9 @@ export function MinigamesManagement() {
 
             {/* Right Col (5 cols): Live Discord Preview Box */}
             <div className="lg:col-span-5 flex flex-col">
-              <Card className="border-[#EAD8C8] bg-[#FDFBF7] dark:bg-[hsl(var(--card))] dark:border-[#2D2520] shadow-sm rounded-3xl overflow-hidden h-full flex flex-col">
-                <CardHeader className="pb-3 border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
-                  <CardTitle className="text-base font-bold text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-2">
+              <Card className="border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] shadow-sm rounded-[var(--admin-radius-section)] overflow-hidden h-full flex flex-col">
+                <CardHeader className="pb-3 border-b border-[var(--admin-border-subtle)]">
+                  <CardTitle className="text-base font-bold text-[var(--admin-text-heading)] flex items-center gap-2">
                     <Eye className="w-4 h-4 text-indigo-500 shrink-0" />
                     ตัวอย่างบน Discord (Discord Live Preview)
                   </CardTitle>
@@ -2696,8 +2712,8 @@ export function MinigamesManagement() {
                     <div className="flex-1 min-w-0 space-y-2">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-sm text-white">Bear Cafe Bot</span>
-                        <Badge className="bg-[#5865f2] text-[10px] px-1 py-0 h-4 text-white">BOT</Badge>
-                        <span className="text-[11px] text-zinc-400">วันนี้ เวลา {new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.</span>
+                        <Badge className="bg-[#5865f2] text-xs px-1 py-0 h-4 text-white">BOT</Badge>
+                        <span className="text-xs text-zinc-400">วันนี้ เวลา {new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.</span>
                       </div>
 
                       {/* Mock Discord Embed Content */}
@@ -2714,7 +2730,7 @@ export function MinigamesManagement() {
                             <div className="bg-[#1e1f22] p-2.5 rounded-lg font-mono text-sm font-bold text-amber-400 tracking-wider">
                               {formQuestion ? formQuestion.split('').map((c, i) => (i % 2 === 1 ? '_' : c)).join(' ') : 'ส _ _ ส ดี'}
                             </div>
-                            <p className="text-[11px] text-zinc-400">💬 พิมพ์คำตอบที่สมบูรณ์ในแชทเพื่อชนะ!</p>
+                            <p className="text-xs text-zinc-400">💬 พิมพ์คำตอบที่สมบูรณ์ในแชทเพื่อชนะ!</p>
                           </div>
                         )}
 
@@ -2725,7 +2741,7 @@ export function MinigamesManagement() {
                             <div className="bg-[#1e1f22] p-2.5 rounded-lg font-mono text-base font-bold text-emerald-400">
                               45 + 28 = ?
                             </div>
-                            <p className="text-[11px] text-zinc-400">ระดับความยาก: ปานกลาง • ได้รับ 5 แต้ม</p>
+                            <p className="text-xs text-zinc-400">ระดับความยาก: ปานกลาง • ได้รับ 5 แต้ม</p>
                           </div>
                         )}
 
@@ -2738,7 +2754,7 @@ export function MinigamesManagement() {
                               <p>2. {formHint2 || 'มีงวง มีงา'}</p>
                               <p>3. {formHint3 || 'ชอบกินอ้อยและกล้วย'}</p>
                             </div>
-                            <p className="text-[11px] text-zinc-400">เฉลย: {formQuestion || 'ช้าง'}</p>
+                            <p className="text-xs text-zinc-400">เฉลย: {formQuestion || 'ช้าง'}</p>
                           </div>
                         )}
 
@@ -2754,10 +2770,10 @@ export function MinigamesManagement() {
                                 <p className="font-mono text-xs font-semibold text-white truncate">
                                   {selectedGId === 5 ? 'audio-en.mp3' : 'audio-th.mp3'}
                                 </p>
-                                <p className="text-[10px] text-zinc-400">Google TTS Voice Buffer (0:02)</p>
+                                <p className="text-xs text-zinc-400">Google TTS Voice Buffer (0:02)</p>
                               </div>
                             </div>
-                            <p className="text-[11px] text-emerald-400 font-mono">คำตอบที่ต้องพิมพ์: {formQuestion || (selectedGId === 5 ? 'apple' : 'สวัสดี')}</p>
+                            <p className="text-xs text-emerald-400 font-mono">คำตอบที่ต้องพิมพ์: {formQuestion || (selectedGId === 5 ? 'apple' : 'สวัสดี')}</p>
                           </div>
                         )}
 
@@ -2768,7 +2784,7 @@ export function MinigamesManagement() {
                             <div className="bg-[#1e1f22] p-2.5 rounded-lg font-medium text-xs text-white break-words">
                               "{formQuestion || (selectedGId === 6 ? 'หมีคาเฟ่ยินดีต้อนรับเสมอ' : 'Welcome to Bear Cafe')}"
                             </div>
-                            <p className="text-[11px] text-zinc-400">⚡ ใครพิมพ์ประโยคนี้ส่งในห้องได้ไวที่สุดรับแต้มทันที!</p>
+                            <p className="text-xs text-zinc-400">⚡ ใครพิมพ์ประโยคนี้ส่งในห้องได้ไวที่สุดรับแต้มทันที!</p>
                           </div>
                         )}
 
@@ -2783,7 +2799,7 @@ export function MinigamesManagement() {
                             <div className="grid grid-cols-1 gap-1.5">
                               <div className="bg-[#1e1f22] p-2 rounded-lg text-xs flex justify-between items-center border border-emerald-500/50">
                                 <span>1. {selectedGId === 8 ? (formAnswer || 'กล้วย') : (formQuestion || 'Banana')}</span>
-                                <Badge className="bg-emerald-500/20 text-emerald-400 text-[10px]">เฉลย</Badge>
+                                <Badge className="bg-emerald-500/20 text-emerald-400 text-xs">เฉลย</Badge>
                               </div>
                               <div className="bg-[#1e1f22] p-2 rounded-lg text-xs text-zinc-400">
                                 2. {selectedGId === 8 ? 'แอปเปิ้ล' : 'Apple'} (บอทสุ่มชอยส์หลอกให้อัตโนมัติ)
@@ -2804,7 +2820,7 @@ export function MinigamesManagement() {
                             </div>
                             <div className="bg-[#1e1f22] p-2 rounded-lg text-xs flex justify-between items-center border border-purple-500/50">
                               <span>คำตอบที่ถูก: {formAnswer || 'แข็ง'} (รวมเป็น "{formQuestion || 'น้ำ'}{formAnswer || 'แข็ง'}")</span>
-                              <Badge className="bg-purple-500/20 text-purple-400 text-[10px]">เฉลย</Badge>
+                              <Badge className="bg-purple-500/20 text-purple-400 text-xs">เฉลย</Badge>
                             </div>
                           </div>
                         )}
@@ -2831,15 +2847,15 @@ export function MinigamesManagement() {
                         {selectedGId === 13 && (
                           <div className="space-y-2.5">
                             <div className="flex items-center gap-2">
-                              <Badge variant="outline" className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[10px]">
+                              <Badge variant="outline" className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-xs">
                                 เรียงประโยคภาษาอังกฤษ
                               </Badge>
-                              <span className="text-[11px] text-zinc-400">กดปุ่มคำศัพท์ตามลำดับให้ครบ</span>
+                              <span className="text-xs text-zinc-400">กดปุ่มคำศัพท์ตามลำดับให้ครบ</span>
                             </div>
 
                             {/* Prompt Card */}
                             <div className="bg-[#1e1f22] p-2.5 rounded-lg text-xs space-y-1">
-                              <p className="text-[11px] text-zinc-400">📝 ความหมาย / คำแปลไทย:</p>
+                              <p className="text-xs text-zinc-400">📝 ความหมาย / คำแปลไทย:</p>
                               <p className="font-semibold text-white">
                                 "{formQuestion || 'ความพยายามอยู่ที่ไหน ความสำเร็จอยู่ที่นั่น'}"
                               </p>
@@ -2847,7 +2863,7 @@ export function MinigamesManagement() {
 
                             {/* Sentence with Blanks */}
                             <div className="bg-[#2b2d31] p-3 rounded-xl border border-zinc-700/80 space-y-1.5">
-                              <p className="text-[10px] text-zinc-400 uppercase font-mono tracking-wider">ATTACHMENT: sentence_card.png</p>
+                              <p className="text-xs text-zinc-400 uppercase font-mono tracking-wider">ATTACHMENT: sentence_card.png</p>
                               <div className="p-2.5 rounded-lg bg-zinc-900 border border-zinc-700/80 font-mono text-xs leading-relaxed text-zinc-200">
                                 {(() => {
                                   const t = formHint1 || 'Where there is a {1}, there is a {2}.';
@@ -2858,9 +2874,9 @@ export function MinigamesManagement() {
                                       return (
                                         <span
                                           key={idx}
-                                          className="inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-amber-500/25 text-amber-300 border border-amber-500/40 font-bold text-[11px]"
+                                          className="inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-amber-500/25 text-amber-300 border border-amber-500/40 font-bold text-xs"
                                         >
-                                          [ ___ ] <span className="text-[9px] opacity-75 ml-1">({m[1]})</span>
+                                          [ ___ ] <span className="text-xs opacity-75 ml-1">({m[1]})</span>
                                         </span>
                                       );
                                     }
@@ -2872,7 +2888,7 @@ export function MinigamesManagement() {
 
                             {/* Simulated Choice Buttons */}
                             <div className="space-y-1.5 pt-1">
-                              <p className="text-[11px] text-zinc-400">🎮 ปุ่มคำศัพท์ที่บอทจะสุ่มส่งใน Discord:</p>
+                              <p className="text-xs text-zinc-400">🎮 ปุ่มคำศัพท์ที่บอทจะสุ่มส่งใน Discord:</p>
                               <div className="flex flex-wrap gap-1.5">
                                 {(() => {
                                   const realWords = (formAnswer || 'will, way')
@@ -2899,7 +2915,7 @@ export function MinigamesManagement() {
                                             )}
                                           >
                                             {w}
-                                            {isCorrect && <span className="text-[9px] opacity-75">(เฉลย)</span>}
+                                            {isCorrect && <span className="text-xs opacity-75">(เฉลย)</span>}
                                           </div>
                                         );
                                       })}
@@ -2910,14 +2926,14 @@ export function MinigamesManagement() {
                                   );
                                 })()}
                               </div>
-                              <p className="text-[10px] text-zinc-400">
+                              <p className="text-xs text-zinc-400">
                                 💡 ผู้เล่นต้องกดปุ่มตามลำดับ 1, 2... ใครกดครบคนแรกรับคะแนนทันที
                               </p>
                             </div>
                           </div>
                         )}
 
-                        <div className="pt-1 text-[11px] text-amber-500/90 font-medium">
+                        <div className="pt-1 text-xs text-amber-500/90 font-medium">
                           {selectedConfig.discordNote}
                         </div>
                       </div>
@@ -2930,11 +2946,11 @@ export function MinigamesManagement() {
           </div>
 
           {/* Section 3: Full Questions Table with Instant Search */}
-          <Card className="border-[#EAD8C8] bg-[#FDFBF7] dark:bg-[hsl(var(--card))] dark:border-[#2D2520] shadow-sm rounded-3xl">
-            <CardHeader className="pb-3 border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
+          <Card className="border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] shadow-sm rounded-[var(--admin-radius-section)]">
+            <CardHeader className="pb-3 border-b border-[var(--admin-border-subtle)]">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
-                  <CardTitle className="text-base font-bold text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-2">
+                  <CardTitle className="text-base font-bold text-[var(--admin-text-heading)] flex items-center gap-2">
                     <ListFilter className="w-4 h-4 text-primary" />
                     คลังคำศัพท์ทั้งหมด ({isFiltered ? `${filteredQuestions.length} จาก ${questions.length}` : `${questions.length}`} รายการ)
                   </CardTitle>
@@ -2952,14 +2968,14 @@ export function MinigamesManagement() {
                       <Search className="w-3.5 h-3.5 absolute left-2.5 top-3 text-muted-foreground" />
                       <Input
                         placeholder="พิมพ์ค้นหาคำศัพท์..."
-                        className="pl-8 h-9 text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520] bg-white dark:bg-[#1E1B18]"
+                        className="pl-8 h-9 text-xs rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                         value={searchKeyword}
                         onChange={(e) => setSearchKeyword(e.target.value)}
                       />
                     </div>
 
                     <Select value={searchMatchMode} onValueChange={(val: any) => setSearchMatchMode(val)}>
-                      <SelectTrigger className="w-32 h-9 text-xs font-medium rounded-xl border-[#EAD8C8] dark:border-[#2D2520] bg-white dark:bg-[#1E1B18]">
+                      <SelectTrigger className="w-32 h-9 text-xs font-medium rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -2973,7 +2989,7 @@ export function MinigamesManagement() {
                   {/* Category Filter (Show when viewing all games or games that use category) */}
                   {(selectedGameFilter === 'all' || isCategoryGame(Number(selectedGameFilter))) && (
                     <Select value={selectedCategoryFilter} onValueChange={(val) => setSelectedCategoryFilter(val)}>
-                      <SelectTrigger className="w-full sm:w-36 h-9 text-xs font-medium rounded-xl border-[#EAD8C8] dark:border-[#2D2520] bg-white dark:bg-[#1E1B18]">
+                      <SelectTrigger className="w-full sm:w-36 h-9 text-xs font-medium rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
                         <SelectValue placeholder="หมวดหมู่ทั้งหมด" />
                       </SelectTrigger>
                       <SelectContent>
@@ -2987,7 +3003,7 @@ export function MinigamesManagement() {
 
                   {/* Game Filter Dropdown */}
                   <Select value={selectedGameFilter} onValueChange={(val) => setSelectedGameFilter(val)}>
-                    <SelectTrigger className="w-full sm:w-56 h-9 text-xs font-medium rounded-xl border-[#EAD8C8] dark:border-[#2D2520] bg-white dark:bg-[#1E1B18]">
+                    <SelectTrigger className="w-full sm:w-56 h-9 text-xs font-medium rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
                       <SelectValue placeholder="เลือกมินิเกม" />
                     </SelectTrigger>
                     <SelectContent className="max-h-80">
@@ -3003,7 +3019,7 @@ export function MinigamesManagement() {
                     </SelectContent>
                   </Select>
 
-                  <Button size="icon" variant="outline" className="h-9 w-9 shrink-0 rounded-xl border-[#EAD8C8] dark:border-[#2D2520]" onClick={fetchQuestions} title="รีเฟรช">
+                  <Button size="icon" variant="outline" className="h-9 w-9 shrink-0 rounded-xl border-[var(--admin-border-default)]" onClick={fetchQuestions} title="รีเฟรช">
                     <RefreshCw className={cn("w-3.5 h-3.5", loadingQuestions && "animate-spin")} />
                   </Button>
                 </div>
@@ -3045,9 +3061,9 @@ export function MinigamesManagement() {
             </CardHeader>
 
             <CardContent className="p-4">
-              <div className="rounded-2xl border border-[#EAD8C8] dark:border-[#2D2520] overflow-hidden bg-white dark:bg-[#1E1B18]">
+              <div className="rounded-2xl border border-[var(--admin-border-default)] overflow-hidden bg-[var(--admin-surface-card)]">
                 <Table>
-                  <TableHeader className="bg-[#FAF6F0]/60 dark:bg-[#25201C]/60">
+                  <TableHeader className="bg-[var(--admin-surface-subtle)]">
                     <TableRow className="h-9">
                       <TableHead className="w-14 text-xs font-bold">ID</TableHead>
                       <TableHead className="w-28 text-xs font-bold">มินิเกม</TableHead>
@@ -3074,10 +3090,10 @@ export function MinigamesManagement() {
                         const isPendingRow = q.status === 'pending_update' || q.status === 'pending_delete';
 
                         return (
-                          <TableRow key={q.id} className={cn("h-9 text-xs transition-colors", isPendingRow ? "bg-amber-500/5 hover:bg-amber-500/10" : "hover:bg-[#FAF6F0]/40 dark:hover:bg-[#25201C]/40")}>
+                          <TableRow key={q.id} className={cn("h-9 text-xs transition-colors", isPendingRow ? "bg-amber-500/5 hover:bg-amber-500/10" : "hover:bg-[var(--admin-surface-subtle)]/40 dark:hover:bg-[var(--admin-surface-subtle)]/40")}>
                             <TableCell className="font-mono text-xs font-bold text-muted-foreground">#{q.id}</TableCell>
                             <TableCell>
-                              <Badge variant="outline" className="text-[10px] font-semibold flex items-center gap-1 w-fit bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20">
+                              <Badge variant="outline" className="text-xs font-semibold flex items-center gap-1 w-fit bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20">
                                 <span>{gConfig?.icon || '🎮'}</span>
                                 <span>เกม {q.game_id}</span>
                               </Badge>
@@ -3092,7 +3108,7 @@ export function MinigamesManagement() {
                                     onSave={(newCat) => handleQuickUpdateCategory(q.id, newCat)}
                                   />
                                 ) : q.category ? (
-                                  <Badge variant="secondary" className="text-[10px] bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20 font-medium">
+                                  <Badge variant="secondary" className="text-xs bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20 font-medium">
                                     {q.category}
                                   </Badge>
                                 ) : (
@@ -3107,7 +3123,7 @@ export function MinigamesManagement() {
                             </TableCell>
                             <TableCell className="font-semibold text-xs text-emerald-600 dark:text-emerald-400 max-w-[180px] truncate" title={q.answer}>
                               {q.game_id === 12 ? (
-                                <Badge className={cn("text-[10px] font-bold", q.answer === 'จริง' ? "bg-emerald-500 text-white" : "bg-rose-500 text-white")}>
+                                <Badge className={cn("text-xs font-bold", q.answer === 'จริง' ? "bg-emerald-500 text-white" : "bg-rose-500 text-white")}>
                                   {q.answer === 'จริง' ? '✅ จริง' : '❌ เท็จ'}
                                 </Badge>
                               ) : (
@@ -3117,11 +3133,11 @@ export function MinigamesManagement() {
                             <TableCell className="text-xs text-muted-foreground">
                               {q.game_id === 1 ? (
                                 q.pre_validated_mask ? (
-                                  <Badge className="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 font-mono font-bold gap-1" title="Mask ที่ยืนยันแล้ว">
+                                  <Badge className="text-xs bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 font-mono font-bold gap-1" title="Mask ที่ยืนยันแล้ว">
                                     🎭 {q.pre_validated_mask}
                                   </Badge>
                                 ) : (
-                                  <span className="text-[11px] text-muted-foreground italic">
+                                  <span className="text-xs text-muted-foreground italic">
                                     (คำนวณสด)
                                   </span>
                                 )
@@ -3150,7 +3166,7 @@ export function MinigamesManagement() {
                                 <Badge
                                   variant="secondary"
                                   className={cn(
-                                    "text-[10px]",
+                                    "text-xs",
                                     q.difficulty === 'easy' && 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20',
                                     q.difficulty === 'medium' && 'bg-amber-500/10 text-amber-600 border-amber-500/20',
                                     q.difficulty === 'hard' && 'bg-rose-500/10 text-rose-600 border-rose-500/20'
@@ -3166,15 +3182,15 @@ export function MinigamesManagement() {
                             {/* Status Badge Cell */}
                             <TableCell>
                               {q.status === 'pending_update' ? (
-                                <Badge className="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 gap-1 font-bold whitespace-nowrap">
+                                <Badge className="text-xs bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 gap-1 font-bold whitespace-nowrap">
                                   <Clock className="w-3 h-3 text-amber-500 inline mr-0.5" /> รออนุมัติแก้
                                 </Badge>
                               ) : q.status === 'pending_delete' ? (
-                                <Badge className="text-[10px] bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 gap-1 font-bold whitespace-nowrap">
+                                <Badge className="text-xs bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 gap-1 font-bold whitespace-nowrap">
                                   <Trash2 className="w-3 h-3 text-rose-500 inline mr-0.5" /> รออนุมัติลบ
                                 </Badge>
                               ) : (
-                                <Badge className="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 gap-1 font-medium whitespace-nowrap">
+                                <Badge className="text-xs bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 gap-1 font-medium whitespace-nowrap">
                                   <CheckCircle2 className="w-3 h-3 text-emerald-600 inline mr-0.5" /> ใช้งานอยู่
                                 </Badge>
                               )}
@@ -3182,7 +3198,7 @@ export function MinigamesManagement() {
 
                             {/* Audit Info Cell */}
                             <TableCell>
-                              <div className="text-[11px] leading-tight space-y-1">
+                              <div className="text-xs leading-tight space-y-1">
                                 <div className="flex items-center gap-1 text-foreground font-medium truncate max-w-[130px]" title={`เพิ่มโดย: ${q.created_by_name || 'ระบบ'}`}>
                                   <UserAvatarBadge
                                     userId={q.created_by}
@@ -3191,8 +3207,8 @@ export function MinigamesManagement() {
                                   />
                                 </div>
                                 {q.updated_by_name && q.updated_by_name !== q.created_by_name && (
-                                  <div className="flex items-center gap-1 text-[10px] text-muted-foreground truncate max-w-[130px]" title={`แก้ไขล่าสุดโดย: ${q.updated_by_name}`}>
-                                    <span className="text-[9px] text-muted-foreground/80">แก้:</span>
+                                  <div className="flex items-center gap-1 text-xs text-muted-foreground truncate max-w-[130px]" title={`แก้ไขล่าสุดโดย: ${q.updated_by_name}`}>
+                                    <span className="text-xs text-muted-foreground/80">แก้:</span>
                                     <UserAvatarBadge
                                       userId={q.updated_by}
                                       fallbackName={q.updated_by_name}
@@ -3207,7 +3223,7 @@ export function MinigamesManagement() {
                             <TableCell className="text-right">
                               <div className="flex items-center justify-end gap-1">
                                 {!user?.is_owner && isPendingRow ? (
-                                  <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-500/30 px-1.5 py-0.5 bg-amber-500/10 whitespace-nowrap" title="คำขอของข้อนี้กำลังรอ Owner อนุมัติในหน้า Reports">
+                                  <Badge variant="outline" className="text-xs text-amber-600 border-amber-500/30 px-1.5 py-0.5 bg-amber-500/10 whitespace-nowrap" title="คำขอของข้อนี้กำลังรอ Owner อนุมัติในหน้า Reports">
                                     รออนุมัติ
                                   </Badge>
                                 ) : (
@@ -3215,7 +3231,7 @@ export function MinigamesManagement() {
                                     <Button
                                       size="icon"
                                       variant="ghost"
-                                      className="h-7 w-7 text-blue-500 hover:text-blue-600 hover:bg-blue-500/10 rounded-lg cursor-pointer"
+                                      className="h-8 w-8 text-blue-500 hover:text-blue-600 hover:bg-blue-500/10 rounded-lg cursor-pointer"
                                       onClick={() => openEditModal(q)}
                                       title={user?.is_owner ? "แก้ไขข้อมูล (สิทธิ์ Owner)" : "ส่งคำขอแก้ไขข้อมูล"}
                                     >
@@ -3224,7 +3240,7 @@ export function MinigamesManagement() {
                                     <Button
                                       size="icon"
                                       variant="ghost"
-                                      className="h-7 w-7 text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 rounded-lg cursor-pointer"
+                                      className="h-8 w-8 text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 rounded-lg cursor-pointer"
                                       onClick={() => handleDeleteQuestion(q)}
                                       title={user?.is_owner ? "ลบคำศัพท์ (สิทธิ์ Owner)" : "ส่งคำขอลบคำศัพท์"}
                                     >
@@ -3266,18 +3282,18 @@ export function MinigamesManagement() {
 
         {/* TAB 2: PENDING REQUESTS MANAGER */}
         <TabsContent value="pending" className="space-y-4">
-          <Card className="border-[#EAD8C8] bg-[#FDFBF7] dark:bg-[hsl(var(--card))] dark:border-[#2D2520] shadow-sm rounded-2xl overflow-hidden">
-            <CardHeader className="py-3 px-4 border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
+          <Card className="border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] shadow-sm rounded-[var(--admin-radius-section)] overflow-hidden">
+            <CardHeader className="py-3 px-4 border-b border-[var(--admin-border-subtle)]">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span className="font-bold text-xs sm:text-sm text-[#8C6239] dark:text-[#EAD8C8]">
+                  <Clock className="w-4 h-4 text-[var(--admin-accent-amber)] shrink-0" />
+                  <span className="font-bold text-xs sm:text-sm text-[var(--admin-text-heading)]">
                     คำศัพท์รอดำเนินการ
                   </span>
                   {pendingRequests.length > 0 && (
-                    <Badge className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0 h-4 min-w-4 rounded-full">
+                    <AdminStatusBadge variant="warning" size="sm">
                       {pendingRequests.length}
-                    </Badge>
+                    </AdminStatusBadge>
                   )}
                 </div>
 
@@ -3289,7 +3305,7 @@ export function MinigamesManagement() {
                       placeholder="ค้นหาคำขอ..."
                       value={pendingSearchQuery}
                       onChange={(e) => setPendingSearchQuery(e.target.value)}
-                      className="pl-7 pr-6 h-8 text-xs rounded-xl bg-white dark:bg-[#1E1B18] border-[#EAD8C8] dark:border-[#2D2520]"
+                      className="pl-7 pr-6 h-8 text-xs rounded-xl bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                     />
                     {pendingSearchQuery && (
                       <button
@@ -3303,7 +3319,7 @@ export function MinigamesManagement() {
 
                   <div className="w-36 sm:w-44 shrink-0">
                     <Select value={pendingFilterGame} onValueChange={setPendingFilterGame}>
-                      <SelectTrigger className="h-8 text-xs rounded-xl bg-white dark:bg-[#1E1B18] border-[#EAD8C8] dark:border-[#2D2520]">
+                      <SelectTrigger className="h-8 text-xs rounded-xl bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]">
                         <SelectValue placeholder="มินิเกม" />
                       </SelectTrigger>
                       <SelectContent className="max-h-60 rounded-xl text-xs">
@@ -3320,7 +3336,7 @@ export function MinigamesManagement() {
                   <Button
                     size="icon"
                     variant="outline"
-                    className="h-8 w-8 rounded-xl border-[#EAD8C8] dark:border-[#2D2520] shrink-0"
+                    className="h-8 w-8 rounded-xl border-[var(--admin-border-default)] shrink-0"
                     onClick={fetchPendingRequests}
                     disabled={loadingPending}
                     title="รีเฟรชคำขอ"
@@ -3357,7 +3373,7 @@ export function MinigamesManagement() {
 
                 if (filteredPending.length === 0) {
                   return (
-                    <div className="py-6 px-4 text-center rounded-xl border border-dashed border-[#EAD8C8] dark:border-[#2D2520] bg-[#FAF6F0]/30 dark:bg-[#25201C]/30 space-y-1">
+                    <div className="py-6 px-4 text-center rounded-xl border border-dashed border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]/50 space-y-1">
                       <div className="w-8 h-8 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto">
                         <CheckCircle2 className="w-4 h-4" />
                       </div>
@@ -3366,7 +3382,7 @@ export function MinigamesManagement() {
                           ? 'ไม่พบคำขอที่ตรงกับเงื่อนไข'
                           : 'ไม่มีคำขอรอดำเนินการในขณะนี้ 🎉'}
                       </p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {user?.is_owner
                           ? 'คำขอเพิ่มคำศัพท์ทั้งหมดได้รับการตรวจสอบเรียบร้อยแล้วค่ะ'
                           : 'คำขอของคุณได้รับการอนุมัติทั้งหมดแล้ว หรือยังไม่มีคำขอใหม่'}
@@ -3376,19 +3392,19 @@ export function MinigamesManagement() {
                 }
 
                 return (
-                  <div className="rounded-xl border border-[#EAD8C8] dark:border-[#2D2520] overflow-hidden bg-white dark:bg-[#1E1B18] max-h-[380px] overflow-y-auto">
+                  <div className="rounded-xl border border-[var(--admin-border-default)] overflow-hidden bg-[var(--admin-surface-card)] max-h-[380px] overflow-y-auto">
                     <Table>
-                      <TableHeader className="bg-[#FAF6F0] dark:bg-[#25201C] sticky top-0 z-10 shadow-xs">
+                      <TableHeader className="bg-[var(--admin-surface-subtle)] sticky top-0 z-10 shadow-xs">
                         <TableRow className="h-8">
-                          <TableHead className="w-24 text-[11px] font-bold">มินิเกม</TableHead>
-                          <TableHead className="w-20 text-[11px] font-bold">ประเภท</TableHead>
-                          <TableHead className="text-[11px] font-bold">โจทย์ / คำศัพท์</TableHead>
-                          <TableHead className="text-[11px] font-bold">คำตอบ / เฉลย</TableHead>
-                          <TableHead className="w-28 text-[11px] font-bold">หมวดหมู่</TableHead>
-                          <TableHead className="text-[11px] font-bold">รายละเอียด</TableHead>
-                          <TableHead className="w-24 text-[11px] font-bold">ผู้ส่งคำขอ</TableHead>
-                          <TableHead className="w-24 text-[11px] font-bold">วันที่ส่ง</TableHead>
-                          <TableHead className="text-right w-32 text-[11px] font-bold">การจัดการ</TableHead>
+                          <TableHead className="w-24 text-xs font-bold">มินิเกม</TableHead>
+                          <TableHead className="w-20 text-xs font-bold">ประเภท</TableHead>
+                          <TableHead className="text-xs font-bold">โจทย์ / คำศัพท์</TableHead>
+                          <TableHead className="text-xs font-bold">คำตอบ / เฉลย</TableHead>
+                          <TableHead className="w-28 text-xs font-bold">หมวดหมู่</TableHead>
+                          <TableHead className="text-xs font-bold">รายละเอียด</TableHead>
+                          <TableHead className="w-24 text-xs font-bold">ผู้ส่งคำขอ</TableHead>
+                          <TableHead className="w-24 text-xs font-bold">วันที่ส่ง</TableHead>
+                          <TableHead className="text-right w-32 text-xs font-bold">การจัดการ</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -3403,9 +3419,9 @@ export function MinigamesManagement() {
                           });
 
                           return (
-                            <TableRow key={req.id} className="h-9 text-xs hover:bg-[#FAF6F0]/40 dark:hover:bg-[#25201C]/40 transition-colors">
+                            <TableRow key={req.id} className="h-9 text-xs hover:bg-[var(--admin-surface-subtle)]/40 dark:hover:bg-[var(--admin-surface-subtle)]/40 transition-colors">
                               <TableCell className="py-1.5">
-                                <Badge variant="outline" className="text-[10px] font-semibold flex items-center gap-1 w-fit bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20">
+                                <Badge variant="outline" className="text-xs font-semibold flex items-center gap-1 w-fit bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20">
                                   <span>{conf?.icon || '🎮'}</span>
                                   <span>เกม {req.game_id}</span>
                                 </Badge>
@@ -3413,7 +3429,7 @@ export function MinigamesManagement() {
                               <TableCell className="py-1.5">
                                 <Badge
                                   className={cn(
-                                    "text-[10px] font-bold",
+                                    "text-xs font-bold",
                                     req.action_type === 'create' && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
                                     req.action_type === 'update' && "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
                                     req.action_type === 'delete' && "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
@@ -3440,7 +3456,7 @@ export function MinigamesManagement() {
                                       disabled={isProcessing}
                                     />
                                   ) : (
-                                    <Badge variant="secondary" className="text-[10px] bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20 font-medium">
+                                    <Badge variant="secondary" className="text-xs bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20 font-medium">
                                       {req.new_data?.category || 'คำทั่วไป'}
                                     </Badge>
                                   )
@@ -3464,7 +3480,7 @@ export function MinigamesManagement() {
                                   userProfilesMap={userProfilesMap}
                                 />
                               </TableCell>
-                              <TableCell className="py-1.5 text-[11px] text-muted-foreground whitespace-nowrap">
+                              <TableCell className="py-1.5 text-xs text-muted-foreground whitespace-nowrap">
                                 {createdDate}
                               </TableCell>
                               <TableCell className="py-1.5 text-right">
@@ -3474,7 +3490,7 @@ export function MinigamesManagement() {
                                       size="sm"
                                       disabled={isProcessing}
                                       onClick={() => handleApprovePendingRequest(req)}
-                                      className="h-6 px-2 text-[10px] font-bold rounded-md bg-emerald-600 hover:bg-emerald-700 text-white gap-1 shadow-xs cursor-pointer"
+                                      className="h-8 px-2.5 text-xs font-bold rounded-md bg-emerald-600 hover:bg-emerald-700 text-white gap-1 shadow-xs cursor-pointer"
                                     >
                                       <CheckCircle2 className="w-2.5 h-2.5" />
                                       อนุมัติ
@@ -3484,14 +3500,14 @@ export function MinigamesManagement() {
                                       variant="outline"
                                       disabled={isProcessing}
                                       onClick={() => setRejectDialogTarget(req)}
-                                      className="h-6 px-1.5 text-[10px] font-bold rounded-md border-rose-500/40 text-rose-600 hover:bg-rose-500/10 gap-0.5 cursor-pointer"
+                                      className="h-8 px-2 text-xs font-bold rounded-md border-rose-500/40 text-rose-600 hover:bg-rose-500/10 gap-0.5 cursor-pointer"
                                     >
                                       <XCircle className="w-2.5 h-2.5" />
                                       ปฏิเสธ
                                     </Button>
                                   </div>
                                 ) : (
-                                  <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30 font-medium gap-1">
+                                  <Badge variant="outline" className="text-xs bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30 font-medium gap-1">
                                     <Clock className="w-2.5 h-2.5" /> รอ Owner
                                   </Badge>
                                 )}
@@ -3510,20 +3526,15 @@ export function MinigamesManagement() {
 
         {/* TAB 3: GAME SETTINGS & CHANNELS */}
         <TabsContent value="settings" className="space-y-6">
-          <Card className="border-[#EAD8C8] bg-[#FDFBF7] dark:bg-[hsl(var(--card))] dark:border-[#2D2520] shadow-sm rounded-3xl">
-            <CardHeader className="pb-3 border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
-              <CardTitle className="text-base font-bold text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-amber-500" />
-                ตั้งค่าห้อง Channel ID & แต้มรางวัล (ครบ 13 มินิเกม)
-              </CardTitle>
-              <CardDescription className="text-xs">
-                กำหนดห้อง Discord Channel ID, ช่วงแต้มรางวัล Min/Max Points ที่ผู้เล่นจะได้รับเมื่อตอบถูก, และเปิด/ปิดการทำงานของแต่ละเกมได้ทันที
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-4">
-              <div className="rounded-2xl border border-[#EAD8C8] dark:border-[#2D2520] overflow-hidden bg-white dark:bg-[#1E1B18]">
+          <AdminPageSection
+            icon={Sparkles}
+            title="ตั้งค่าห้อง Channel ID & แต้มรางวัล (ครบ 13 มินิเกม)"
+            description="กำหนดห้อง Discord Channel ID, ช่วงแต้มรางวัล Min/Max Points ที่ผู้เล่นจะได้รับเมื่อตอบถูก, และเปิด/ปิดการทำงานของแต่ละเกมได้ทันที"
+            contentClassName="p-4"
+          >
+              <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] overflow-hidden bg-[var(--admin-surface-card)]">
                 <Table>
-                  <TableHeader className="bg-[#FAF6F0]/60 dark:bg-[#25201C]/60">
+                  <TableHeader className="bg-[var(--admin-surface-subtle)]">
                     <TableRow className="h-9">
                       <TableHead className="w-14 text-xs font-bold">ID</TableHead>
                       <TableHead className="w-48 text-xs font-bold">ชื่อมินิเกม</TableHead>
@@ -3544,7 +3555,7 @@ export function MinigamesManagement() {
                         max_points: 6,
                       };
                       return (
-                        <TableRow key={conf.id} className="h-10 text-xs hover:bg-[#FAF6F0]/40 dark:hover:bg-[#25201C]/40 transition-colors">
+                        <TableRow key={conf.id} className="h-10 text-xs hover:bg-[var(--admin-surface-subtle)]/40 dark:hover:bg-[var(--admin-surface-subtle)]/40 transition-colors">
                           <TableCell className="font-bold">
                             <Badge variant="outline" className="text-xs font-mono font-bold">#{conf.id}</Badge>
                           </TableCell>
@@ -3553,13 +3564,13 @@ export function MinigamesManagement() {
                               <span className="text-base">{conf.icon}</span>
                               <div>
                                 <span className="block font-bold">{conf.name}</span>
-                                <span className="text-[10px] text-muted-foreground block">{conf.tag}</span>
+                                <span className="text-xs text-muted-foreground block">{conf.tag}</span>
                               </div>
                             </div>
                           </TableCell>
                           <TableCell>
                             <Input
-                              className="w-56 text-xs h-8 font-mono rounded-xl border-[#EAD8C8] dark:border-[#2D2520] bg-[#FAF6F0]/50 dark:bg-[#25201C]/50"
+                              className="w-56 text-xs h-8 font-mono rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]"
                               placeholder="กรอก Discord Channel ID..."
                               value={gameSetting.channel_id}
                               onChange={(e) => {
@@ -3581,7 +3592,7 @@ export function MinigamesManagement() {
                                 type="number"
                                 min={1}
                                 max={50}
-                                className="w-16 text-xs h-8 text-center rounded-xl border-[#EAD8C8] dark:border-[#2D2520]"
+                                className="w-16 text-xs h-8 text-center rounded-xl border-[var(--admin-border-default)]"
                                 value={gameSetting.min_points}
                                 onChange={(e) => {
                                   const val = Number(e.target.value);
@@ -3600,7 +3611,7 @@ export function MinigamesManagement() {
                                 type="number"
                                 min={1}
                                 max={100}
-                                className="w-16 text-xs h-8 text-center rounded-xl border-[#EAD8C8] dark:border-[#2D2520]"
+                                className="w-16 text-xs h-8 text-center rounded-xl border-[var(--admin-border-default)]"
                                 value={gameSetting.max_points}
                                 onChange={(e) => {
                                   const val = Number(e.target.value);
@@ -3614,7 +3625,7 @@ export function MinigamesManagement() {
                                   });
                                 }}
                               />
-                              <span className="text-[11px] text-muted-foreground">แต้ม</span>
+                              <span className="text-xs text-muted-foreground">แต้ม</span>
                             </div>
                           </TableCell>
                           <TableCell>
@@ -3632,13 +3643,13 @@ export function MinigamesManagement() {
                                   });
                                 }}
                               />
-                              <span className={cn("text-[11px] font-semibold", gameSetting.is_enabled ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+                              <span className={cn("text-xs font-semibold", gameSetting.is_enabled ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
                                 {gameSetting.is_enabled ? 'เปิดเล่น' : 'ปิดพัก'}
                               </span>
                             </div>
                           </TableCell>
                           <TableCell className="text-right">
-                            <Button size="sm" variant="outline" className="h-8 text-xs font-bold gap-1 rounded-xl border-[#EAD8C8] dark:border-[#2D2520] hover:bg-white cursor-pointer" onClick={() => handleSettingUpdate(gameSetting)}>
+                            <Button size="sm" variant="outline" className="h-8 text-xs font-bold gap-1 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-subtle)] cursor-pointer" onClick={() => handleSettingUpdate(gameSetting)}>
                               <Save className="w-3.5 h-3.5 text-primary" /> บันทึก
                             </Button>
                           </TableCell>
@@ -3648,19 +3659,18 @@ export function MinigamesManagement() {
                   </TableBody>
                 </Table>
               </div>
-            </CardContent>
-          </Card>
+          </AdminPageSection>
         </TabsContent>
 
         {/* TAB 3: LEADERBOARD */}
         <TabsContent value="leaderboard" className="space-y-6">
           {/* Controls Bar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#FDFBF7] dark:bg-[hsl(var(--card))] p-3.5 rounded-2xl border border-[#EAD8C8] dark:border-[#2D2520]">
-            <div className="flex items-center gap-2 bg-[#FAF6F0] dark:bg-[#25201C] p-1 rounded-xl border border-[#EAD8C8] dark:border-[#2D2520]">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-[var(--admin-surface-section)] p-3.5 rounded-2xl border border-[var(--admin-border-default)]">
+            <div className="flex items-center gap-2 bg-[var(--admin-surface-subtle)] p-1 rounded-xl border border-[var(--admin-border-default)]">
               <Button
                 size="sm"
                 variant={lbTimeFilter === '30d' ? 'default' : 'ghost'}
-                className={cn("rounded-lg text-xs font-semibold", lbTimeFilter === '30d' && "bg-[#8C6239] text-white")}
+                className={cn("rounded-lg text-xs font-semibold", lbTimeFilter === '30d' && "bg-[var(--admin-accent-amber)] text-white")}
                 onClick={() => setLbTimeFilter('30d')}
               >
                 <Calendar className="w-3.5 h-3.5 mr-1.5" /> 30 วันล่าสุด (30d)
@@ -3668,7 +3678,7 @@ export function MinigamesManagement() {
               <Button
                 size="sm"
                 variant={lbTimeFilter === 'all' ? 'default' : 'ghost'}
-                className={cn("rounded-lg text-xs font-semibold", lbTimeFilter === 'all' && "bg-[#8C6239] text-white")}
+                className={cn("rounded-lg text-xs font-semibold", lbTimeFilter === 'all' && "bg-[var(--admin-accent-amber)] text-white")}
                 onClick={() => setLbTimeFilter('all')}
               >
                 <InfinityIcon className="w-3.5 h-3.5 mr-1.5" /> จัดอันดับทั้งหมด (All-Time)
@@ -3677,7 +3687,7 @@ export function MinigamesManagement() {
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <Select value={lbGameFilter} onValueChange={(val) => setLbGameFilter(val)}>
-                <SelectTrigger className="w-full sm:w-64 h-9 text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520] bg-white dark:bg-[#1E1B18]">
+                <SelectTrigger className="w-full sm:w-64 h-9 text-xs rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
                   <SelectValue placeholder="เลือกมินิเกม" />
                 </SelectTrigger>
                 <SelectContent className="max-h-80">
@@ -3690,7 +3700,7 @@ export function MinigamesManagement() {
                 </SelectContent>
               </Select>
 
-              <Button size="icon" variant="outline" className="h-9 w-9 shrink-0 rounded-xl border-[#EAD8C8] dark:border-[#2D2520]" onClick={fetchLeaderboard} title="รีเฟรช">
+              <Button size="icon" variant="outline" className="h-9 w-9 shrink-0 rounded-xl border-[var(--admin-border-default)]" onClick={fetchLeaderboard} title="รีเฟรช">
                 <RefreshCw className={cn("w-4 h-4", loadingLb && "animate-spin")} />
               </Button>
             </div>
@@ -3699,14 +3709,14 @@ export function MinigamesManagement() {
           {/* Podium Top 3 */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end pt-2">
             {/* Rank 2 (Silver) */}
-            <Card className="order-2 md:order-1 border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E1B18] hover:scale-[1.02] transition-transform rounded-3xl shadow-xs">
+            <Card className="order-2 md:order-1 border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:scale-[1.02] transition-transform rounded-[var(--admin-radius-section)] shadow-xs">
               <CardHeader className="text-center pb-2">
                 <div className="mx-auto w-12 h-12 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-500 mb-2">
                   <Medal className="w-6 h-6" />
                 </div>
-                <Badge variant="outline" className="w-fit mx-auto border-slate-400 text-slate-500 font-bold">
+                <AdminStatusBadge variant="neutral" size="sm" className="w-fit mx-auto">
                   อันดับ 2 (Silver)
-                </Badge>
+                </AdminStatusBadge>
                 {top2 ? (
                   userProfilesMap[top2.discord_id] ? (
                     <div className="flex flex-col items-center gap-1.5 mt-2">
@@ -3720,7 +3730,7 @@ export function MinigamesManagement() {
                       <div className="text-center min-w-0 max-w-full">
                         <p className="font-bold text-sm text-foreground truncate px-1">{userProfilesMap[top2.discord_id].username}</p>
                         {userProfilesMap[top2.discord_id].discord_username && <p className="text-xs text-muted-foreground truncate">@{userProfilesMap[top2.discord_id].discord_username}</p>}
-                        <p className="font-mono text-[10px] text-muted-foreground mt-0.5">ID: {top2.discord_id}</p>
+                        <p className="font-mono text-xs text-muted-foreground mt-0.5">ID: {top2.discord_id}</p>
                       </div>
                     </div>
                   ) : (
@@ -3736,14 +3746,14 @@ export function MinigamesManagement() {
             </Card>
 
             {/* Rank 1 (Gold) */}
-            <Card className="order-1 md:order-2 border-amber-400 dark:border-amber-500 bg-amber-500/5 shadow-xl shadow-amber-500/10 hover:scale-[1.04] transition-transform rounded-3xl">
+            <Card className="order-1 md:order-2 border-[var(--admin-status-warning-border)] bg-[var(--admin-status-warning-bg)] shadow-lg hover:scale-[1.04] transition-transform rounded-[var(--admin-radius-section)]">
               <CardHeader className="text-center pb-2">
-                <div className="mx-auto w-14 h-14 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-500 mb-2 shadow-lg shadow-amber-500/30">
+                <div className="mx-auto w-14 h-14 rounded-full bg-amber-500/20 flex items-center justify-center text-[var(--admin-accent-amber)] mb-2 shadow-lg shadow-amber-500/20">
                   <Crown className="w-8 h-8" />
                 </div>
-                <Badge className="w-fit mx-auto bg-gradient-to-r from-amber-400 to-amber-600 text-slate-950 font-extrabold px-3 py-1">
+                <AdminStatusBadge variant="warning" size="md" className="w-fit mx-auto font-extrabold">
                   🏆 อันดับ 1 (Gold Champion)
-                </Badge>
+                </AdminStatusBadge>
                 {top1 ? (
                   userProfilesMap[top1.discord_id] ? (
                     <div className="flex flex-col items-center gap-1.5 mt-2">
@@ -3757,7 +3767,7 @@ export function MinigamesManagement() {
                       <div className="text-center min-w-0 max-w-full">
                         <p className="font-extrabold text-base text-amber-600 dark:text-amber-400 truncate px-1">{userProfilesMap[top1.discord_id].username}</p>
                         {userProfilesMap[top1.discord_id].discord_username && <p className="text-xs text-muted-foreground truncate">@{userProfilesMap[top1.discord_id].discord_username}</p>}
-                        <p className="font-mono text-[10px] text-muted-foreground mt-0.5">ID: {top1.discord_id}</p>
+                        <p className="font-mono text-xs text-muted-foreground mt-0.5">ID: {top1.discord_id}</p>
                       </div>
                     </div>
                   ) : (
@@ -3773,14 +3783,14 @@ export function MinigamesManagement() {
             </Card>
 
             {/* Rank 3 (Bronze) */}
-            <Card className="order-3 border-amber-800/40 bg-white dark:bg-[#1E1B18] hover:scale-[1.02] transition-transform rounded-3xl shadow-xs">
+            <Card className="order-3 border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:scale-[1.02] transition-transform rounded-[var(--admin-radius-section)] shadow-xs">
               <CardHeader className="text-center pb-2">
-                <div className="mx-auto w-12 h-12 rounded-full bg-amber-900/20 flex items-center justify-center text-amber-700 mb-2">
+                <div className="mx-auto w-12 h-12 rounded-full bg-amber-900/20 flex items-center justify-center text-amber-700 dark:text-amber-500 mb-2">
                   <Award className="w-6 h-6" />
                 </div>
-                <Badge variant="outline" className="w-fit mx-auto border-amber-700 text-amber-700 font-bold">
+                <AdminStatusBadge variant="neutral" size="sm" className="w-fit mx-auto">
                   อันดับ 3 (Bronze)
-                </Badge>
+                </AdminStatusBadge>
                 {top3 ? (
                   userProfilesMap[top3.discord_id] ? (
                     <div className="flex flex-col items-center gap-1.5 mt-2">
@@ -3794,7 +3804,7 @@ export function MinigamesManagement() {
                       <div className="text-center min-w-0 max-w-full">
                         <p className="font-bold text-sm text-foreground truncate px-1">{userProfilesMap[top3.discord_id].username}</p>
                         {userProfilesMap[top3.discord_id].discord_username && <p className="text-xs text-muted-foreground truncate">@{userProfilesMap[top3.discord_id].discord_username}</p>}
-                        <p className="font-mono text-[10px] text-muted-foreground mt-0.5">ID: {top3.discord_id}</p>
+                        <p className="font-mono text-xs text-muted-foreground mt-0.5">ID: {top3.discord_id}</p>
                       </div>
                     </div>
                   ) : (
@@ -3811,38 +3821,31 @@ export function MinigamesManagement() {
           </div>
 
           {/* Ranking Table with Pagination */}
-          <Card className="border-[#EAD8C8] bg-[#FDFBF7] dark:bg-[hsl(var(--card))] dark:border-[#2D2520] shadow-sm rounded-3xl">
-            <CardHeader className="pb-3 border-b border-[#EAD8C8]/60 dark:border-[#2D2520]">
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-base font-bold text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-2">
-                    <Trophy className="w-4 h-4 text-amber-500" />
-                    ตารางสรุปอันดับผู้ชนะ ({leaderboard.length} อันดับ)
-                  </CardTitle>
-                  <CardDescription className="text-xs mt-0.5">
-                    จัดอันดับตามจำนวนครั้งที่ชนะ และแต้มสะสม
-                  </CardDescription>
-                </div>
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span>ต่อหน้า:</span>
-                  <Select value={String(lbItemsPerPage)} onValueChange={(val) => { setLbItemsPerPage(Number(val)); setLbPage(1); }}>
-                    <SelectTrigger className="h-7 text-xs w-16 rounded-lg border-[#EAD8C8] dark:border-[#2D2520]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="10">10</SelectItem>
-                      <SelectItem value="15">15</SelectItem>
-                      <SelectItem value="25">25</SelectItem>
-                      <SelectItem value="50">50</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+          <AdminPageSection
+            icon={Trophy}
+            title={`ตารางสรุปอันดับผู้ชนะ (${leaderboard.length} อันดับ)`}
+            description="จัดอันดับตามจำนวนครั้งที่ชนะ และแต้มสะสม"
+            actions={
+              <div className="flex items-center gap-1.5 text-xs text-[var(--admin-text-muted)]">
+                <span>ต่อหน้า:</span>
+                <Select value={String(lbItemsPerPage)} onValueChange={(val) => { setLbItemsPerPage(Number(val)); setLbPage(1); }}>
+                  <SelectTrigger className="h-8 text-xs w-16 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="15">15</SelectItem>
+                    <SelectItem value="25">25</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-            </CardHeader>
-            <CardContent className="p-4">
-              <div className="rounded-2xl border border-[#EAD8C8] dark:border-[#2D2520] overflow-hidden bg-white dark:bg-[#1E1B18]">
+            }
+            contentClassName="p-4"
+          >
+              <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] overflow-hidden bg-[var(--admin-surface-card)]">
                 <Table>
-                  <TableHeader className="bg-[#FAF6F0]/60 dark:bg-[#25201C]/60">
+                  <TableHeader className="bg-[var(--admin-surface-subtle)]">
                     <TableRow className="h-9">
                       <TableHead className="w-16 text-xs font-bold">อันดับ</TableHead>
                       <TableHead className="text-xs font-bold">สมาชิก / Discord Profile</TableHead>
@@ -3863,7 +3866,7 @@ export function MinigamesManagement() {
                         const rankIndex = (lbPage - 1) * lbItemsPerPage + index;
                         const userProf = userProfilesMap[item.discord_id];
                         return (
-                          <TableRow key={item.discord_id} className="h-10 text-xs hover:bg-[#FAF6F0]/40 dark:hover:bg-[#25201C]/40 transition-colors">
+                          <TableRow key={item.discord_id} className="h-10 text-xs hover:bg-[var(--admin-surface-subtle)]/40 dark:hover:bg-[var(--admin-surface-subtle)]/40 transition-colors">
                             <TableCell className="font-extrabold text-xs">
                               {rankIndex === 0 ? '🥇 #1' : rankIndex === 1 ? '🥈 #2' : rankIndex === 2 ? '🥉 #3' : `#${rankIndex + 1}`}
                             </TableCell>
@@ -3879,9 +3882,9 @@ export function MinigamesManagement() {
                                   )}
                                   <div className="flex flex-col min-w-0">
                                     <span className="font-bold text-xs text-foreground truncate">{userProf.username}</span>
-                                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                                       {userProf.discord_username && <span>@{userProf.discord_username}</span>}
-                                      <span className="font-mono text-[10px] bg-muted/60 px-1.5 py-0.2 rounded text-muted-foreground font-semibold">ID: {item.discord_id}</span>
+                                      <span className="font-mono text-xs bg-muted/60 px-1.5 py-0.2 rounded text-muted-foreground font-semibold">ID: {item.discord_id}</span>
                                     </div>
                                   </div>
                                 </div>
@@ -3920,16 +3923,15 @@ export function MinigamesManagement() {
                   )}
                 </div>
               )}
-            </CardContent>
-          </Card>
+          </AdminPageSection>
         </TabsContent>
       </Tabs>
 
       {/* EDIT QUESTION DIALOG MODAL */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent className="max-w-lg rounded-3xl border-[#EAD8C8] dark:border-[#2D2520] bg-[#FDFBF7] dark:bg-[hsl(var(--card))]">
+        <DialogContent className="max-w-lg rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[#8C6239] dark:text-[#EAD8C8]">
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--admin-text-heading)]">
               <Edit3 className="w-5 h-5 text-blue-500" />
               แก้ไขคำศัพท์ #{editingQuestion?.id} (เกมที่ {editingQuestion?.game_id}: {MINIGAME_CONFIGS[editingQuestion?.game_id || 1]?.name})
             </DialogTitle>
@@ -3941,7 +3943,7 @@ export function MinigamesManagement() {
           {editingQuestion && (
             <div className="space-y-4 py-2">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-[#6B5A4B] dark:text-[#EAD8C8] block">
+                <label className="text-xs font-bold text-[var(--admin-text-heading)] block">
                   {editingQuestion.game_id === 1 && 'คำศัพท์ภาษาไทย'}
                   {editingQuestion.game_id === 2 && 'คำศัพท์ภาษาอังกฤษ'}
                   {editingQuestion.game_id === 4 && 'ชื่อคำศัพท์ / สิ่งของ (เฉลย)'}
@@ -3956,7 +3958,7 @@ export function MinigamesManagement() {
                   {editingQuestion.game_id === 13 && 'ความหมายสำนวน / คำแปลภาษาไทย (โจทย์)'}
                 </label>
                 <Input
-                  className="h-10 text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520] bg-white dark:bg-[#1E1B18]"
+                  className="h-10 text-xs rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                   value={editQuestion}
                   onChange={(e) => setEditQuestion(e.target.value)}
                 />
@@ -3973,7 +3975,7 @@ export function MinigamesManagement() {
                             บันทึก Mask สำเร็จรูป (Pre-validated Mask)
                           </span>
                         </div>
-                        <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+                        <p className="text-xs text-amber-800/80 dark:text-amber-300/80">
                           {editPreValidatedMask ? (
                             <>
                               Mask ที่บันทึกไว้ในระบบ: <code className="font-mono font-bold bg-amber-500/20 text-amber-900 dark:text-amber-200 px-1.5 py-0.5 rounded text-xs">{editPreValidatedMask}</code>
@@ -4003,13 +4005,13 @@ export function MinigamesManagement() {
               {[1, 2, 5, 6, 7, 11].includes(editingQuestion.game_id) ? (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-700 dark:text-emerald-300 flex items-center justify-between">
                   <span>✨ คำตอบจะตรงกับโจทย์อัตโนมัติ</span>
-                  <Badge variant="outline" className="text-[10px] bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono">
+                  <Badge variant="outline" className="text-xs bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono">
                     Auto-synced
                   </Badge>
                 </div>
               ) : editingQuestion.game_id === 13 ? null : (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-[#6B5A4B] dark:text-[#EAD8C8] block">
+                  <label className="text-xs font-bold text-[var(--admin-text-heading)] block">
                     {editingQuestion.game_id === 8 || editingQuestion.game_id === 9
                       ? 'คำแปลภาษาไทย (เฉลย)'
                       : editingQuestion.game_id === 10
@@ -4039,7 +4041,7 @@ export function MinigamesManagement() {
                     </div>
                   ) : (
                     <Input
-                      className="h-10 text-xs rounded-xl border-[#EAD8C8] dark:border-[#2D2520] bg-white dark:bg-[#1E1B18]"
+                      className="h-10 text-xs rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                       value={editAnswer}
                       onChange={(e) => setEditAnswer(e.target.value)}
                     />
@@ -4050,7 +4052,7 @@ export function MinigamesManagement() {
               {/* Category (ONLY for games that use category: 1, 2, 6, 7) */}
               {isCategoryGame(editingQuestion.game_id) && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-[#6B5A4B] dark:text-[#EAD8C8] block">หมวดหมู่ (Category)</label>
+                  <label className="text-xs font-bold text-[var(--admin-text-heading)] block">หมวดหมู่ (Category)</label>
                   <CategoryCombobox
                     value={editCategory}
                     onChange={(val) => setEditCategory(val)}
@@ -4077,8 +4079,8 @@ export function MinigamesManagement() {
 
               {/* Hints (ONLY for Game 4) */}
               {editingQuestion.game_id === 4 && (
-                <div className="p-3.5 rounded-2xl bg-[#FAF6F0]/80 dark:bg-[#25201C]/80 border border-[#EAD8C8] dark:border-[#2D2520] space-y-2">
-                  <label className="text-xs font-bold text-[#8C6239] dark:text-[#EAD8C8] block">คำใบ้ 3 ข้อความ</label>
+                <div className="p-3.5 rounded-2xl bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-default)] space-y-2">
+                  <label className="text-xs font-bold text-[var(--admin-text-heading)] block">คำใบ้ 3 ข้อความ</label>
                   <Input className="h-8 text-xs rounded-lg" placeholder="คำใบ้ที่ 1" value={editHint1} onChange={(e) => setEditHint1(e.target.value)} />
                   <Input className="h-8 text-xs rounded-lg" placeholder="คำใบ้ที่ 2" value={editHint2} onChange={(e) => setEditHint2(e.target.value)} />
                   <Input className="h-8 text-xs rounded-lg" placeholder="คำใบ้ที่ 3" value={editHint3} onChange={(e) => setEditHint3(e.target.value)} />
@@ -4102,7 +4104,7 @@ export function MinigamesManagement() {
           )}
 
           <DialogFooter className="gap-2">
-            <Button variant="outline" className="rounded-xl text-xs font-bold border-[#EAD8C8] dark:border-[#2D2520]" onClick={() => setEditDialogOpen(false)}>ยกเลิก</Button>
+            <Button variant="outline" className="rounded-xl text-xs font-bold border-[var(--admin-border-default)]" onClick={() => setEditDialogOpen(false)}>ยกเลิก</Button>
             <Button
               disabled={
                 (editingQuestion?.game_id === 1 && !validateAndEvaluateGame1Word(editQuestion).isValid) ||
@@ -4113,7 +4115,7 @@ export function MinigamesManagement() {
                 (editingQuestion?.game_id === 1 && !validateAndEvaluateGame1Word(editQuestion).isValid) ||
                 (editingQuestion?.game_id === 13 && !!validateGame13Sentence(editHint1, editAnswer))
                   ? "bg-muted-foreground/50 cursor-not-allowed opacity-60"
-                  : "bg-[#8C6239] hover:bg-[#74502D]"
+                  : "bg-[var(--admin-accent-amber)] hover:opacity-90"
               )}
               onClick={handleUpdateQuestion}
             >
@@ -4127,7 +4129,7 @@ export function MinigamesManagement() {
 
       {/* Reject Request Confirmation Dialog */}
       <Dialog open={!!rejectDialogTarget} onOpenChange={(open) => !open && setRejectDialogTarget(null)}>
-        <DialogContent className="max-w-md rounded-3xl border-[#EAD8C8] dark:border-[#2D2520] bg-[#FDFBF7] dark:bg-[hsl(var(--card))]">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-rose-600 flex items-center gap-2">
               <XCircle className="w-5 h-5" /> ยืนยันการปฏิเสธคำขอ
@@ -4147,18 +4149,18 @@ export function MinigamesManagement() {
                   โจทย์: &ldquo;{rejectDialogTarget.new_data?.word_or_question || rejectDialogTarget.old_data?.word_or_question}&rdquo;
                 </div>
                 {rejectDialogTarget.requested_by_name && (
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     ส่งโดย: {rejectDialogTarget.requested_by_name}
                   </div>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <label className="font-bold text-xs text-[#8C6239] dark:text-[#EAD8C8]">
+                <label className="font-bold text-xs text-[var(--admin-text-heading)]">
                   เหตุผลในการปฏิเสธ (ระบุเพื่อให้ผู้ส่งทราบ):
                 </label>
                 <Input
-                  className="rounded-xl text-xs bg-white dark:bg-[#1E1B18] border-[#EAD8C8] dark:border-[#2D2520]"
+                  className="rounded-xl text-xs bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                   placeholder="เช่น คำตอบไม่ถูกต้อง, ซ้ำซ้อน, คำศัพท์ไม่เหมาะสม..."
                   value={rejectionReason}
                   onChange={(e) => setRejectionReason(e.target.value)}
@@ -4170,7 +4172,7 @@ export function MinigamesManagement() {
           <DialogFooter className="gap-2">
             <Button
               variant="outline"
-              className="rounded-xl text-xs font-bold border-[#EAD8C8] dark:border-[#2D2520]"
+              className="rounded-xl text-xs font-bold border-[var(--admin-border-default)]"
               onClick={() => {
                 setRejectDialogTarget(null);
                 setRejectionReason('');

@@ -8,17 +8,9 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import {
-  Bell,
-  Check,
-  CheckCheck,
-  Trash2,
-  AlertCircle,
-  CheckCircle2,
-  Info,
-  AlertTriangle,
-  Loader2,
-} from 'lucide-react';
+import { Doodle } from '@/components/ui/Doodle';
+import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
+import { useChristmasTheme } from '@/lib/seasonal-theme';
 import { format } from 'date-fns';
 import { th } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
@@ -35,6 +27,7 @@ export interface WebNotification {
 
 export function NoticeBellButton() {
   const { user, isAuthenticated } = useAuth();
+  const isChristmas = useChristmasTheme();
   const [notifications, setNotifications] = useState<WebNotification[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -158,25 +151,25 @@ export function NoticeBellButton() {
       case 'error':
         return (
           <div className="p-1.5 rounded-lg bg-red-100 text-red-600 dark:bg-red-950/50 dark:text-red-400 shrink-0">
-            <AlertCircle className="w-4 h-4" />
+            <Doodle name="status-error-circle" className="w-6 h-6" />
           </div>
         );
       case 'warning':
         return (
           <div className="p-1.5 rounded-lg bg-amber-100 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400 shrink-0">
-            <AlertTriangle className="w-4 h-4" />
+            <Doodle name="warning-triangle" className="w-6 h-6" />
           </div>
         );
       case 'success':
         return (
           <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400 shrink-0">
-            <CheckCircle2 className="w-4 h-4" />
+            <Doodle name="status-success-circle" className="w-6 h-6" />
           </div>
         );
       default:
         return (
           <div className="p-1.5 rounded-lg bg-latte/30 text-mocha dark:bg-stone-800 dark:text-stone-300 shrink-0">
-            <Info className="w-4 h-4" />
+            <Doodle name="status-info-circle" className="w-6 h-6" />
           </div>
         );
     }
@@ -188,17 +181,28 @@ export function NoticeBellButton() {
         <button
           type="button"
           className={cn(
-            'relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl border border-latte/40 dark:border-border/60 bg-white/80 dark:bg-card/80 hover:bg-white dark:hover:bg-muted text-muted-foreground hover:text-foreground transition-all shadow-xs flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-            unreadCount > 0 && 'border-amber-400/50 dark:border-amber-500/50 text-foreground'
+            'group relative h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl bg-transparent border-0 shadow-none text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center shrink-0 cursor-pointer',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+            unreadCount > 0 && 'text-foreground'
           )}
           title={unreadCount > 0 ? `มีการแจ้งเตือนใหม่ (${unreadCount})` : 'การแจ้งเตือน'}
           aria-label="การแจ้งเตือน"
         >
-          <Bell className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+          {isChristmas ? (
+            <ChristmasDoodle
+              name="xmas-jingle-bell"
+              className="w-[28px] h-[28px] sm:w-[30px] sm:h-[30px] transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-6 group-active:scale-95"
+            />
+          ) : (
+            <Doodle
+              name="notification-bell"
+              className="w-[28px] h-[28px] sm:w-[30px] sm:h-[30px] transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-6 group-active:scale-95"
+            />
+          )}
 
           {/* จุดแจ้งเตือน / ตัวเลข Badge */}
           {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-sm animate-pulse">
+            <span className="absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-sm animate-pulse">
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
           )}
@@ -213,7 +217,7 @@ export function NoticeBellButton() {
         {/* Header */}
         <div className="p-3.5 border-b border-latte/30 dark:border-[#2A221E] flex items-center justify-between bg-latte/10 dark:bg-black/20">
           <div className="flex items-center gap-2">
-            <Bell className="w-4 h-4 text-primary" />
+            <Doodle name="notification-bell" className="w-6 h-6 text-primary" />
             <h4 className="text-sm font-bold text-foreground">การแจ้งเตือน</h4>
             {unreadCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 text-[10px] font-semibold">
@@ -226,9 +230,9 @@ export function NoticeBellButton() {
               variant="ghost"
               size="sm"
               onClick={handleMarkAllAsRead}
-              className="h-7 text-xs text-muted-foreground hover:text-foreground px-2 gap-1 rounded-lg"
+              className="h-8 text-xs text-muted-foreground hover:text-foreground px-2 gap-1 rounded-lg"
             >
-              <CheckCheck className="w-3.5 h-3.5" />
+              <Doodle name="check-double" className="w-7 h-7" />
               อ่านทั้งหมด
             </Button>
           )}
@@ -238,12 +242,16 @@ export function NoticeBellButton() {
         <ScrollArea className="max-h-[380px]">
           {isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-              <Loader2 className="w-5 h-5 animate-spin text-primary" />
+              <Doodle name="loading-spinner" className="w-7 h-7 animate-spin text-primary" />
               <p className="text-xs">กำลังโหลดข้อความ...</p>
             </div>
           ) : notifications.length === 0 ? (
             <div className="py-12 px-4 flex flex-col items-center justify-center text-center gap-2 text-muted-foreground">
-              <span className="text-2xl">☕</span>
+              {isChristmas ? (
+                <ChristmasDoodle name="xmas-cocoa-mug" className="w-9 h-9" />
+              ) : (
+                <Doodle name="coffee-cup-small" className="w-9 h-9" />
+              )}
               <p className="text-xs font-medium text-foreground">ไม่มีการแจ้งเตือนใหม่</p>
               <p className="text-[11px] text-muted-foreground">
                 การแจ้งเตือนเรื่องการตรวจงานหรือประกาศจะแสดงที่นี่
@@ -304,7 +312,7 @@ export function NoticeBellButton() {
                             className="p-1 rounded text-muted-foreground hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
                             title="ทำเครื่องหมายว่าอ่านแล้ว"
                           >
-                            <Check className="w-3.5 h-3.5" />
+                            <Doodle name="check-mark" className="w-6 h-6" />
                           </button>
                         )}
                         <button
@@ -313,7 +321,7 @@ export function NoticeBellButton() {
                           className="p-1 rounded text-muted-foreground hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
                           title="ลบข้อความนี้"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Doodle name="trash-bin" className="w-6 h-6" />
                         </button>
                       </div>
                     </div>

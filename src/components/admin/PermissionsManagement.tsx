@@ -3,7 +3,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { withRetry } from '@/lib/retry';
 import { useAdminNotification } from '@/components/admin/AdminNotificationToast';
 import { useAuth } from '@/lib/auth-context';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -13,15 +12,17 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import {
   Plus, Pencil, Trash2, UserPlus, UserMinus, Key, Shield, Users, User, ChevronDown, ChevronUp,
   Search, Check, Copy, Sparkles,
 } from 'lucide-react';
 import { DropdownMenu } from '@/components/ui/dropdown-menu';
-import { SearchBar } from '@/components/admin/SearchBar';
+import {
+  AdminToolbar,
+  AdminSearch,
+  AdminConfirmDialog,
+  AdminSkeletonCards,
+  AdminEmptyState,
+} from '@/components/admin/ui';
 import { StackedList, type StackedMemberItem } from '@/components/ui/stacked-list';
 import { cn } from '@/lib/utils';
 
@@ -406,7 +407,7 @@ export function PermissionsManagement() {
               return (
                 <div
                   key={p.id}
-                  className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium border shrink-0 transition-colors shadow-xs"
+                  className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border shrink-0 transition-colors shadow-xs"
                   style={{
                     backgroundColor: `${color}18`,
                     color: color,
@@ -476,66 +477,73 @@ export function PermissionsManagement() {
   return (
     <div className="space-y-6">
       {/* ─── Custom Permissions Section ─── */}
-      <div>
+      <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 sm:p-6 shadow-sm space-y-5">
         {/* Header with View Toggle */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-          <div className="flex items-center gap-2">
-            <Key className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-bold">สิทธิ์กำหนดเอง</h2>
-            <Badge variant="secondary">{permissions.length}</Badge>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* View Mode Toggle */}
-            <div className="flex items-center bg-muted/60 p-1 rounded-2xl border border-border/60">
-              <button
-                type="button"
-                onClick={() => setViewMode('stacked')}
-                className={cn(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer',
-                  viewMode === 'stacked'
-                    ? 'bg-card text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <Users className="w-3.5 h-3.5" />
-                ทำเนียบสมาชิก (Stacked List)
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={cn(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer',
-                  viewMode === 'cards'
-                    ? 'bg-card text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <Shield className="w-3.5 h-3.5" />
-                การ์ดบทบาทสิทธิ์ ({permissions.length})
-              </button>
+        <AdminToolbar
+          left={
+            <div className="flex items-center gap-2.5">
+              <Key className="w-5 h-5 text-[var(--admin-accent-primary)]" />
+              <h2 className="text-lg font-bold text-[var(--admin-text-primary)]">สิทธิ์กำหนดเอง</h2>
+              <Badge variant="secondary" className="text-xs">{permissions.length}</Badge>
             </div>
+          }
+          actions={
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* View Mode Toggle */}
+              <div className="flex items-center bg-[var(--admin-surface-subtle)] p-1 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)]">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('stacked')}
+                  className={cn(
+                    'flex items-center gap-1.5 px-3 py-1.5 rounded-[calc(var(--admin-radius-control)-4px)] text-xs font-medium transition-all cursor-pointer',
+                    viewMode === 'stacked'
+                      ? 'bg-[var(--admin-surface-card)] text-[var(--admin-text-primary)] shadow-sm'
+                      : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]'
+                  )}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  ทำเนียบสมาชิก (Stacked List)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('cards')}
+                  className={cn(
+                    'flex items-center gap-1.5 px-3 py-1.5 rounded-[calc(var(--admin-radius-control)-4px)] text-xs font-medium transition-all cursor-pointer',
+                    viewMode === 'cards'
+                      ? 'bg-[var(--admin-surface-card)] text-[var(--admin-text-primary)] shadow-sm'
+                      : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]'
+                  )}
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  การ์ดบทบาทสิทธิ์ ({permissions.length})
+                </button>
+              </div>
 
-            <Button
-              onClick={() => { setAssignMemberModalOpen(true); setMemberSearchTerm(''); }}
-              size="sm"
-              variant="outline"
-              className="gap-1.5 rounded-xl border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 font-semibold cursor-pointer"
-            >
-              <UserPlus className="w-4 h-4 text-amber-500" />
-              มอบหมายสิทธิ์ให้สมาชิก
-            </Button>
+              <Button
+                onClick={() => { setAssignMemberModalOpen(true); setMemberSearchTerm(''); }}
+                size="sm"
+                variant="outline"
+                className="h-9 gap-1.5 rounded-[var(--admin-radius-control)] border-[var(--admin-status-warning-border)] bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)] hover:opacity-90 font-semibold cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4" />
+                มอบหมายสิทธิ์ให้สมาชิก
+              </Button>
 
-            <Button onClick={openCreateDialog} size="sm" className="gap-1.5 rounded-xl cursor-pointer">
-              <Plus className="w-4 h-4" />
-              สร้างสิทธิ์ใหม่
-            </Button>
-          </div>
-        </div>
+              <Button
+                onClick={openCreateDialog}
+                size="sm"
+                className="h-9 gap-1.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                สร้างสิทธิ์ใหม่
+              </Button>
+            </div>
+          }
+        />
 
         {/* Content based on view mode */}
         {loading ? (
-          <div className="text-center py-12 text-muted-foreground text-sm">กำลังโหลด...</div>
+          <AdminSkeletonCards count={6} />
         ) : viewMode === 'stacked' ? (
           <StackedList
             title="สมาชิกที่ได้รับสิทธิ์พิเศษ"
@@ -552,32 +560,32 @@ export function PermissionsManagement() {
             emptyDrawerText="ไม่พบข้อมูลสมาชิกในระบบ"
           />
         ) : permissions.length === 0 ? (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <Key className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
-              <p className="text-muted-foreground">ยังไม่มีสิทธิ์ที่สร้างไว้</p>
-              <Button onClick={openCreateDialog} variant="outline" size="sm" className="mt-3 gap-1.5">
-                <Plus className="w-4 h-4" /> สร้างสิทธิ์แรก
-              </Button>
-            </CardContent>
-          </Card>
+          <AdminEmptyState
+            icon={Key}
+            title="ยังไม่มีสิทธิ์ที่สร้างไว้"
+            description="สร้างกลุ่มสิทธิ์กำหนดเองเพื่อระบุหน้าแอดมินที่สมาชิกสามารถเข้าถึงได้"
+            action={{ label: 'สร้างสิทธิ์แรก', onClick: openCreateDialog }}
+          />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {permissions.map(perm => {
               const members = assignedUsers.filter(a => a.permission_id === perm.id);
               const isExpanded = expandedPermId === perm.id;
               return (
-                <Card key={perm.id} className="relative overflow-hidden">
+                <div
+                  key={perm.id}
+                  className="relative overflow-hidden rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] shadow-xs"
+                >
                   <div className="absolute top-0 left-0 w-full h-1" style={{ backgroundColor: perm.color || '#6366f1' }} />
-                  <CardHeader className="pb-2 pt-4 px-4">
+                  <div className="pb-2 pt-4 px-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <CardTitle className="text-sm font-semibold truncate flex items-center gap-2">
+                        <h3 className="text-sm font-semibold text-[var(--admin-text-primary)] truncate flex items-center gap-2">
                           <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: perm.color || '#6366f1' }} />
                           {perm.name}
-                        </CardTitle>
+                        </h3>
                         {perm.description && (
-                          <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{perm.description}</p>
+                          <p className="text-xs text-[var(--admin-text-muted)] mt-1 line-clamp-2">{perm.description}</p>
                         )}
                       </div>
                       <DropdownMenu
@@ -601,13 +609,13 @@ export function PermissionsManagement() {
                         ]}
                       />
                     </div>
-                  </CardHeader>
-                  <CardContent className="px-4 pb-3 pt-0">
+                  </div>
+                  <div className="px-4 pb-3 pt-0">
                     <div className="flex flex-wrap gap-1 mb-3">
                       {perm.allowed_pages.map(pageId => {
                         const page = PAGE_OPTIONS.find(p => p.id === pageId);
                         return page ? (
-                          <Badge key={pageId} variant="outline" className="text-[10px] px-1.5">
+                          <Badge key={pageId} variant="outline" className="text-xs px-2 py-0.5 rounded-[var(--admin-radius-badge)]">
                             {page.label}
                           </Badge>
                         ) : null;
@@ -616,23 +624,23 @@ export function PermissionsManagement() {
 
                     {/* Assigned members preview */}
                     {members.length > 0 && (
-                      <div className="mb-3">
+                      <div className="mb-1">
                         <button
                           onClick={() => setExpandedPermId(isExpanded ? null : perm.id)}
-                          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors w-full"
+                          className="flex items-center gap-1.5 text-xs text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)] transition-colors w-full cursor-pointer"
                         >
                           <Users className="w-3.5 h-3.5" />
                           <span className="font-medium">{members.length} สมาชิก</span>
                           <div className="flex -space-x-1.5 ml-1">
                             {members.slice(0, 5).map(m => (
                               m.avatar_url ? (
-                                <img key={m.user_id} src={m.avatar_url} className="w-5 h-5 rounded-full border-2 border-background" alt="" />
+                                <img key={m.user_id} src={m.avatar_url} className="w-6 h-6 rounded-full border-2 border-[var(--admin-surface-card)]" alt="" />
                               ) : (
-                                <div key={m.user_id} className="w-5 h-5 rounded-full bg-muted border-2 border-background flex items-center justify-center text-[8px] text-muted-foreground"><User className="w-2.5 h-2.5" /></div>
+                                <div key={m.user_id} className="w-6 h-6 rounded-full bg-[var(--admin-surface-subtle)] border-2 border-[var(--admin-surface-card)] flex items-center justify-center text-xs text-[var(--admin-text-muted)]"><User className="w-3 h-3" /></div>
                               )
                             ))}
                             {members.length > 5 && (
-                              <div className="w-5 h-5 rounded-full bg-muted border-2 border-background flex items-center justify-center text-[8px] font-medium">
+                              <div className="w-6 h-6 rounded-full bg-[var(--admin-surface-subtle)] border-2 border-[var(--admin-surface-card)] flex items-center justify-center text-xs font-medium">
                                 +{members.length - 5}
                               </div>
                             )}
@@ -644,11 +652,11 @@ export function PermissionsManagement() {
                         {isExpanded && (
                           <div className="mt-2 space-y-1 max-h-40 overflow-y-auto">
                             {members.map(m => (
-                              <div key={m.user_id} className="flex items-center gap-2 py-1 px-1.5 rounded hover:bg-muted/50">
+                              <div key={m.user_id} className="flex items-center gap-2 py-1 px-1.5 rounded-[var(--admin-radius-control)] hover:bg-[var(--admin-surface-hover)]">
                                 {m.avatar_url ? (
-                                  <img src={m.avatar_url} className="w-5 h-5 rounded-full shrink-0" alt="" />
+                                  <img src={m.avatar_url} className="w-6 h-6 rounded-full shrink-0" alt="" />
                                 ) : (
-                                  <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center shrink-0 text-[10px] text-muted-foreground"><User className="w-2.5 h-2.5" /></div>
+                                  <div className="w-6 h-6 rounded-full bg-[var(--admin-surface-subtle)] flex items-center justify-center shrink-0 text-xs text-[var(--admin-text-muted)]"><User className="w-3 h-3" /></div>
                                 )}
                                 <span className="text-xs truncate">{m.username}</span>
                               </div>
@@ -658,10 +666,10 @@ export function PermissionsManagement() {
                       </div>
                     )}
                     {members.length === 0 && (
-                      <p className="text-[10px] text-muted-foreground">ยังไม่มีสมาชิก</p>
+                      <p className="text-xs text-[var(--admin-text-muted)]">ยังไม่มีสมาชิก</p>
                     )}
-                  </CardContent>
-                </Card>
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -670,24 +678,24 @@ export function PermissionsManagement() {
 
       {/* ─── Create/Edit Permission Dialog ─── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto rounded-[var(--admin-radius-modal)]">
           <DialogHeader>
             <DialogTitle>{editingPermission ? 'แก้ไขสิทธิ์' : 'สร้างสิทธิ์ใหม่'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
               <Label>ชื่อสิทธิ์ *</Label>
-              <Input value={formName} onChange={e => setFormName(e.target.value)} placeholder="เช่น Content Manager" className="mt-1" />
+              <Input value={formName} onChange={e => setFormName(e.target.value)} placeholder="เช่น Content Manager" className="mt-1 h-9 rounded-[var(--admin-radius-control)]" />
             </div>
             <div>
               <Label>คำอธิบาย</Label>
-              <Input value={formDescription} onChange={e => setFormDescription(e.target.value)} placeholder="รายละเอียดเพิ่มเติม..." className="mt-1" />
+              <Input value={formDescription} onChange={e => setFormDescription(e.target.value)} placeholder="รายละเอียดเพิ่มเติม..." className="mt-1 h-9 rounded-[var(--admin-radius-control)]" />
             </div>
             <div>
               <Label>สี</Label>
               <div className="flex items-center gap-2 mt-1">
-                <input type="color" value={formColor} onChange={e => setFormColor(e.target.value)} className="w-10 h-10 rounded cursor-pointer border-0" />
-                <Input value={formColor} onChange={e => setFormColor(e.target.value)} className="w-28 text-sm font-mono" />
+                <input type="color" value={formColor} onChange={e => setFormColor(e.target.value)} className="w-9 h-9 rounded-[var(--admin-radius-control)] cursor-pointer border-0" />
+                <Input value={formColor} onChange={e => setFormColor(e.target.value)} className="w-28 h-9 text-sm font-mono rounded-[var(--admin-radius-control)]" />
               </div>
             </div>
             <div>
@@ -695,7 +703,7 @@ export function PermissionsManagement() {
               <div className="mt-2 space-y-4">
                 {groups.map(group => (
                   <div key={group} className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider pl-1">{group}</p>
+                    <p className="text-xs font-bold text-[var(--admin-text-muted)] uppercase tracking-wider pl-1">{group}</p>
                     <div className="grid grid-cols-2 gap-2">
                       {PAGE_OPTIONS.filter(p => p.group === group).map(page => {
                         const isChecked = formPages.includes(page.id);
@@ -705,10 +713,10 @@ export function PermissionsManagement() {
                             type="button"
                             onClick={() => togglePage(page.id)}
                             className={cn(
-                              'flex items-center gap-2.5 p-2.5 rounded-xl border text-xs text-left transition-all hover:scale-[1.01]',
+                              'flex items-center gap-2.5 p-2.5 rounded-[var(--admin-radius-control)] border text-xs text-left transition-all cursor-pointer',
                               isChecked
-                                ? 'bg-primary/10 border-primary/50 text-primary font-semibold ring-1 ring-primary/10'
-                                : 'bg-card border-border/40 hover:bg-muted/40 text-muted-foreground'
+                                ? 'bg-[var(--admin-accent-soft)] border-[var(--admin-accent-primary)] text-[var(--admin-accent-primary)] font-semibold'
+                                : 'bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] hover:bg-[var(--admin-surface-hover)] text-[var(--admin-text-secondary)]'
                             )}
                           >
                             <Checkbox
@@ -727,8 +735,8 @@ export function PermissionsManagement() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)} className="rounded-xl">ยกเลิก</Button>
-            <Button onClick={handleSave} disabled={saving} className="rounded-xl">
+            <Button variant="outline" onClick={() => setDialogOpen(false)} className="h-9 rounded-[var(--admin-radius-control)]">ยกเลิก</Button>
+            <Button onClick={handleSave} disabled={saving} className="h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white">
               {saving ? 'กำลังบันทึก...' : editingPermission ? 'อัปเดต' : 'สร้าง'}
             </Button>
           </DialogFooter>
@@ -736,42 +744,36 @@ export function PermissionsManagement() {
       </Dialog>
 
       {/* ─── Delete Confirm ─── */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)}>
-        <AlertDialogContent className="rounded-2xl">
-          <AlertDialogHeader>
-            <AlertDialogTitle>ลบสิทธิ์ "{deleteTarget?.name}"?</AlertDialogTitle>
-            <AlertDialogDescription>
-              การดำเนินการนี้จะลบสิทธิ์และถอนออกจากผู้ใช้ทั้งหมดที่มีสิทธิ์นี้
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-xl">ยกเลิก</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-xl">
-              ลบ
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AdminConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title={`ลบสิทธิ์ "${deleteTarget?.name ?? ''}"?`}
+        description="การดำเนินการนี้จะลบสิทธิ์และถอนออกจากผู้ใช้ทั้งหมดที่มีสิทธิ์นี้"
+        confirmLabel="ลบ"
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        onConfirm={handleDelete}
+      />
 
       {/* ─── Assign Users Dialog ─── */}
       <Dialog open={assignDialogOpen} onOpenChange={setAssignDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl">
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto rounded-[var(--admin-radius-modal)]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Shield className="w-5 h-5 text-primary" />
+              <Shield className="w-5 h-5 text-[var(--admin-accent-primary)]" />
               จัดการสิทธิ์การเข้าถึง — {assignPermission?.name}
             </DialogTitle>
           </DialogHeader>
 
           {/* Simple Tab Toggles */}
-          <div className="flex border-b border-border/40 mb-3">
+          <div className="flex border-b border-[var(--admin-border-default)] mb-3">
             <button
               onClick={() => { setAssignTab('current'); setUserSearch(''); }}
               className={cn(
-                'flex-1 py-2 text-center text-xs font-semibold border-b-2 transition-all',
+                'flex-1 py-2 text-center text-xs font-semibold border-b-2 transition-all cursor-pointer',
                 assignTab === 'current'
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
+                  ? 'border-[var(--admin-accent-primary)] text-[var(--admin-accent-primary)]'
+                  : 'border-transparent text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]'
               )}
             >
               สมาชิกปัจจุบัน ({allUsers.filter(u => u.permissions.some(p => p.permission_id === assignPermission?.id)).length})
@@ -779,10 +781,10 @@ export function PermissionsManagement() {
             <button
               onClick={() => { setAssignTab('add'); setUserSearch(''); }}
               className={cn(
-                'flex-1 py-2 text-center text-xs font-semibold border-b-2 transition-all',
+                'flex-1 py-2 text-center text-xs font-semibold border-b-2 transition-all cursor-pointer',
                 assignTab === 'add'
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
+                  ? 'border-[var(--admin-accent-primary)] text-[var(--admin-accent-primary)]'
+                  : 'border-transparent text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]'
               )}
             >
               เพิ่มสมาชิกใหม่
@@ -790,10 +792,10 @@ export function PermissionsManagement() {
           </div>
 
           {/* Search bar */}
-          <SearchBar value={userSearch} onChange={setUserSearch} placeholder="ค้นหาตามชื่อ หรือ Discord ID..." />
+          <AdminSearch value={userSearch} onChange={setUserSearch} placeholder="ค้นหาตามชื่อ หรือ Discord ID..." />
 
           {loadingUsers ? (
-            <div className="text-center py-8 text-sm text-muted-foreground">กำลังโหลดรายชื่อผู้ใช้...</div>
+            <div className="text-center py-8 text-sm text-[var(--admin-text-muted)]">กำลังโหลดรายชื่อผู้ใช้...</div>
           ) : (
             <div className="max-h-[50vh] overflow-y-auto space-y-1.5 pt-2">
               {(() => {
@@ -805,7 +807,7 @@ export function PermissionsManagement() {
 
                 if (usersList.length === 0) {
                   return (
-                    <div className="text-center py-8 text-xs text-muted-foreground italic bg-muted/25 rounded-2xl border border-dashed border-border/40 p-4">
+                    <div className="text-center py-8 text-xs text-[var(--admin-text-muted)] bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-dashed border-[var(--admin-border-default)] p-4">
                       {isCurrent ? 'ยังไม่มีสมาชิกกลุ่มสิทธิ์นี้' : 'ไม่พบผู้ใช้ที่ต้องการเพิ่ม'}
                     </div>
                   );
@@ -814,27 +816,27 @@ export function PermissionsManagement() {
                 return usersList.map(u => (
                   <div
                     key={u.id}
-                    className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-border/40 bg-card hover:bg-muted/40 transition-all"
+                    className="flex items-center justify-between gap-3 p-2.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-hover)] transition-all"
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       {u.avatar_url ? (
                         <img src={u.avatar_url} className="w-8 h-8 rounded-full shrink-0 object-cover" alt="" />
                       ) : (
-                        <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0 text-sm text-muted-foreground"><User className="w-4 h-4" /></div>
+                        <div className="w-8 h-8 rounded-full bg-[var(--admin-surface-subtle)] flex items-center justify-center shrink-0 text-sm text-[var(--admin-text-muted)]"><User className="w-4 h-4" /></div>
                       )}
                       <div className="min-w-0">
-                        <span className="text-sm font-semibold truncate block text-foreground">{u.username}</span>
+                        <span className="text-sm font-semibold truncate block text-[var(--admin-text-primary)]">{u.username}</span>
                         
                         {/* Other assigned permissions badges */}
                         {u.permissions.filter(p => p.permission_id !== assignPermission?.id).length > 0 && (
-                          <div className="flex flex-wrap gap-0.5 mt-0.5">
+                          <div className="flex flex-wrap gap-1 mt-0.5">
                             {u.permissions.filter(p => p.permission_id !== assignPermission?.id).map(p => {
                               const permData = permissions.find(pp => pp.id === p.permission_id);
                               return (
                                 <Badge
                                   key={p.permission_id}
                                   variant="secondary"
-                                  className="text-[9px] px-1 py-0 h-4 rounded"
+                                  className="text-xs px-1.5 py-0 rounded-[var(--admin-radius-badge)]"
                                   style={permData?.color ? { backgroundColor: `${permData.color}15`, color: permData.color, borderColor: `${permData.color}30` } : {}}
                                 >
                                   {p.permission_name}
@@ -849,7 +851,7 @@ export function PermissionsManagement() {
                     <Button
                       variant={isCurrent ? 'destructive' : 'default'}
                       size="sm"
-                      className="h-8 px-3 text-xs gap-1 shrink-0 rounded-xl"
+                      className="h-8 px-3 text-xs gap-1 shrink-0 rounded-[var(--admin-radius-control)]"
                       onClick={() => toggleUserPermission(u.id, assignPermission!.id, isCurrent)}
                     >
                       {isCurrent ? (
@@ -867,16 +869,16 @@ export function PermissionsManagement() {
       </Dialog>
       {/* Quick Member Permissions Dialog */}
       <Dialog open={!!userQuickDialogUser} onOpenChange={open => { if (!open) setUserQuickDialogUser(null); }}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Key className="w-4 h-4 text-primary" />
+              <Key className="w-4 h-4 text-[var(--admin-accent-primary)]" />
               จัดการสิทธิ์ — {userQuickDialogUser?.username}
             </DialogTitle>
           </DialogHeader>
           <div className="py-2">
             {permissions.length === 0 ? (
-              <p className="text-xs text-muted-foreground">ยังไม่มีสิทธิ์กำหนดเองในระบบ</p>
+              <p className="text-xs text-[var(--admin-text-muted)]">ยังไม่มีสิทธิ์กำหนดเองในระบบ</p>
             ) : (
               <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                 {permissions.map(perm => {
@@ -884,14 +886,14 @@ export function PermissionsManagement() {
                   return (
                     <label
                       key={perm.id}
-                      className="flex items-center justify-between p-2.5 rounded-xl border border-border/50 hover:bg-muted/40 cursor-pointer transition-colors"
+                      className="flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)] hover:bg-[var(--admin-surface-hover)] cursor-pointer transition-colors"
                     >
                       <div className="flex items-center gap-2.5 min-w-0 pr-2">
                         <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: perm.color || '#f59e0b' }} />
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-foreground truncate">{perm.name}</p>
+                          <p className="text-xs font-semibold text-[var(--admin-text-primary)] truncate">{perm.name}</p>
                           {perm.description && (
-                            <p className="text-[10px] text-muted-foreground truncate">{perm.description}</p>
+                            <p className="text-xs text-[var(--admin-text-muted)] truncate">{perm.description}</p>
                           )}
                         </div>
                       </div>
@@ -910,10 +912,10 @@ export function PermissionsManagement() {
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setUserQuickDialogUser(null)}>
+            <Button variant="outline" size="sm" onClick={() => setUserQuickDialogUser(null)} className="h-8 rounded-[var(--admin-radius-control)]">
               ยกเลิก
             </Button>
-            <Button size="sm" onClick={handleSaveUserQuickPerms} disabled={savingUserQuick}>
+            <Button size="sm" onClick={handleSaveUserQuickPerms} disabled={savingUserQuick} className="h-8 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white">
               {savingUserQuick ? 'กำลังบันทึก...' : 'บันทึก'}
             </Button>
           </DialogFooter>
@@ -922,24 +924,24 @@ export function PermissionsManagement() {
 
       {/* ─── Search & Assign Member Modal ─── */}
       <Dialog open={assignMemberModalOpen} onOpenChange={setAssignMemberModalOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-hidden flex flex-col rounded-3xl p-6 bg-[#FAF6F0] dark:bg-[#181412] border border-[#EAD8C8] dark:border-[#2D2420] shadow-2xl">
-          <DialogHeader className="pb-3 border-b border-[#EAD8C8]/60 dark:border-[#2D2420]">
-            <DialogTitle className="text-base font-bold text-[#8C6239] dark:text-[#EAD8C8] flex items-center gap-2">
-              <UserPlus className="w-5 h-5 text-amber-500" /> มอบหมายสิทธิ์ให้สมาชิก
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-hidden flex flex-col rounded-[var(--admin-radius-modal)] p-6 bg-[var(--admin-surface-section)] border border-[var(--admin-border-default)] shadow-2xl">
+          <DialogHeader className="pb-3 border-b border-[var(--admin-border-default)]">
+            <DialogTitle className="text-base font-bold text-[var(--admin-text-primary)] flex items-center gap-2">
+              <UserPlus className="w-5 h-5 text-[var(--admin-accent-primary)]" /> มอบหมายสิทธิ์ให้สมาชิก
             </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground mt-1">
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)] mt-1">
               ค้นหาสมาชิกจากชื่อ หรือ Discord ID เพื่อเลือกมอบหมายหรือปรับเปลี่ยนสิทธิ์
             </DialogDescription>
           </DialogHeader>
 
           {/* Search Bar */}
           <div className="relative my-3">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--admin-text-muted)] w-4 h-4" />
             <Input
               placeholder="ค้นหาด้วยชื่อผู้ใช้, @discord หรือ Discord ID..."
               value={memberSearchTerm}
               onChange={e => setMemberSearchTerm(e.target.value)}
-              className="h-10 pl-10 pr-4 rounded-xl border-[#EAD8C8] dark:border-[#2D2420] bg-white dark:bg-[#14100E] text-xs"
+              className="h-9 pl-10 pr-4 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-xs"
               autoFocus
             />
           </div>
@@ -947,7 +949,7 @@ export function PermissionsManagement() {
           {/* Members Results List */}
           <div className="flex-1 overflow-y-auto space-y-2 pr-1 max-h-[50vh] [scrollbar-width:thin]">
             {searchedMembersForAssignment.length === 0 ? (
-              <div className="py-12 text-center text-xs text-muted-foreground border border-dashed border-[#EAD8C8] dark:border-[#2D2420] rounded-2xl">
+              <div className="py-12 text-center text-xs text-[var(--admin-text-muted)] border border-dashed border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)]">
                 ไม่พบสมาชิกที่ตรงกับ "{memberSearchTerm}"
               </div>
             ) : (
@@ -960,7 +962,7 @@ export function PermissionsManagement() {
                 return (
                   <div
                     key={p.id}
-                    className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-[#EAD8C8]/80 dark:border-[#2D2420] bg-white dark:bg-[#15110E] hover:border-amber-500/40 hover:bg-amber-500/5 transition-all cursor-pointer"
+                    className="flex items-center justify-between gap-3 p-3 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:border-[var(--admin-accent-primary)] hover:bg-[var(--admin-surface-hover)] transition-all cursor-pointer"
                     onClick={() => {
                       setAssignMemberModalOpen(false);
                       openUserQuickPermDialog(p, userPerms.map(up => up.id));
@@ -969,26 +971,26 @@ export function PermissionsManagement() {
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="relative shrink-0">
                         {p.avatar_url ? (
-                          <img src={p.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover ring-1 ring-border" />
+                          <img src={p.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover ring-1 ring-[var(--admin-border-default)]" />
                         ) : (
-                          <div className="w-9 h-9 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-xs">
+                          <div className="w-9 h-9 rounded-full bg-[var(--admin-accent-soft)] text-[var(--admin-accent-primary)] flex items-center justify-center font-bold text-xs">
                             {(p.username || 'U').slice(0, 2).toUpperCase()}
                           </div>
                         )}
                         {userPerms.length > 0 && (
-                          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-background" />
+                          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--admin-surface-card)]" />
                         )}
                       </div>
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-bold text-foreground truncate">{p.username}</span>
+                          <span className="text-xs font-bold text-[var(--admin-text-primary)] truncate">{p.username}</span>
                           {p.discord_username && (
-                            <span className="text-[10px] text-muted-foreground truncate">@{p.discord_username}</span>
+                            <span className="text-xs text-[var(--admin-text-muted)] truncate">@{p.discord_username}</span>
                           )}
                         </div>
                         <div className="flex items-center gap-1 mt-0.5">
-                          <span className="text-[10px] text-muted-foreground font-mono truncate">{p.discord_id || p.id}</span>
+                          <span className="text-xs text-[var(--admin-text-muted)] font-mono truncate">{p.discord_id || p.id}</span>
                         </div>
 
                         {/* Current Permissions Tags */}
@@ -998,7 +1000,7 @@ export function PermissionsManagement() {
                               <Badge
                                 key={up.id}
                                 variant="outline"
-                                className="text-[9px] px-1.5 py-0 rounded-md font-semibold"
+                                className="text-xs px-1.5 py-0 rounded-[var(--admin-radius-badge)] font-semibold"
                                 style={{
                                   backgroundColor: `${up.color || '#f59e0b'}15`,
                                   color: up.color || '#f59e0b',
@@ -1010,7 +1012,7 @@ export function PermissionsManagement() {
                             ))}
                           </div>
                         ) : (
-                          <p className="text-[10px] text-muted-foreground mt-0.5">ยังไม่มีสิทธิ์พิเศษ</p>
+                          <p className="text-xs text-[var(--admin-text-muted)] mt-0.5">ยังไม่มีสิทธิ์พิเศษ</p>
                         )}
                       </div>
                     </div>
@@ -1018,14 +1020,14 @@ export function PermissionsManagement() {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-8 px-3 rounded-xl text-xs font-semibold gap-1 shrink-0 border-amber-500/30 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 cursor-pointer"
+                      className="h-8 px-3 rounded-[var(--admin-radius-control)] text-xs font-semibold gap-1 shrink-0 border-[var(--admin-status-warning-border)] text-[var(--admin-status-warning-text)] hover:bg-[var(--admin-status-warning-bg)] cursor-pointer"
                       onClick={(e) => {
                         e.stopPropagation();
                         setAssignMemberModalOpen(false);
                         openUserQuickPermDialog(p, userPerms.map(up => up.id));
                       }}
                     >
-                      <Key className="w-3.5 h-3.5 text-amber-500" />
+                      <Key className="w-3.5 h-3.5" />
                       {userPerms.length > 0 ? 'ปรับสิทธิ์' : 'มอบสิทธิ์'}
                     </Button>
                   </div>
@@ -1034,12 +1036,12 @@ export function PermissionsManagement() {
             )}
           </div>
 
-          <DialogFooter className="pt-3 border-t border-[#EAD8C8]/60 dark:border-[#2D2420]">
+          <DialogFooter className="pt-3 border-t border-[var(--admin-border-default)]">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setAssignMemberModalOpen(false)}
-              className="rounded-xl text-xs cursor-pointer"
+              className="h-8 rounded-[var(--admin-radius-control)] text-xs cursor-pointer"
             >
               ปิดหน้าต่าง
             </Button>

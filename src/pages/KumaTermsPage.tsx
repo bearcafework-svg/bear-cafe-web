@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth-context';
 import { PolicyNavTabs } from '@/components/bear-cafe/PolicyNavTabs';
 import { CozyPageFooter } from '@/components/bear-cafe/CozyPageFooter';
+import { t } from '@/content';
 import {
   FileText,
   ShieldAlert,
@@ -42,56 +43,56 @@ interface TocItem {
 const TOC_SECTIONS: TocItem[] = [
   {
     id: 'intro',
-    title: 'บทนำและการยอมรับข้อกำหนด',
-    shortTitle: 'บทนำ',
+    title: t('legal.kumaTerms.toc0'),
+    shortTitle: t('legal.kumaTerms.toc0Short'),
     icon: HeartHandshake,
   },
   {
     id: 'section-1',
-    title: '1. ข้อมูลทั่วไปและลักษณะการให้บริการ',
-    shortTitle: '1. ข้อมูลทั่วไป',
+    title: t('legal.kumaTerms.toc1'),
+    shortTitle: t('legal.kumaTerms.toc1Short'),
     icon: Server,
   },
   {
     id: 'section-2',
-    title: '2. สิทธิ์ที่จำเป็นสำหรับการทำงาน (Permissions & Intents)',
-    shortTitle: '2. สิทธิ์และ Intents',
+    title: t('legal.kumaTerms.toc2'),
+    shortTitle: t('legal.kumaTerms.toc2Short'),
     icon: Radio,
   },
   {
     id: 'section-3',
-    title: '3. แผนการใช้งาน (Standard & Premium)',
-    shortTitle: '3. แผนการใช้งาน',
+    title: t('legal.kumaTerms.toc3'),
+    shortTitle: t('legal.kumaTerms.toc3Short'),
     icon: Layers,
   },
   {
     id: 'section-4',
-    title: '4. แต้มเสมือนจริงและของรางวัล',
-    shortTitle: '4. แต้มและรางวัล',
+    title: t('legal.kumaTerms.toc4'),
+    shortTitle: t('legal.kumaTerms.toc4Short'),
     icon: Coins,
   },
   {
     id: 'section-5',
-    title: '5. ข้อกำหนดการใช้งานที่ยอมรับได้และมาตรการลงโทษ',
-    shortTitle: '5. ข้อห้าม & บทลงโทษ',
+    title: t('legal.kumaTerms.toc5'),
+    shortTitle: t('legal.kumaTerms.toc5Short'),
     icon: AlertTriangle,
   },
   {
     id: 'section-6',
-    title: '6. ความพร้อมให้บริการและข้อจำกัดความรับผิด',
-    shortTitle: '6. ขอบเขตความรับผิด',
+    title: t('legal.kumaTerms.toc6'),
+    shortTitle: t('legal.kumaTerms.toc6Short'),
     icon: ShieldAlert,
   },
   {
     id: 'section-7',
-    title: '7. การเปลี่ยนแปลงบริการและข้อกำหนด',
-    shortTitle: '7. การเปลี่ยนแปลงข้อกำหนด',
+    title: t('legal.kumaTerms.toc7'),
+    shortTitle: t('legal.kumaTerms.toc7Short'),
     icon: Clock,
   },
   {
     id: 'section-8',
-    title: '8. ช่องทางติดต่อทีมงาน',
-    shortTitle: '8. ติดต่อเรา',
+    title: t('legal.kumaTerms.toc8'),
+    shortTitle: t('legal.kumaTerms.toc8Short'),
     icon: Mail,
   },
   {
@@ -160,9 +161,9 @@ export default function KumaTermsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors selection:bg-amber-500/30 selection:text-foreground flex flex-col font-sans">
-      {/* Top Header */}
-      <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-card/85 border-b border-border shadow-xs">
+    <div className="min-h-screen cafe-paper-bg text-foreground transition-colors selection:bg-amber-500/30 selection:text-foreground flex flex-col font-sans">
+      {/* Top Header - Cozy Café Paper Bar */}
+      <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[hsl(var(--cafe-paper-card))]/92 border-b border-dashed border-[hsl(var(--cafe-ink-soft))]">
         <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div
             onClick={() => navigate('/')}
@@ -172,11 +173,11 @@ export default function KumaTermsPage() {
               <BearLogo size="sm" noFloat />
             </div>
             <div>
-              <span className="font-semibold text-base sm:text-lg text-foreground tracking-tight flex items-center gap-1.5">
+              <span className="font-semibold text-base sm:text-lg text-foreground tracking-tight flex items-center gap-2">
                 Bear Café
-                <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-honey/15 text-bear-brown dark:text-honey border border-honey/25 inline-flex items-center gap-1">
-                  <Bot className="w-3 h-3 text-honey" />
-                  Kuma Bot
+                <span className="cafe-receipt-label font-semibold px-2.5 py-0.5 rounded-full cafe-kraft-surface text-foreground/80 inline-flex items-center gap-1">
+                  <Bot className="w-3 h-3 text-primary" />
+                  KUMA BOT
                 </span>
               </span>
             </div>
@@ -188,10 +189,10 @@ export default function KumaTermsPage() {
               variant="outline"
               size="sm"
               onClick={() => navigate(isAuthenticated ? '/' : '/login')}
-              className="rounded-xl border-border hover:bg-secondary text-xs sm:text-sm font-medium bg-card"
+              className="rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))] text-foreground text-xs sm:text-sm font-medium px-3.5"
             >
               <ArrowLeft className="w-4 h-4 mr-1.5" />
-              {isAuthenticated ? 'กลับหน้าหลัก' : 'เข้าสู่ระบบ'}
+              {isAuthenticated ? t('legal.common.backHome') : t('legal.common.login')}
             </Button>
           </div>
         </div>
@@ -204,7 +205,7 @@ export default function KumaTermsPage() {
           initial={{ opacity: 0.92, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="relative h-[200px] sm:h-[230px] lg:h-[250px] overflow-hidden rounded-2xl bg-cover bg-center bg-no-repeat sm:rounded-3xl shadow-sm"
+          className="relative h-[200px] sm:h-[230px] lg:h-[250px] overflow-hidden rounded-2xl bg-cover bg-center bg-no-repeat sm:rounded-3xl border-[1.5px] border-[hsl(var(--cafe-ink-soft))] shadow-[4px_4px_0_0_var(--cafe-shadow-ink)]"
           style={{
             backgroundImage:
               "linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.65) 50%, rgba(0,0,0,0.45) 100%), url('/banner/welcome_banner.jpg')",

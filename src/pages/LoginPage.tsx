@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Shield, Users, MessageCircle, Mic, ExternalLink, UserX } from 'lucide-react';
 import { TurnstileWidget, TurnstileHandle } from '@/components/security/TurnstileWidget';
 import { toast } from 'sonner';
+import { t } from '@/content';
 
 const LoginPage = forwardRef<HTMLDivElement, object>((_, ref) => {
   const { login, isLoading } = useAuth();
@@ -58,15 +59,15 @@ const handleLogin = async () => {
     console.error('[Login] Error:', error);
     setIsLoginClicked(false);
     turnstileRef.current?.reset();
-    toast.error('ไม่สามารถติดต่อระบบยืนยันตัวตนได้ กรุณาลองใหม่อีกครั้ง');
+    toast.error(t('login.errorAuth'));
   }
 };
 
   const features = [
-    { icon: Users, label: 'หาเพื่อนคุย', desc: 'เชื่อมต่อกับสมาชิกในชุมชน' },
-    { icon: MessageCircle, label: 'ผู้รับฟัง', desc: 'มีคนพร้อมรับฟังเสมอ' },
-    { icon: Mic, label: 'ลงห้องเสียง', desc: 'เข้าร่วม Voice Channel ด้วยกัน' },
-    { icon: Shield, label: 'ปลอดภัย', desc: 'ระบบที่ดูแลความปลอดภัย' },
+    { icon: Users, label: t('login.features.findFriendsLabel'), desc: t('login.features.findFriendsDesc') },
+    { icon: MessageCircle, label: t('login.features.listenerLabel'), desc: t('login.features.listenerDesc') },
+    { icon: Mic, label: t('login.features.voiceLabel'), desc: t('login.features.voiceDesc') },
+    { icon: Shield, label: t('login.features.safeLabel'), desc: t('login.features.safeDesc') },
   ];
 
   // Show loading state while redirecting to Discord
@@ -84,7 +85,7 @@ const handleLogin = async () => {
             <svg className="w-5 h-5 text-[#5865F2]" viewBox="0 0 24 24" fill="currentColor">
               <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
             </svg>
-            <span className="text-lg">กำลังเชื่อมต่อกับ Discord...</span>
+            <span className="text-lg">{t('login.connectingDiscord')}</span>
           </div>
           <div className="flex items-center justify-center gap-1.5">
             <div className="w-2 h-2 rounded-full bg-primary animate-pulse" style={{ animationDelay: '0ms' }} />
@@ -113,10 +114,10 @@ const handleLogin = async () => {
           
           <CardHeader className="text-center px-6 sm:px-10 pb-4 pt-0">
             <CardTitle className="font-display text-2xl sm:text-4xl text-foreground animate-fade-in" style={{ animationDelay: '100ms' }}>
-              ยินดีต้อนรับ
+              {t('login.title')}
             </CardTitle>
             <CardDescription className="text-sm sm:text-lg mt-2 animate-fade-in" style={{ animationDelay: '150ms' }}>
-              เข้าสู่ระบบเพื่อเริ่มหาเพื่อนใหม่
+              {t('login.subtitle')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-7 px-6 sm:px-10 pt-3 pb-10">
@@ -149,11 +150,10 @@ const handleLogin = async () => {
                     </div>
                     <div className="min-w-0">
                       <p className="font-semibold text-sm text-amber-800 dark:text-amber-300 leading-snug">
-                        ยังไม่ได้เป็นสมาชิก Discord Server
+                        {t('login.notMember.title')}
                       </p>
                       <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5 leading-snug">
-                        กรุณา Join Discord Server ของเราก่อนเพื่อเข้าใช้งาน
-                        แล้วกลับมากด Login ใหม่ได้เลย
+                        {t('login.notMember.desc')}
                       </p>
                     </div>
                   </div>
@@ -180,19 +180,19 @@ const handleLogin = async () => {
                 >
                   <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
                 </svg>
-                เข้าสู่ระบบด้วย Discord
+                {t('login.discordButton')}
               </Button>
             </div>
             <TurnstileWidget ref={turnstileRef} siteKey={siteKey} action="login" />
 
             {/* Notice */}
             <p className="text-xs sm:text-sm text-center text-muted-foreground animate-fade-in" style={{ animationDelay: '450ms' }}>
-              เมื่อเข้าสู่ระบบ แสดงว่าคุณยอมรับ
+              {t('login.termsNoticePrefix')}
               <Link 
                 to="/terms" 
                 className="text-primary hover:underline transition-colors duration-200 font-medium"
-              > ข้อตกลงและกฎชุมชน </Link>
-              ของเรา
+              >{t('login.termsNoticeLink')}</Link>
+              {t('login.termsNoticeSuffix')}
             </p>
           </CardContent>
         </Card>

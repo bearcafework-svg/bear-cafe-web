@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Athiti:wght@200;300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Athiti:wght@200;300;400;500;600;700&family=Caveat:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -90,6 +90,16 @@
     --brown-d: 40 15% 90%;
     --sand-l: 25 12% 63%;
     --sand-d: 35 15% 55%;
+
+    /* Cozy Doodle & Tactile Paper Tokens (Light) */
+    --cafe-paper: 40 33% 95%;
+    --cafe-paper-card: 38 45% 98%;
+    --cafe-ink: 25 28% 18%;
+    --cafe-ink-soft: 28 24% 76%;
+    --cafe-kraft: 38 28% 90%;
+    --cafe-note: 50 92% 90%;
+    --cafe-dot: rgba(58, 43, 33, 0.085);
+    --cafe-shadow-ink: rgba(58, 43, 33, 0.14);
   }
 
   .dark {
@@ -159,6 +169,16 @@
     --blush: 350 38% 38%;
     --mint: 165 32% 38%;
     --lavender: 270 32% 42%;
+
+    /* Cozy Doodle & Tactile Paper Tokens (Dark) */
+    --cafe-paper: 20 14% 8%;
+    --cafe-paper-card: 20 14% 11%;
+    --cafe-ink: 36 32% 88%;
+    --cafe-ink-soft: 24 14% 24%;
+    --cafe-kraft: 24 16% 16%;
+    --cafe-note: 38 35% 17%;
+    --cafe-dot: rgba(234, 224, 210, 0.065);
+    --cafe-shadow-ink: rgba(0, 0, 0, 0.55);
   }
 }
 
@@ -204,53 +224,6 @@
     @apply bear-card cursor-pointer hover:border-primary/30 hover:scale-[1.02] transition-all duration-300;
   }
 
-  /* Admin panel card — subtle hover, consistent radius */
-  .admin-card {
-    @apply rounded-xl border border-border/60 bg-card shadow-sm
-           hover:shadow-md hover:border-border/80 hover:scale-[1.005] hover:brightness-[1.02]
-           active:scale-[0.998] active:brightness-100
-           transition-all duration-200 ease-out;
-  }
-
-  /* Admin section header */
-  .admin-section-header {
-    @apply flex items-center justify-between gap-3 pb-3 mb-4 border-b border-border/40;
-  }
-
-  /* Admin action button — consistent height + lift */
-  .admin-btn {
-    @apply h-9 px-3 rounded-lg text-sm font-medium
-           transition-all duration-200 ease-out
-           hover:-translate-y-px hover:shadow-sm
-           active:translate-y-0 active:shadow-none;
-  }
-
-  /* Clickable table row — soft highlight */
-  .admin-row-clickable {
-    @apply cursor-pointer
-           hover:bg-muted/30
-           active:bg-muted/50
-           transition-colors duration-150 ease-out;
-  }
-
-  /* Selected / active row */
-  .admin-row-selected {
-    @apply bg-primary/5 border-l-2 border-l-primary/40;
-  }
-
-  /* Loading skeleton pulse */
-  .admin-skeleton {
-    @apply rounded-lg bg-muted/40 animate-pulse;
-  }
-
-  /* Icon — soft opacity */
-  .admin-icon {
-    @apply opacity-80 transition-opacity duration-150;
-  }
-  .admin-icon:hover {
-    @apply opacity-100;
-  }
-
   /* Bear Button Glow */
   .bear-glow {
     @apply relative overflow-hidden;
@@ -290,48 +263,6 @@
   /* Bear paw cursor hint */
   .bear-paw {
     @apply cursor-pointer transition-transform hover:scale-110 active:scale-95;
-  }
-
-  /* ─── Cozy Admin UI Overrides ─── */
-  /* Cozy Admin Card */
-  .admin-card {
-    @apply rounded-2xl border border-border/75 bg-card shadow-sm hover:shadow-md hover:scale-[1.002] transition-all duration-200 !important;
-  }
-
-  /* Cozy Table Styles */
-  table {
-    @apply w-full border-collapse text-left !important;
-  }
-
-  table thead tr {
-    @apply bg-secondary/50 text-foreground font-semibold border-b border-border/40 !important;
-  }
-
-  table thead th {
-    @apply py-3 px-4 text-xs font-semibold tracking-wider text-muted-foreground uppercase first:rounded-l-2xl last:rounded-r-2xl !important;
-  }
-
-  table tbody tr {
-    @apply hover:bg-muted/30 transition-colors border-b border-border/30 last:border-b-0 !important;
-  }
-
-  table tbody td {
-    @apply py-3.5 px-4 text-sm align-middle !important;
-  }
-
-  /* Cozy Form Inputs, Dropdowns, and Textareas */
-  input[type="text"], input[type="number"], input[type="date"], input[type="datetime-local"], textarea, select {
-    @apply rounded-xl border border-border/80 bg-background/50 px-3 py-2 text-sm focus-visible:ring-primary/20 focus-visible:border-primary/40 transition-all;
-  }
-
-  /* Cozy select dropdown overrides */
-  select {
-    @apply pr-8 rounded-xl !important;
-  }
-
-  /* Cozy dialog content rounded corners */
-  [role="dialog"] {
-    @apply rounded-2xl !important;
   }
 }
 
@@ -777,38 +708,106 @@ body[data-scroll-locked] {
 @keyframes rainbow-border-glow-kf {
   0% {
     border-color: #ff4b4b;
-    box-shadow: 0 0 16px -2px rgba(255, 75, 75, 0.45);
   }
   17% {
     border-color: #ff9800;
-    box-shadow: 0 0 16px -2px rgba(255, 152, 0, 0.45);
   }
   33% {
     border-color: #ffeb3b;
-    box-shadow: 0 0 16px -2px rgba(255, 235, 59, 0.45);
   }
   50% {
     border-color: #4caf50;
-    box-shadow: 0 0 16px -2px rgba(76, 175, 80, 0.45);
   }
   67% {
     border-color: #00bcd4;
-    box-shadow: 0 0 16px -2px rgba(0, 188, 212, 0.45);
   }
   83% {
     border-color: #9c27b0;
-    box-shadow: 0 0 16px -2px rgba(156, 39, 176, 0.45);
   }
   100% {
     border-color: #ff4b4b;
-    box-shadow: 0 0 16px -2px rgba(255, 75, 75, 0.45);
   }
 }
 
 .rainbow-border-glow {
   border-width: 2px !important;
   border-style: solid !important;
+  box-shadow: 0 0 14px -2px rgba(255, 120, 60, 0.4) !important;
   animation: rainbow-border-glow-kf 4s linear infinite !important;
+  will-change: border-color;
 }
+
+@keyframes spotlight-progress {
+  0%   { width: 0%; }
+  100% { width: 100%; }
+}
+
+/* ─── Cozy Doodle & Tactile Café Foundation (Step 1) ──────────────────────── */
+.cafe-paper-bg {
+  background-color: hsl(var(--cafe-paper));
+  background-image:
+    radial-gradient(var(--cafe-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.cafe-doodle-card {
+  background-color: hsl(var(--cafe-paper-card));
+  border: 1.5px solid hsl(var(--cafe-ink-soft));
+  box-shadow: 3px 3px 0 0 var(--cafe-shadow-ink);
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.cafe-doodle-card:hover {
+  border-color: hsl(var(--primary) / 0.55);
+  box-shadow: 5px 5px 0 0 var(--cafe-shadow-ink);
+  transform: translate(-1px, -2px);
+}
+
+.cafe-sticker-btn {
+  border: 1.5px solid hsl(var(--cafe-ink) / 0.25);
+  box-shadow: 2.5px 2.5px 0 0 var(--cafe-shadow-ink);
+  transition: transform 140ms ease, box-shadow 140ms ease, background-color 150ms ease;
+}
+
+.cafe-sticker-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3.5px 3.5px 0 0 var(--cafe-shadow-ink);
+}
+
+.cafe-sticker-btn:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 0.5px 0.5px 0 0 var(--cafe-shadow-ink);
+}
+
+.cafe-kraft-surface {
+  background-color: hsl(var(--cafe-kraft));
+  border: 1px dashed hsl(var(--cafe-ink-soft));
+}
+
+.cafe-note-surface {
+  background-color: hsl(var(--cafe-note));
+  border: 1px solid hsl(var(--cafe-ink-soft));
+  box-shadow: 2px 3px 0 0 var(--cafe-shadow-ink);
+}
+
+.cafe-receipt-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.cafe-dotted-leader {
+  flex: 1 1 auto;
+  border-bottom: 1.5px dotted hsl(var(--cafe-ink-soft));
+  margin: 0 0.5rem;
+  transform: translateY(-3px);
+}
+
+.font-handwriting {
+  font-family: 'Caveat', 'Athiti', cursive;
+}
+
+
 
 

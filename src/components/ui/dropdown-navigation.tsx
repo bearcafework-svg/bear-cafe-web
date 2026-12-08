@@ -80,7 +80,7 @@ export function DropdownNavigation({
       className={cn('relative z-40', className)}
     >
       {/* Top Navbar Row */}
-      <nav className="flex items-center gap-1 p-1.5 rounded-2xl bg-white/75 dark:bg-[#15110E]/80 backdrop-blur-xl border border-amber-950/10 dark:border-[#2C221D]/80 shadow-sm">
+      <nav className="flex items-center gap-1 p-1.5 rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] shadow-xs">
         {navItems.map((item) => {
           const hasSub = Boolean(item.subMenus && item.subMenus.length > 0);
           const isOpen = openNavId === item.id;
@@ -108,12 +108,12 @@ export function DropdownNavigation({
                   }
                 }}
                 className={cn(
-                  'flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200 select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40',
+                  'flex items-center gap-1.5 px-3.5 py-1.5 rounded-[var(--admin-radius-control)] text-xs sm:text-sm font-medium transition-all duration-200 select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-accent-amber)]',
                   isOpen
-                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 font-semibold'
+                    ? 'bg-[var(--admin-accent-amber-soft)] text-[var(--admin-accent-amber)] font-semibold'
                     : isItemActive
-                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold'
-                    : 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-500/10'
+                    ? 'bg-[var(--admin-accent-amber-soft)] text-[var(--admin-accent-amber)] font-semibold'
+                    : 'text-[var(--admin-text-body)] hover:text-[var(--admin-text-heading)] hover:bg-[var(--admin-surface-subtle)]'
                 )}
               >
                 <span>{item.label}</span>
@@ -121,7 +121,7 @@ export function DropdownNavigation({
                   <ChevronDown
                     className={cn(
                       'w-3.5 h-3.5 transition-transform duration-200 opacity-60',
-                      isOpen && 'rotate-180 opacity-100 text-amber-500'
+                      isOpen && 'rotate-180 opacity-100 text-[var(--admin-accent-amber)]'
                     )}
                   />
                 )}
@@ -142,7 +142,7 @@ export function DropdownNavigation({
             onMouseEnter={() => {
               if (timeoutRef.current) clearTimeout(timeoutRef.current);
             }}
-            className="absolute left-0 top-full mt-2 w-max max-w-[92vw] min-w-[300px] sm:min-w-[560px] lg:min-w-[640px] rounded-3xl bg-white/95 dark:bg-[#16120E]/95 backdrop-blur-2xl border border-amber-950/10 dark:border-[#2C221D] shadow-2xl shadow-black/20 p-4 sm:p-5 overflow-hidden z-50"
+            className="absolute left-0 top-full mt-2 w-max max-w-[92vw] min-w-[300px] sm:min-w-[560px] lg:min-w-[640px] rounded-[var(--admin-radius-section)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] shadow-2xl p-4 sm:p-5 overflow-hidden z-50"
           >
             <div
               className={cn(
@@ -156,8 +156,8 @@ export function DropdownNavigation({
             >
               {currentOpenItem.subMenus.map((subMenu, idx) => (
                 <div key={idx} className="space-y-2">
-                  <div className="flex items-center gap-2 px-2 pb-1 border-b border-stone-200/60 dark:border-[#2C221D]/60">
-                    <span className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  <div className="flex items-center gap-2 px-2 pb-1 border-b border-[var(--admin-border-subtle)]">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--admin-accent-amber)]">
                       {subMenu.title}
                     </span>
                   </div>
@@ -182,18 +182,18 @@ export function DropdownNavigation({
                             }
                           }}
                           className={cn(
-                            'w-full flex items-start gap-3 p-2.5 rounded-2xl text-left transition-all group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 focus-visible:bg-amber-500/10',
+                            'w-full flex items-start gap-3 p-2.5 rounded-[var(--admin-radius-card)] text-left transition-all group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-accent-amber)] focus-visible:bg-[var(--admin-accent-amber-soft)]',
                             isSubActive
-                              ? 'bg-amber-500/15 border border-amber-500/30 text-stone-900 dark:text-white'
-                              : 'hover:bg-amber-500/10 dark:hover:bg-amber-500/10 border border-transparent'
+                              ? 'bg-[var(--admin-accent-amber-soft)] border border-[var(--admin-status-warning-border)] text-[var(--admin-text-heading)]'
+                              : 'hover:bg-[var(--admin-surface-subtle)] border border-transparent text-[var(--admin-text-body)]'
                           )}
                         >
                           <div
                             className={cn(
-                              'w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors',
+                              'w-8 h-8 rounded-[var(--admin-radius-control)] flex items-center justify-center shrink-0 transition-colors',
                               isSubActive
-                                ? 'bg-amber-500 text-stone-950 font-bold shadow-md shadow-amber-500/20'
-                                : 'bg-stone-500/10 dark:bg-stone-800/60 text-stone-600 dark:text-stone-300 group-hover:bg-amber-500/20 group-hover:text-amber-500'
+                                ? 'bg-[var(--admin-accent-amber)] text-white font-bold shadow-xs'
+                                : 'bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)] group-hover:bg-[var(--admin-accent-amber-soft)] group-hover:text-[var(--admin-accent-amber)]'
                             )}
                           >
                             <Icon className="w-4 h-4" />
@@ -205,17 +205,17 @@ export function DropdownNavigation({
                                 className={cn(
                                   'text-xs sm:text-sm font-semibold truncate',
                                   isSubActive
-                                    ? 'text-amber-600 dark:text-amber-400'
-                                    : 'text-stone-800 dark:text-stone-200 group-hover:text-amber-600 dark:group-hover:text-amber-400'
+                                    ? 'text-[var(--admin-accent-amber)]'
+                                    : 'text-[var(--admin-text-body)] group-hover:text-[var(--admin-accent-amber)]'
                                 )}
                               >
                                 {subItem.label}
                               </span>
                               {isSubActive && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-[var(--admin-accent-amber)]" />
                               )}
                             </div>
-                            <p className="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-2 leading-tight mt-0.5">
+                            <p className="text-[11px] text-[var(--admin-text-muted)] line-clamp-2 leading-tight mt-0.5">
                               {subItem.description}
                             </p>
                           </div>

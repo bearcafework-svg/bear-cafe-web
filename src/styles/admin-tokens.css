@@ -1,0 +1,233 @@
+/* 🐻☕ Bear Café Admin Design System Tokens
+   Strictly scoped to `.admin-theme` so public/root routes remain untouched.
+   Built on Bear Café's warm amber / brown / cream palette in Light & Dark modes.
+*/
+
+.admin-theme {
+  /* Surfaces */
+  --admin-bg-canvas: #FAF6F0;
+  --admin-surface-section: #FDFBF7;
+  --admin-surface-card: #FFFFFF;
+  --admin-surface-subtle: #EFE7DC;
+
+  /* Borders */
+  --admin-border-default: #EAD8C8;
+  --admin-border-subtle: #F0E8DC;
+
+  /* Typography colors */
+  --admin-text-heading: #8C6239;
+  --admin-text-body: #4E3F30;
+  --admin-text-muted: #827160;
+
+  /* Brand / Status Accents */
+  --admin-accent-amber: #D97706;
+  --admin-accent-amber-soft: rgba(217, 119, 6, 0.12);
+
+  --admin-status-success: #059669;
+  --admin-status-success-bg: rgba(16, 185, 129, 0.12);
+  --admin-status-success-border: rgba(16, 185, 129, 0.30);
+
+  --admin-status-warning: #D97706;
+  --admin-status-warning-bg: rgba(245, 158, 11, 0.14);
+  --admin-status-warning-border: rgba(245, 158, 11, 0.32);
+
+  --admin-status-danger: #E11D48;
+  --admin-status-danger-bg: rgba(244, 63, 94, 0.12);
+  --admin-status-danger-border: rgba(244, 63, 94, 0.30);
+
+  --admin-status-info: #0284C7;
+  --admin-status-info-bg: rgba(14, 165, 233, 0.12);
+  --admin-status-info-border: rgba(14, 165, 233, 0.30);
+
+  /* Control Sizing */
+  --admin-control-h-sm: 32px;
+  --admin-control-h-md: 36px;
+
+  /* Explicit Admin Radii (decoupled from global --radius: 1.25rem) */
+  --admin-radius-control: 12px;
+  --admin-radius-card: 16px;
+  --admin-radius-section: 20px;
+  --admin-radius-modal: 20px;
+  --admin-radius-pill: 9999px;
+
+  /* Motion */
+  --admin-duration-fast: 150ms;
+  --admin-duration-normal: 200ms;
+  --admin-duration-entrance: 300ms;
+
+  /* Semantic Token Aliases */
+  --admin-text-primary: var(--admin-text-heading);
+  --admin-text-secondary: var(--admin-text-body);
+  --admin-accent-primary: var(--admin-accent-amber);
+  --admin-accent-primary-hover: var(--admin-accent-amber-hover, var(--admin-accent-amber));
+  --admin-accent-soft: var(--admin-accent-amber-soft);
+  --admin-surface-hover: var(--admin-surface-subtle);
+  --admin-surface-input: var(--admin-surface-card);
+  --admin-radius-badge: var(--admin-radius-pill);
+  --admin-status-success-text: var(--admin-status-success);
+  --admin-status-warning-text: var(--admin-status-warning);
+  --admin-status-danger-text: var(--admin-status-danger);
+  --admin-status-info-text: var(--admin-status-info);
+}
+
+.dark .admin-theme {
+  /* Surfaces - Warm Espresso Dark Mode */
+  --admin-bg-canvas: #14110F;
+  --admin-surface-section: #1E1B18;
+  --admin-surface-card: #221D1A;
+  --admin-surface-subtle: #2A231F;
+
+  /* Borders */
+  --admin-border-default: #382F28;
+  --admin-border-subtle: #2D2520;
+
+  /* Typography colors */
+  --admin-text-heading: #EAD8C8;
+  --admin-text-body: #E8E1D9;
+  --admin-text-muted: #A89889;
+
+  /* Brand / Status Accents */
+  --admin-accent-amber: #F59E0B;
+  --admin-accent-amber-soft: rgba(245, 158, 11, 0.15);
+
+  --admin-status-success: #34D399;
+  --admin-status-success-bg: rgba(16, 185, 129, 0.16);
+  --admin-status-success-border: rgba(52, 211, 153, 0.32);
+
+  --admin-status-warning: #FBBF24;
+  --admin-status-warning-bg: rgba(245, 158, 11, 0.16);
+  --admin-status-warning-border: rgba(251, 191, 36, 0.32);
+
+  --admin-status-danger: #FB7185;
+  --admin-status-danger-bg: rgba(244, 63, 94, 0.16);
+  --admin-status-danger-border: rgba(251, 113, 133, 0.32);
+
+  --admin-status-info: #38BDF8;
+  --admin-status-info-bg: rgba(56, 189, 248, 0.16);
+  --admin-status-info-border: rgba(56, 189, 248, 0.32);
+
+  /* Semantic Token Aliases */
+  --admin-text-primary: var(--admin-text-heading);
+  --admin-text-secondary: var(--admin-text-body);
+  --admin-accent-primary: var(--admin-accent-amber);
+  --admin-accent-primary-hover: var(--admin-accent-amber-hover, var(--admin-accent-amber));
+  --admin-accent-soft: var(--admin-accent-amber-soft);
+  --admin-surface-hover: var(--admin-surface-subtle);
+  --admin-surface-input: var(--admin-surface-card);
+  --admin-radius-badge: var(--admin-radius-pill);
+  --admin-status-success-text: var(--admin-status-success);
+  --admin-status-warning-text: var(--admin-status-warning);
+  --admin-status-danger-text: var(--admin-status-danger);
+  --admin-status-info-text: var(--admin-status-info);
+}
+
+/* ─── Scoped Admin Utility Classes (No !important) ─── */
+
+.admin-theme .admin-card {
+  border-radius: var(--admin-radius-section);
+  border: 1px solid var(--admin-border-default);
+  background-color: var(--admin-surface-section);
+  box-shadow: 0 1px 2px 0 rgba(78, 63, 48, 0.05);
+  transition: box-shadow var(--admin-duration-normal) ease-out,
+              border-color var(--admin-duration-normal) ease-out;
+}
+
+.admin-theme .admin-card:hover {
+  box-shadow: 0 4px 12px -2px rgba(78, 63, 48, 0.08);
+}
+
+.dark .admin-theme .admin-card {
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.35);
+}
+
+.admin-theme .admin-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--admin-border-subtle);
+}
+
+.admin-theme .admin-btn {
+  height: var(--admin-control-h-md);
+  padding-left: 0.875rem;
+  padding-right: 0.875rem;
+  border-radius: var(--admin-radius-control);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: all var(--admin-duration-fast) ease-out;
+}
+
+.admin-theme .admin-row-clickable {
+  cursor: pointer;
+  transition: background-color var(--admin-duration-fast) ease-out;
+}
+
+.admin-theme .admin-row-clickable:hover {
+  background-color: rgba(239, 231, 220, 0.45);
+}
+
+.dark .admin-theme .admin-row-clickable:hover {
+  background-color: rgba(42, 35, 31, 0.55);
+}
+
+.admin-theme .admin-row-selected {
+  background-color: var(--admin-accent-amber-soft);
+  border-left: 2px solid var(--admin-accent-amber);
+}
+
+.admin-theme .admin-skeleton {
+  border-radius: var(--admin-radius-control);
+  background-color: var(--admin-surface-subtle);
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.admin-theme .admin-icon {
+  opacity: 0.85;
+  transition: opacity var(--admin-duration-fast) ease-out;
+}
+
+.admin-theme .admin-icon:hover {
+  opacity: 1;
+}
+
+/* Zero-specificity scoped table fallback for unmigrated Phase 4 admin modules */
+:where(.admin-theme table) {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+:where(.admin-theme table thead tr) {
+  background-color: var(--admin-surface-subtle);
+  color: var(--admin-text-heading);
+  border-bottom: 1px solid var(--admin-border-default);
+}
+
+:where(.admin-theme table thead th) {
+  padding: 0.75rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--admin-text-heading);
+}
+
+:where(.admin-theme table tbody tr) {
+  border-bottom: 1px solid var(--admin-border-subtle);
+  transition: background-color var(--admin-duration-fast) ease-out;
+}
+
+:where(.admin-theme table tbody tr:hover) {
+  background-color: rgba(239, 231, 220, 0.35);
+}
+
+:where(.dark .admin-theme table tbody tr:hover) {
+  background-color: rgba(42, 35, 31, 0.45);
+}
+
+:where(.admin-theme table tbody td) {
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  vertical-align: middle;
+}

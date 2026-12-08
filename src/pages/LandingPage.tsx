@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { BearLogo } from '@/components/bear-cafe/BearLogo';
 import { ThemeToggle } from '@/components/bear-cafe/ThemeToggle';
 import { Coffee, Users, MessageCircle, Sparkles } from 'lucide-react';
+import { t } from '@/content';
 
 export default function LandingPage() {
   const navigate = useNavigate();
@@ -11,18 +12,18 @@ export default function LandingPage() {
   const features = [
     {
       icon: Users,
-      title: 'หาเพื่อนคุย',
-      description: 'จับคู่กับสมาชิกในเซิร์ฟเวอร์แบบสุ่ม',
+      title: t('landing.features.findFriendsTitle'),
+      description: t('landing.features.findFriendsDesc'),
     },
     {
       icon: MessageCircle,
-      title: 'หลากหลายหมวดหมู่',
-      description: 'เลือกหัวข้อที่สนใจได้ตามต้องการ',
+      title: t('landing.features.categoriesTitle'),
+      description: t('landing.features.categoriesDesc'),
     },
     {
       icon: Coffee,
-      title: 'บรรยากาศอบอุ่น',
-      description: 'เหมือนนั่งคุยกันในคาเฟ่',
+      title: t('landing.features.cozyTitle'),
+      description: t('landing.features.cozyDesc'),
     },
   ];
 
@@ -41,7 +42,7 @@ export default function LandingPage() {
               onClick={() => navigate('/login')}
               className="bg-honey hover:bg-honey/90 text-mocha font-medium text-sm sm:text-base px-3 sm:px-4 h-9 sm:h-10"
             >
-              เข้าสู่ระบบ
+              {t('landing.loginButton')}
             </Button>
           </div>
         </div>
@@ -66,8 +67,8 @@ export default function LandingPage() {
               transition={{ delay: 0.2 }}
               className="text-3xl sm:text-4xl md:text-6xl font-bold text-foreground mb-3 sm:mb-4"
             >
-              ยินดีต้อนรับสู่{' '}
-              <span className="text-honey dark:text-honey">Bear Café</span>
+              {t('landing.heroPrefix')}{' '}
+              <span className="text-honey dark:text-honey">Bear Café ☕</span>
             </motion.h1>
 
             <motion.p
@@ -76,8 +77,7 @@ export default function LandingPage() {
               transition={{ delay: 0.3 }}
               className="text-base sm:text-lg md:text-xl text-muted-foreground mb-6 sm:mb-8 max-w-2xl mx-auto px-2"
             >
-              พื้นที่สำหรับหาเพื่อนคุยใหม่ ๆ ในบรรยากาศอบอุ่นเหมือนคาเฟ่
-              เลือกหมวดหมู่ที่ชอบ แล้วเริ่มแมตช์กับสมาชิกคนอื่น ๆ ได้เลย!
+              {t('landing.heroDesc')}
             </motion.p>
 
             <motion.div
@@ -97,7 +97,7 @@ export default function LandingPage() {
                   className="bg-honey hover:bg-honey/90 text-mocha font-bold text-lg sm:text-xl px-8 sm:px-10 py-6 sm:py-7 rounded-2xl shadow-lg hover:shadow-xl transition-all w-full sm:w-auto"
                 >
                   <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 mr-2.5" />
-                  เริ่มต้นใช้งาน
+                  {t('landing.heroCta')}
                 </Button>
               </motion.div>
             </motion.div>
@@ -113,7 +113,7 @@ export default function LandingPage() {
               viewport={{ once: true }}
               className="text-xl sm:text-2xl md:text-3xl font-bold text-center text-foreground mb-8 sm:mb-12"
             >
-              ทำไมต้อง Bear Café?
+              {t('landing.whyTitle')}
             </motion.h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6">
@@ -153,14 +153,14 @@ export default function LandingPage() {
               <span className="font-bold text-sm sm:text-base text-foreground">Bear Café</span>
             </div>
             <p className="text-xs sm:text-sm text-muted-foreground">
-              สร้างขึ้นด้วยความรัก สำหรับคอมมูนิตี้ Discord ของเรา 🐻☕
+              {t('landing.footerTagline')}
             </p>
             <div className="mt-2">
               <button
                 onClick={() => navigate('/terms')}
                 className="text-xs text-honey hover:underline font-medium"
               >
-                ข้อตกลงการใช้งานและนโยบายความเป็นส่วนตัว
+                {t('landing.footerTerms')}
               </button>
             </div>
           </div>

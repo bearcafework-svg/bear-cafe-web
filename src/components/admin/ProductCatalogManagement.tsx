@@ -1,14 +1,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
@@ -17,15 +14,27 @@ import {
 } from '@/components/ui/select';
 import { RichSelect, type RichSelectItem } from '@/components/ui/rich-select';
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import {
   Package, RefreshCw, Plus, Pencil, Trash2, CheckCircle, XCircle, Loader2, ShoppingBag,
-  ArrowUp, ArrowDown, Search, ChevronLeft, ChevronRight, Copy
+  Search, Copy
 } from 'lucide-react';
 import { DropdownMenu } from '@/components/ui/dropdown-menu';
-import { AdminEmptyState } from '@/components/admin/AdminEmptyState';
-import { AdminSkeletonRows } from '@/components/admin/AdminSkeletonCards';
+import {
+  AdminPageSection,
+  AdminFilterBar,
+  AdminSearch,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableRow,
+  AdminTableHead,
+  AdminTableCell,
+  AdminStatusBadge,
+  AdminPagination,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  type AdminStatusBadgeVariant,
+} from '@/components/admin/ui';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 type ProductType = 'class_role' | 'decoration_role' | 'rental' | 'promo_package' | 'other';
@@ -49,12 +58,12 @@ const PRODUCT_TYPE_LABELS: Record<ProductType, string> = {
   other: 'อื่นๆ',
 };
 
-const PRODUCT_TYPE_COLORS: Record<ProductType, string> = {
-  class_role: 'text-amber-600 bg-amber-50 border-amber-200 dark:bg-amber-900/20 dark:border-amber-700',
-  decoration_role: 'text-purple-600 bg-purple-50 border-purple-200 dark:bg-purple-900/20 dark:border-purple-700',
-  rental: 'text-blue-600 bg-blue-50 border-blue-200 dark:bg-blue-900/20 dark:border-blue-700',
-  promo_package: 'text-green-600 bg-green-50 border-green-200 dark:bg-green-900/20 dark:border-green-700',
-  other: 'text-muted-foreground bg-muted/40 border-border',
+const PRODUCT_TYPE_BADGE_VARIANT: Record<ProductType, AdminStatusBadgeVariant> = {
+  class_role: 'warning',
+  decoration_role: 'info',
+  rental: 'info',
+  promo_package: 'success',
+  other: 'neutral',
 };
 
 const ALL_PRODUCT_TYPES: ProductType[] = [
@@ -402,79 +411,95 @@ export function ProductCatalogManagement() {
     r.id.toLowerCase().includes(syncSearchQuery.toLowerCase())
   );
 
+  const hasActiveFilters =
+    filterType !== 'all' ||
+    filterActive !== 'active' ||
+    searchQuery.trim() !== '' ||
+    filterSetupNeeded;
+
+  const resetFilters = () => {
+    setFilterType('all');
+    setFilterActive('active');
+    setSearchQuery('');
+    setFilterSetupNeeded(false);
+    setCurrentPage(1);
+  };
+
   // ─── Render ────────────────────────────────────────────────────────────────
   return (
     <>
       <div className="space-y-6">
-        <Card>
-          <CardHeader>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <CardTitle className="flex items-center gap-2">
-                <Package className="w-5 h-5" />
-                คลังสินค้า
-                <Badge variant="secondary" className="text-xs">{products.length}</Badge>
-              </CardTitle>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-2"
-                  onClick={handleSync}
-                  disabled={syncing}
-                >
-                  {syncing ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <RefreshCw className="w-4 h-4" />
-                  )}
-                  ซิงค์จาก Discord
-                </Button>
-                <Button size="sm" className="gap-2" onClick={openAdd}>
-                  <Plus className="w-4 h-4" />
-                  เพิ่มสินค้า
-                </Button>
-              </div>
+        <AdminPageSection
+          icon={Package}
+          title="คลังสินค้า"
+          description="จัดการแพ็กเกจ ยศตกแต่ง และรายการสินค้าในคาเฟ่"
+          badge={<AdminStatusBadge variant="neutral">{products.length} รายการ</AdminStatusBadge>}
+          actions={
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 px-3.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] gap-2 text-sm font-medium"
+                onClick={handleSync}
+                disabled={syncing}
+              >
+                {syncing ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-4 h-4" />
+                )}
+                ซิงค์จาก Discord
+              </Button>
+              <Button
+                size="sm"
+                className="h-9 px-3.5 rounded-[var(--admin-radius-control)] gap-2 text-sm font-medium"
+                onClick={openAdd}
+              >
+                <Plus className="w-4 h-4" />
+                เพิ่มสินค้า
+              </Button>
+            </>
+          }
+          contentClassName="space-y-4"
+        >
+          {/* Sync result banner */}
+          {syncResult && (
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]/60 px-4 py-3 text-sm flex flex-wrap gap-4">
+              <span className="font-medium text-[var(--admin-status-success)]">
+                เพิ่มใหม่ {syncResult.inserted}
+              </span>
+              <span className="font-medium text-[var(--admin-status-danger)]">
+                ปิดใช้งาน {syncResult.deactivated}
+              </span>
+              <span className="font-medium text-[var(--admin-status-warning)]">
+                เปลี่ยนชื่อ {syncResult.renamed}
+              </span>
             </div>
-          </CardHeader>
+          )}
 
-          <CardContent className="space-y-4">
-            {/* Sync result banner */}
-            {syncResult && (
-              <div className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm flex flex-wrap gap-4">
-                <span className="text-green-600 dark:text-green-400">
-                  ✦ เพิ่มใหม่ {syncResult.inserted}
-                </span>
-                <span className="text-destructive">
-                  ✦ ปิดใช้งาน {syncResult.deactivated}
-                </span>
-                <span className="text-amber-600 dark:text-amber-400">
-                  ✦ เปลี่ยนชื่อ {syncResult.renamed}
-                </span>
-              </div>
-            )}
+          {/* Filters */}
+          <AdminFilterBar
+            title="ค้นหาและตัวกรองสินค้า"
+            hasActiveFilters={hasActiveFilters}
+            onReset={resetFilters}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+                <AdminSearch
+                  value={searchQuery}
+                  onChange={(v) => { setSearchQuery(v); setCurrentPage(1); }}
+                  placeholder="ค้นหาตามชื่อสินค้า หรือ Discord Role ID..."
+                  className="min-w-[220px]"
+                />
 
-            {/* Filters */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-muted/20 p-3 rounded-lg border border-border/60">
-              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[280px]">
-                <div className="relative flex-1 min-w-[200px]">
-                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    type="search"
-                    placeholder="ค้นหาตามชื่อสินค้า หรือ Discord Role ID..."
-                    className="pl-8 h-9 text-sm text-foreground bg-background"
-                    value={searchQuery}
-                    onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                  />
-                </div>
-                
                 <Select
                   value={filterType}
                   onValueChange={(v) => { setFilterType(v as typeof filterType); setCurrentPage(1); }}
                 >
-                  <SelectTrigger className="w-40 h-9 text-sm">
+                  <SelectTrigger className="w-40 h-9 text-sm rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
                     <SelectValue placeholder="ประเภทสินค้า" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="rounded-[var(--admin-radius-card)]">
                     <SelectItem value="all">ทุกประเภท</SelectItem>
                     {ALL_PRODUCT_TYPES.map((t) => (
                       <SelectItem key={t} value={t}>{PRODUCT_TYPE_LABELS[t]}</SelectItem>
@@ -486,10 +511,10 @@ export function ProductCatalogManagement() {
                   value={filterActive}
                   onValueChange={(v) => { setFilterActive(v as typeof filterActive); setCurrentPage(1); }}
                 >
-                  <SelectTrigger className="w-36 h-9 text-sm">
+                  <SelectTrigger className="w-36 h-9 text-sm rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
                     <SelectValue placeholder="สถานะ" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="rounded-[var(--admin-radius-card)]">
                     <SelectItem value="all">ทุกสถานะ</SelectItem>
                     <SelectItem value="active">ใช้งาน</SelectItem>
                     <SelectItem value="inactive">ปิดใช้งาน</SelectItem>
@@ -497,180 +522,156 @@ export function ProductCatalogManagement() {
                 </Select>
               </div>
 
-              <div className="flex items-center gap-2 border-l pl-3 dark:border-border/60">
+              <div className="flex items-center gap-2 sm:border-l sm:border-[var(--admin-border-subtle)] sm:pl-3">
                 <Switch
                   id="filter-setup-needed"
                   checked={filterSetupNeeded}
                   onCheckedChange={(v) => { setFilterSetupNeeded(v); setCurrentPage(1); }}
                 />
-                <Label htmlFor="filter-setup-needed" className="text-sm font-medium cursor-pointer select-none whitespace-nowrap text-muted-foreground hover:text-foreground">
+                <Label
+                  htmlFor="filter-setup-needed"
+                  className="text-xs sm:text-sm font-medium cursor-pointer select-none whitespace-nowrap text-[var(--admin-text-muted)] hover:text-[var(--admin-text-body)]"
+                >
                   ต้องตั้งค่า (ไม่มีราคา/อื่นๆ)
                 </Label>
               </div>
             </div>
+          </AdminFilterBar>
 
-            {/* Table */}
-            {loading ? (
-              <AdminSkeletonRows count={6} />
-            ) : products.length === 0 ? (
-              <AdminEmptyState
-                icon={ShoppingBag}
-                title="ยังไม่มีสินค้า"
-                description="กด 'ซิงค์จาก Discord' เพื่อดึง role หรือเพิ่มสินค้าด้วยตนเอง"
+          {/* Table */}
+          <AdminDataTable
+            loading={loading}
+            skeletonRows={6}
+            isEmpty={filtered.length === 0}
+            emptyState={
+              products.length === 0 ? (
+                <AdminEmptyState
+                  icon={ShoppingBag}
+                  title="ยังไม่มีสินค้า"
+                  description="กด 'ซิงค์จาก Discord' เพื่อดึง role หรือเพิ่มสินค้าด้วยตนเอง"
+                />
+              ) : (
+                <AdminEmptyState
+                  icon={Search}
+                  title="ไม่พบสินค้า"
+                  description="ไม่พบสินค้าที่ตรงกับการค้นหาหรือตัวกรองของคุณ"
+                />
+              )
+            }
+            pagination={
+              <AdminPagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+                totalItems={filtered.length}
+                itemLabel="รายการ"
               />
-            ) : filtered.length === 0 ? (
-              <AdminEmptyState
-                icon={Search}
-                title="ไม่พบสินค้า"
-                description="ไม่พบสินค้าที่ตรงกับการค้นหาหรือตัวกรองของคุณ"
-              />
-            ) : (
-              <>
-                <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>ชื่อสินค้า</TableHead>
-                      <TableHead>ประเภท</TableHead>
-                      <TableHead>ราคา (บาท)</TableHead>
-                      <TableHead>ขายได้</TableHead>
-                      <TableHead>สถานะ</TableHead>
-                      <TableHead className="text-right">จัดการ</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {paginated.map((product) => {
-                      const idx = products.findIndex((p) => p.id === product.id);
-                      return (
-                        <TableRow key={product.id} className="hover:bg-muted/30 transition-colors">
-                          <TableCell>
-                            <div>
-                              <p className="font-medium text-sm text-foreground">{product.display_name}</p>
-                              {product.role_id && (
-                                <p className="text-xs text-muted-foreground font-mono mt-0.5">
-                                  {product.role_id}
-                                </p>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant="outline"
-                              className={`text-xs ${PRODUCT_TYPE_COLORS[product.product_type]}`}
-                            >
-                              {PRODUCT_TYPE_LABELS[product.product_type]}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-sm">
-                            {product.current_price != null
-                              ? product.current_price.toLocaleString('th-TH')
-                              : <span className="text-muted-foreground">-</span>}
-                          </TableCell>
-                          <TableCell>
-                            {product.is_purchasable ? (
-                              <Badge variant="outline" className="text-success border-success gap-1 text-xs">
-                                <CheckCircle className="w-3 h-3" />
-                                ขายได้
-                              </Badge>
-                            ) : (
-                              <Badge variant="secondary" className="gap-1 text-xs">
-                                <XCircle className="w-3 h-3" />
-                                ปิดขาย
-                              </Badge>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <button
-                              type="button"
-                              onClick={() => toggleActive(product)}
-                              className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-md cursor-pointer transition-transform active:scale-95"
-                              title="คลิกเพื่อสลับสถานะ"
-                              aria-label={`สลับสถานะสินค้า ${product.display_name}`}
-                            >
-                              {product.is_active ? (
-                                <Badge variant="outline" className="text-success border-success gap-1 text-xs hover:opacity-80">
-                                  <CheckCircle className="w-3 h-3" />
-                                  ใช้งาน
-                                </Badge>
-                              ) : (
-                                <Badge variant="secondary" className="gap-1 text-xs hover:opacity-80">
-                                  <XCircle className="w-3 h-3" />
-                                  ปิด
-                                </Badge>
-                              )}
-                            </button>
-                          </TableCell>
-
-                          <TableCell className="text-right">
-                            <div className="flex justify-end">
-                              <DropdownMenu
-                                options={[
-                                  {
-                                    label: "แก้ไข",
-                                    onClick: () => openEdit(product),
-                                    Icon: <Pencil className="h-3.5 w-3.5" />,
-                                  },
-                                  {
-                                    label: "ทำซ้ำ (Duplicate)",
-                                    onClick: () => openDuplicate(product),
-                                    Icon: <Copy className="h-3.5 w-3.5" />,
-                                  },
-                                  {
-                                    label: "ลบสินค้า",
-                                    onClick: () => setDeleteTarget(product),
-                                    Icon: <Trash2 className="h-3.5 w-3.5" />,
-                                    variant: "destructive",
-                                  },
-                                ]}
-                              />
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-              
-              {totalPages > 1 && (
-                <div className="flex items-center justify-center gap-2 pt-4 border-t border-border/40 mt-4">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={currentPage <= 1}
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  <span className="text-sm text-muted-foreground font-medium px-2">
-                    {currentPage} / {totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={currentPage >= totalPages}
-                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-          </CardContent>
-        </Card>
+            }
+          >
+            <AdminTable>
+              <AdminTableHeader>
+                <AdminTableRow>
+                  <AdminTableHead>ชื่อสินค้า</AdminTableHead>
+                  <AdminTableHead>ประเภท</AdminTableHead>
+                  <AdminTableHead>ราคา (บาท)</AdminTableHead>
+                  <AdminTableHead>ขายได้</AdminTableHead>
+                  <AdminTableHead>สถานะ</AdminTableHead>
+                  <AdminTableHead className="text-right">จัดการ</AdminTableHead>
+                </AdminTableRow>
+              </AdminTableHeader>
+              <AdminTableBody>
+                {paginated.map((product) => (
+                  <AdminTableRow key={product.id} clickable>
+                    <AdminTableCell>
+                      <div>
+                        <p className="font-medium text-sm text-[var(--admin-text-body)]">{product.display_name}</p>
+                        {product.role_id && (
+                          <p className="text-xs text-[var(--admin-text-muted)] font-mono mt-0.5">
+                            {product.role_id}
+                          </p>
+                        )}
+                      </div>
+                    </AdminTableCell>
+                    <AdminTableCell>
+                      <AdminStatusBadge variant={PRODUCT_TYPE_BADGE_VARIANT[product.product_type]} size="sm">
+                        {PRODUCT_TYPE_LABELS[product.product_type]}
+                      </AdminStatusBadge>
+                    </AdminTableCell>
+                    <AdminTableCell className="text-sm font-medium">
+                      {product.current_price != null
+                        ? product.current_price.toLocaleString('th-TH')
+                        : <span className="text-[var(--admin-text-muted)]">-</span>}
+                    </AdminTableCell>
+                    <AdminTableCell>
+                      {product.is_purchasable ? (
+                        <AdminStatusBadge variant="success" icon={<CheckCircle className="w-3.5 h-3.5 shrink-0" />} size="sm">
+                          ขายได้
+                        </AdminStatusBadge>
+                      ) : (
+                        <AdminStatusBadge variant="neutral" icon={<XCircle className="w-3.5 h-3.5 shrink-0" />} size="sm">
+                          ปิดขาย
+                        </AdminStatusBadge>
+                      )}
+                    </AdminTableCell>
+                    <AdminTableCell>
+                      <button
+                        type="button"
+                        onClick={() => toggleActive(product)}
+                        className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-accent-amber)]/40 rounded-full cursor-pointer transition-transform duration-150 active:scale-95"
+                        title="คลิกเพื่อสลับสถานะ"
+                        aria-label={`สลับสถานะสินค้า ${product.display_name}`}
+                      >
+                        {product.is_active ? (
+                          <AdminStatusBadge variant="success" icon={<CheckCircle className="w-3.5 h-3.5 shrink-0" />} size="sm" className="hover:opacity-85">
+                            ใช้งาน
+                          </AdminStatusBadge>
+                        ) : (
+                          <AdminStatusBadge variant="neutral" icon={<XCircle className="w-3.5 h-3.5 shrink-0" />} size="sm" className="hover:opacity-85">
+                            ปิด
+                          </AdminStatusBadge>
+                        )}
+                      </button>
+                    </AdminTableCell>
+                    <AdminTableCell className="text-right">
+                      <div className="flex justify-end">
+                        <DropdownMenu
+                          options={[
+                            {
+                              label: "แก้ไข",
+                              onClick: () => openEdit(product),
+                              Icon: <Pencil className="h-3.5 w-3.5" />,
+                            },
+                            {
+                              label: "ทำซ้ำ (Duplicate)",
+                              onClick: () => openDuplicate(product),
+                              Icon: <Copy className="h-3.5 w-3.5" />,
+                            },
+                            {
+                              label: "ลบสินค้า",
+                              onClick: () => setDeleteTarget(product),
+                              Icon: <Trash2 className="h-3.5 w-3.5" />,
+                              variant: "destructive",
+                            },
+                          ]}
+                        />
+                      </div>
+                    </AdminTableCell>
+                  </AdminTableRow>
+                ))}
+              </AdminTableBody>
+            </AdminTable>
+          </AdminDataTable>
+        </AdminPageSection>
       </div>
 
       {/* ── Add / Edit Dialog ── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-6">
           <DialogHeader>
-            <DialogTitle>
+            <DialogTitle className="text-lg font-bold text-[var(--admin-text-heading)]">
               {editTarget ? 'แก้ไขสินค้า' : 'เพิ่มสินค้าใหม่'}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               {editTarget
                 ? 'แก้ไขข้อมูลสินค้าในคลัง'
                 : 'เพิ่มสินค้าหรือ role ใหม่เข้าสู่คลังสินค้า'}
@@ -680,49 +681,56 @@ export function ProductCatalogManagement() {
           <div className="space-y-4 pt-1">
             {/* display_name */}
             <div className="space-y-1.5">
-              <Label htmlFor="pc-display-name">ชื่อสินค้า *</Label>
+              <Label htmlFor="pc-display-name" className="text-xs font-semibold text-[var(--admin-text-body)]">
+                ชื่อสินค้า *
+              </Label>
               <Input
                 id="pc-display-name"
                 value={form.display_name}
                 onChange={(e) => setForm({ ...form, display_name: e.target.value })}
                 placeholder="เช่น ยศ VIP, เช่าห้องเดือนละ..."
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-sm"
               />
             </div>
 
             {/* product_type */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">ประเภทสินค้า</Label>
+              <Label className="text-xs font-semibold text-[var(--admin-text-body)]">ประเภทสินค้า</Label>
               <RichSelect
                 data={PRODUCT_TYPE_RICH_OPTIONS}
                 value={form.product_type}
                 onValueChange={(v) => setForm({ ...form, product_type: v as ProductType })}
                 placeholder="เลือกประเภทสินค้า..."
-                triggerClassName="h-10 rounded-xl"
+                triggerClassName="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-sm"
               />
             </div>
 
             {/* role_id */}
             <div className="space-y-1.5">
-              <Label htmlFor="pc-role-id">Discord Role ID (ถ้ามี)</Label>
+              <Label htmlFor="pc-role-id" className="text-xs font-semibold text-[var(--admin-text-body)]">
+                Discord Role ID (ถ้ามี)
+              </Label>
               <Input
                 id="pc-role-id"
                 value={form.role_id}
                 onChange={(e) => setForm({ ...form, role_id: e.target.value })}
                 placeholder="เช่น 1234567890123456789"
-                className="font-mono text-sm bg-background text-foreground"
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] font-mono text-sm"
               />
             </div>
-            
+
             {form.role_id && (
-              <div className="rounded-md bg-muted/40 p-2.5 text-xs text-muted-foreground flex items-center justify-between border border-border/40 mt-1">
+              <div className="rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)]/60 p-2.5 text-xs text-[var(--admin-text-muted)] flex items-center justify-between border border-[var(--admin-border-subtle)] mt-1">
                 <span>สินค้านี้เชื่อมโยงกับ Discord Role ID แล้ว</span>
-                <Badge variant="outline" className="text-[10px] bg-primary/5 text-primary border-primary/20">เชื่อมโยงแล้ว</Badge>
+                <AdminStatusBadge variant="info" size="sm">เชื่อมโยงแล้ว</AdminStatusBadge>
               </div>
             )}
 
             {/* price */}
             <div className="space-y-1.5">
-              <Label htmlFor="pc-price">ราคา (บาท)</Label>
+              <Label htmlFor="pc-price" className="text-xs font-semibold text-[var(--admin-text-body)]">
+                ราคา (บาท)
+              </Label>
               <Input
                 id="pc-price"
                 type="number"
@@ -731,22 +739,21 @@ export function ProductCatalogManagement() {
                 value={form.current_price}
                 onChange={(e) => setForm({ ...form, current_price: e.target.value })}
                 placeholder="ว่างไว้ถ้ายังไม่ตั้งราคา"
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-sm"
               />
             </div>
 
-
-
             {/* toggles */}
-            <div className="space-y-3 pt-1 border-t border-border">
+            <div className="space-y-3 pt-2 border-t border-[var(--admin-border-subtle)]">
               <div className="flex items-center justify-between">
-                <Label>ขายได้ (is_purchasable)</Label>
+                <Label className="text-sm text-[var(--admin-text-body)]">ขายได้ (is_purchasable)</Label>
                 <Switch
                   checked={form.is_purchasable}
                   onCheckedChange={(v) => setForm({ ...form, is_purchasable: v })}
                 />
               </div>
               <div className="flex items-center justify-between">
-                <Label>ใช้งาน (is_active)</Label>
+                <Label className="text-sm text-[var(--admin-text-body)]">ใช้งาน (is_active)</Label>
                 <Switch
                   checked={form.is_active}
                   onCheckedChange={(v) => setForm({ ...form, is_active: v })}
@@ -755,12 +762,21 @@ export function ProductCatalogManagement() {
             </div>
           </div>
 
-          <DialogFooter className="pt-2">
-            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
+          <DialogFooter className="pt-2 gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setDialogOpen(false)}
+              disabled={saving}
+              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+            >
               ยกเลิก
             </Button>
-            <Button onClick={handleSave} disabled={saving}>
-              {saving && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="h-9 rounded-[var(--admin-radius-control)] gap-2"
+            >
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
               {editTarget ? 'บันทึก' : 'เพิ่ม'}
             </Button>
           </DialogFooter>
@@ -768,56 +784,50 @@ export function ProductCatalogManagement() {
       </Dialog>
 
       {/* ── Delete Confirm Dialog ── */}
-      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>ยืนยันการลบ</DialogTitle>
-            <DialogDescription>
-              ลบสินค้า <span className="font-semibold">{deleteTarget?.display_name}</span> ออกจากคลัง?
-              การลบจะล้มเหลวถ้ามีบิลที่อ้างอิงสินค้านี้อยู่
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>
-              ยกเลิก
-            </Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
-              {deleting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
-              ลบ
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AdminConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title="ยืนยันการลบสินค้า"
+        description={
+          <>
+            ลบสินค้า <span className="font-semibold text-[var(--admin-text-body)]">{deleteTarget?.display_name}</span> ออกจากคลัง?
+            การลบจะล้มเหลวถ้ามีบิลที่อ้างอิงสินค้านี้อยู่
+          </>
+        }
+        confirmLabel="ลบสินค้า"
+        onConfirm={handleDelete}
+        loading={deleting}
+        variant="destructive"
+      />
 
       {/* ── Sync Discord Dialog ── */}
       <Dialog open={syncDialogOpen} onOpenChange={setSyncDialogOpen}>
-        <DialogContent className="max-w-xl max-h-[90vh] flex flex-col">
+        <DialogContent className="max-w-xl max-h-[90vh] flex flex-col rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-6">
           <DialogHeader>
-            <DialogTitle>ซิงค์ Role จาก Discord</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-lg font-bold text-[var(--admin-text-heading)]">
+              ซิงค์ Role จาก Discord
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               เลือก Role ที่ต้องการเพิ่มเข้าคลังสินค้า (Role ที่มีอยู่ในระบบแล้วจะไม่สามารถเลือกได้)
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-col gap-4 flex-1 overflow-hidden py-2">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                type="search"
-                placeholder="ค้นหา Role..."
-                className="pl-8"
-                value={syncSearchQuery}
-                onChange={(e) => setSyncSearchQuery(e.target.value)}
-              />
-            </div>
+            <AdminSearch
+              value={syncSearchQuery}
+              onChange={setSyncSearchQuery}
+              placeholder="ค้นหา Role..."
+              className="flex-none"
+            />
 
-            <div className="flex items-center justify-between text-sm px-1">
-              <span className="text-muted-foreground">
-                เลือกแล้ว: {selectedRoleIds.size} / {filteredDiscordRoles.filter(r => !r.inDb).length}
+            <div className="flex items-center justify-between text-xs px-1">
+              <span className="text-[var(--admin-text-muted)]">
+                เลือกแล้ว: <strong className="text-[var(--admin-text-body)]">{selectedRoleIds.size}</strong> / {filteredDiscordRoles.filter(r => !r.inDb).length}
               </span>
               <Button
                 variant="ghost"
                 size="sm"
+                className="h-8 text-xs rounded-[var(--admin-radius-control)]"
                 onClick={() => {
                   const newSet = new Set(selectedRoleIds);
                   const available = filteredDiscordRoles.filter(r => !r.inDb);
@@ -833,17 +843,23 @@ export function ProductCatalogManagement() {
               </Button>
             </div>
 
-            <div className="flex-1 overflow-y-auto min-h-[300px] border rounded-md">
-              <div className="p-4 space-y-2">
+            <div className="flex-1 overflow-y-auto min-h-[300px] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-card)]">
+              <div className="p-3 space-y-2">
                 {filteredDiscordRoles.length === 0 ? (
-                  <div className="text-center text-sm text-muted-foreground py-8">
-                    ไม่พบ Role ที่ตรงกับการค้นหา
-                  </div>
+                  <AdminEmptyState
+                    icon={Search}
+                    title="ไม่พบ Role ที่ตรงกับการค้นหา"
+                    className="py-8"
+                  />
                 ) : (
                   filteredDiscordRoles.map(role => (
-                    <div 
-                      key={role.id} 
-                      className={`flex items-center space-x-3 p-2 rounded-lg border transition-colors ${role.inDb ? 'bg-muted/50 border-transparent opacity-60' : 'hover:bg-muted/30 cursor-pointer'}`}
+                    <div
+                      key={role.id}
+                      className={`flex items-center space-x-3 p-2.5 rounded-[var(--admin-radius-control)] border transition-colors duration-150 ${
+                        role.inDb
+                          ? 'bg-[var(--admin-surface-subtle)]/50 border-transparent opacity-60'
+                          : 'border-[var(--admin-border-subtle)] hover:bg-[var(--admin-surface-subtle)]/40 cursor-pointer'
+                      }`}
                       onClick={() => {
                         if (role.inDb) return;
                         const newSet = new Set(selectedRoleIds);
@@ -852,8 +868,8 @@ export function ProductCatalogManagement() {
                         setSelectedRoleIds(newSet);
                       }}
                     >
-                      <Checkbox 
-                        id={`role-${role.id}`} 
+                      <Checkbox
+                        id={`role-${role.id}`}
                         checked={role.inDb || selectedRoleIds.has(role.id)}
                         disabled={role.inDb}
                         onCheckedChange={(checked) => {
@@ -868,17 +884,17 @@ export function ProductCatalogManagement() {
                       <div className="flex-1 min-w-0">
                         <Label
                           htmlFor={`role-${role.id}`}
-                          className={`text-sm font-medium ${role.inDb ? '' : 'cursor-pointer'} truncate block`}
+                          className={`text-sm font-medium text-[var(--admin-text-body)] ${role.inDb ? '' : 'cursor-pointer'} truncate block`}
                           onClick={(e) => e.preventDefault()}
                         >
                           {role.name}
                         </Label>
-                        <p className="text-xs text-muted-foreground truncate">
+                        <p className="text-xs text-[var(--admin-text-muted)] font-mono truncate">
                           ID: {role.id}
                         </p>
                       </div>
                       {role.inDb && (
-                        <Badge variant="secondary" className="text-[10px]">มีในระบบแล้ว</Badge>
+                        <AdminStatusBadge variant="neutral" size="sm">มีในระบบแล้ว</AdminStatusBadge>
                       )}
                     </div>
                   ))
@@ -887,12 +903,21 @@ export function ProductCatalogManagement() {
             </div>
           </div>
 
-          <DialogFooter className="mt-2">
-            <Button variant="outline" onClick={() => setSyncDialogOpen(false)} disabled={syncing}>
+          <DialogFooter className="mt-2 gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setSyncDialogOpen(false)}
+              disabled={syncing}
+              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+            >
               ยกเลิก
             </Button>
-            <Button onClick={handleConfirmSync} disabled={syncing || selectedRoleIds.size === 0}>
-              {syncing && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+            <Button
+              onClick={handleConfirmSync}
+              disabled={syncing || selectedRoleIds.size === 0}
+              className="h-9 rounded-[var(--admin-radius-control)] gap-2"
+            >
+              {syncing && <Loader2 className="w-4 h-4 animate-spin" />}
               ยืนยันการซิงค์ ({selectedRoleIds.size})
             </Button>
           </DialogFooter>

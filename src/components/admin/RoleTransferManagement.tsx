@@ -1,21 +1,34 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { supabase } from '@/integrations/supabase/client';
+import { getEdgeFunctionErrorMessage } from '@/lib/edge-error';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowRight, Search, Loader2, ShieldBan, CheckCircle2, XCircle, User, ArrowLeftRight, History, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, ChevronsUpDown, Check, Trash2, ExternalLink, Calendar, AlertTriangle, Copy } from 'lucide-react';
+import { ArrowRight, Search, Loader2, ShieldBan, CheckCircle2, User, ArrowLeftRight, History, ChevronDown, RefreshCw, ChevronsUpDown, Check, Trash2, ExternalLink, Calendar, AlertTriangle, Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DatePicker } from '@/components/ui/date-picker';
+import {
+  AdminPageSection,
+  AdminSearch,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableRow,
+  AdminTableHead,
+  AdminTableCell,
+  AdminStatusBadge,
+  AdminPagination,
+  AdminConfirmDialog,
+  AdminSkeletonTable,
+  AdminEmptyState,
+} from '@/components/admin/ui';
 
 interface Profile {
   id: string;
@@ -208,9 +221,12 @@ export function RoleTransferManagement() {
           .map((r: RolePreview) => r.id);
         setSelectedRoles(new Set(transferable));
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Preview error:', error);
-      const errMsg = error?.message || 'ไม่สามารถดึงข้อมูลจากบอทได้ (ตรวจสอบว่า Discord ID ถูกต้องและผู้ใช้อยู่ในเซิร์ฟเวอร์)';
+      const errMsg = await getEdgeFunctionErrorMessage(
+        error,
+        'ไม่สามารถดึงข้อมูลจากบอทได้ (ตรวจสอบว่า Discord ID ถูกต้องและผู้ใช้อยู่ในเซิร์ฟเวอร์)',
+      );
       setSourceError(errMsg);
       toast({ title: 'เกิดข้อผิดพลาด', description: errMsg, variant: 'destructive' });
     } finally {
@@ -236,8 +252,8 @@ export function RoleTransferManagement() {
 
       if (error) throw error;
       if (data?.member) setTargetMember(data.member);
-    } catch (error: any) {
-      const errMsg = error?.message || 'ไม่พบผู้ใช้ปลายทางในเซิร์ฟเวอร์ Discord';
+    } catch (error: unknown) {
+      const errMsg = await getEdgeFunctionErrorMessage(error, 'ไม่พบผู้ใช้ปลายทางในเซิร์ฟเวอร์ Discord');
       setTargetError(errMsg);
       toast({ title: 'ไม่พบผู้ใช้ปลายทาง', description: errMsg, variant: 'destructive' });
     } finally {
@@ -292,9 +308,13 @@ export function RoleTransferManagement() {
       toast({ title: 'ย้ายบทบาทสำเร็จ', description: data.message });
 
       setTimeout(() => { previewSource(sourceDiscordId); if (logsOpen) fetchLogs(); }, 1500);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Transfer error:', error);
-      toast({ title: 'เกิดข้อผิดพลาด', description: error?.message || 'ไม่สามารถย้ายบทบาทได้', variant: 'destructive' });
+      toast({
+        title: 'เกิดข้อผิดพลาด',
+        description: await getEdgeFunctionErrorMessage(error, 'ไม่สามารถย้ายบทบาทได้'),
+        variant: 'destructive',
+      });
     } finally {
       setTransferring(false);
     }
@@ -403,79 +423,73 @@ export function RoleTransferManagement() {
     };
 
     return (
-      <Card className="border border-border/80 shadow-xs">
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <Icon className="w-4 h-4 text-primary" />
-              {title}
-            </CardTitle>
-            {discordId && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleClear}
-                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-              >
-                เปลี่ยนผู้ใช้
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-3">
+      <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-5 shadow-xs space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-base font-semibold text-[var(--admin-text-primary)] flex items-center gap-2">
+            <Icon className="w-4 h-4 text-[var(--admin-accent-primary)]" />
+            {title}
+          </h3>
+          {discordId && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleClear}
+              className="h-8 px-2.5 text-xs rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]"
+            >
+              เปลี่ยนผู้ใช้
+            </Button>
+          )}
+        </div>
+        <div className="space-y-3">
           {/* If user is selected & loaded */}
           {discordId && (member || profile) ? (
             <div className="space-y-2">
-              <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-honey/10 border border-honey/20">
+              <div className="flex items-center gap-3 p-3.5 rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-default)]">
                 {member?.avatar || profile?.avatar_url ? (
                   <img
                     src={member?.avatar || profile?.avatar_url || ''}
                     alt=""
-                    className="w-12 h-12 rounded-full border border-border/60 shadow-xs object-cover shrink-0"
+                    className="w-12 h-12 rounded-full border border-[var(--admin-border-default)] shadow-xs object-cover shrink-0"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded-full bg-honey/20 flex items-center justify-center text-xl shrink-0">👤</div>
+                  <div className="w-12 h-12 rounded-full bg-[var(--admin-accent-primary)]/15 flex items-center justify-center text-xl shrink-0">👤</div>
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <p className="font-semibold text-sm truncate">
+                    <p className="font-semibold text-sm truncate text-[var(--admin-text-primary)]">
                       {member?.username || profile?.username}
                     </p>
                     {profile ? (
-                      <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
-                        สมาชิกในเว็บ
-                      </Badge>
+                      <AdminStatusBadge variant="success">สมาชิกในเว็บ</AdminStatusBadge>
                     ) : (
-                      <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-sky-500/10 text-sky-600 border-sky-500/30">
-                        Discord Bot Member
-                      </Badge>
+                      <AdminStatusBadge variant="info">Discord Bot Member</AdminStatusBadge>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="text-xs text-muted-foreground font-mono">
+                    <span className="text-xs text-[var(--admin-text-muted)] font-mono">
                       ID: {discordId}
                     </span>
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-5 w-5 text-muted-foreground hover:text-foreground"
+                      className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]"
                       onClick={() => {
                         navigator.clipboard.writeText(discordId);
                         toast({ title: 'คัดลอก ID แล้ว' });
                       }}
                       title="คัดลอก Discord ID"
                     >
-                      <Copy className="w-3 h-3" />
+                      <Copy className="w-3.5 h-3.5" />
                     </Button>
                   </div>
                   {profile?.discord_username && (
-                    <p className="text-[11px] text-muted-foreground">@{profile.discord_username}</p>
+                    <p className="text-xs text-[var(--admin-text-muted)]">@{profile.discord_username}</p>
                   )}
                 </div>
                 <Button
                   variant="outline"
                   size="icon"
-                  className="h-8 w-8 rounded-xl shrink-0"
+                  className="h-8 w-8 rounded-[var(--admin-radius-control)] shrink-0"
                   onClick={() => onSelectId(discordId)}
                   title="รีเฟรชข้อมูล"
                   disabled={loading}
@@ -485,8 +499,8 @@ export function RoleTransferManagement() {
               </div>
 
               {loading && (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground pl-1">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
+                <div className="flex items-center gap-2 text-xs text-[var(--admin-text-muted)] pl-1">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--admin-accent-primary)]" />
                   กำลังดึงข้อมูลยศจากบอท...
                 </div>
               )}
@@ -495,15 +509,15 @@ export function RoleTransferManagement() {
             /* Input / Selection Form */
             <div className="space-y-2.5">
               {/* Mode Toggle Tabs */}
-              <div className="flex items-center p-1 bg-muted/60 rounded-xl gap-1 text-xs">
+              <div className="flex items-center p-1 bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-subtle)] rounded-[var(--admin-radius-control)] gap-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setMode('search')}
                   className={cn(
-                    "flex-1 py-1 px-2.5 rounded-lg font-medium transition-all text-center",
+                    "flex-1 h-8 px-2.5 rounded-[var(--admin-radius-control)] font-medium transition-all text-center",
                     mode === 'search'
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "bg-[var(--admin-surface-card)] text-[var(--admin-text-primary)] shadow-xs"
+                      : "text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]"
                   )}
                 >
                   เลือกจากสมาชิกเว็บ
@@ -512,10 +526,10 @@ export function RoleTransferManagement() {
                   type="button"
                   onClick={() => setMode('direct')}
                   className={cn(
-                    "flex-1 py-1 px-2.5 rounded-lg font-medium transition-all text-center",
+                    "flex-1 h-8 px-2.5 rounded-[var(--admin-radius-control)] font-medium transition-all text-center",
                     mode === 'direct'
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "bg-[var(--admin-surface-card)] text-[var(--admin-text-primary)] shadow-xs"
+                      : "text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]"
                   )}
                 >
                   ระบุ Discord ID โดยตรง
@@ -530,18 +544,18 @@ export function RoleTransferManagement() {
                       variant="outline"
                       role="combobox"
                       aria-expanded={open}
-                      className="w-full justify-between h-10 font-normal rounded-xl border-border/80"
+                      className="w-full justify-between h-9 font-normal rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-input)]"
                     >
-                      <span className="text-muted-foreground truncate">{placeholder}</span>
+                      <span className="text-[var(--admin-text-muted)] truncate">{placeholder}</span>
                       <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent className="w-[360px] sm:w-[420px] p-0 rounded-2xl" align="start">
+                  <PopoverContent className="w-[360px] sm:w-[420px] p-0 rounded-[var(--admin-radius-card)]" align="start">
                     <Command shouldFilter={false}>
-                      <div className="flex items-center border-b px-3">
+                      <div className="flex items-center border-b border-[var(--admin-border-subtle)] px-3">
                         <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
                         <input
-                          className="flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                          className="flex h-10 w-full rounded-md bg-transparent py-2.5 text-sm outline-none placeholder:text-[var(--admin-text-muted)] disabled:cursor-not-allowed disabled:opacity-50"
                           placeholder="พิมพ์ชื่อ, Discord ID หรือ @mention..."
                           value={search}
                           onChange={(e) => setSearch(e.target.value)}
@@ -551,7 +565,7 @@ export function RoleTransferManagement() {
                       <CommandList className="max-h-[300px]">
                         {/* Option to use raw typed ID directly via bot */}
                         {isSearchLooksLikeId && (
-                          <div className="p-1 border-b border-border/50 bg-primary/5">
+                          <div className="p-1 border-b border-[var(--admin-border-subtle)] bg-[var(--admin-accent-primary)]/5">
                             <button
                               type="button"
                               onClick={() => {
@@ -559,7 +573,7 @@ export function RoleTransferManagement() {
                                 setOpen(false);
                                 setSearch('');
                               }}
-                              className="w-full flex items-center gap-2 p-2 rounded-xl text-left hover:bg-primary/10 transition-colors text-primary font-medium text-xs"
+                              className="w-full flex items-center gap-2 p-2 rounded-[var(--admin-radius-control)] text-left hover:bg-[var(--admin-accent-primary)]/10 transition-colors text-[var(--admin-accent-primary)] font-medium text-xs"
                             >
                               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                               <span className="truncate">ใช้ Discord ID: <strong className="font-mono">{cleanedSearch}</strong> (ดึงข้อมูลผ่านบอท)</span>
@@ -583,17 +597,17 @@ export function RoleTransferManagement() {
                                 setOpen(false);
                                 setSearch('');
                               }}
-                              className="flex items-center gap-2.5 p-2 rounded-xl"
+                              className="flex items-center gap-2.5 p-2 rounded-[var(--admin-radius-control)]"
                             >
                               <Check className={cn("mr-1 h-3.5 w-3.5 shrink-0", discordId === p.discord_id ? "opacity-100" : "opacity-0")} />
                               {p.avatar_url ? (
                                 <img src={p.avatar_url} alt="" className="w-7 h-7 rounded-full shrink-0 object-cover" />
                               ) : (
-                                <div className="w-7 h-7 rounded-full bg-primary/20 flex items-center justify-center text-xs shrink-0">👤</div>
+                                <div className="w-7 h-7 rounded-full bg-[var(--admin-accent-primary)]/15 flex items-center justify-center text-xs shrink-0">👤</div>
                               )}
                               <div className="min-w-0 flex-1">
                                 <p className="text-xs font-semibold truncate">{p.username}</p>
-                                <p className="text-[10px] text-muted-foreground font-mono">{p.discord_id}</p>
+                                <p className="text-xs text-[var(--admin-text-muted)] font-mono">{p.discord_id}</p>
                               </div>
                             </CommandItem>
                           ))}
@@ -616,13 +630,13 @@ export function RoleTransferManagement() {
                           handleApplyDirectId();
                         }
                       }}
-                      className="rounded-xl font-mono text-xs h-10"
+                      className="rounded-[var(--admin-radius-control)] font-mono text-xs h-9 bg-[var(--admin-surface-input)] border-[var(--admin-border-default)]"
                     />
                     <Button
                       type="button"
                       onClick={handleApplyDirectId}
                       disabled={!directInput.trim() || loading}
-                      className="rounded-xl shrink-0 gap-1.5 text-xs h-10 px-3.5"
+                      className="rounded-[var(--admin-radius-control)] shrink-0 gap-1.5 text-xs h-9 px-3.5"
                     >
                       {loading ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -632,7 +646,7 @@ export function RoleTransferManagement() {
                       ดึงข้อมูล
                     </Button>
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-[var(--admin-text-muted)]">
                     💡 กรอก Discord Snowflake ID (17-20 หลัก) หรือแท็ก mention เพื่อให้บอทดึงข้อมูลแม้ผู้ใช้ยังไม่เคยเข้าสู่ระบบเว็บ
                   </p>
                 </div>
@@ -640,45 +654,45 @@ export function RoleTransferManagement() {
 
               {/* Loading Indicator */}
               {loading && (
-                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-muted/40 text-xs text-muted-foreground animate-pulse">
-                  <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                <div className="flex items-center gap-2 p-2.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] text-xs text-[var(--admin-text-muted)] animate-pulse">
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--admin-accent-primary)]" />
                   กำลังดึงข้อมูลสมาชิกและยศจากบอท Discord...
                 </div>
               )}
 
               {/* Error Message */}
               {error && (
-                <div className="flex items-start gap-2 p-2.5 rounded-xl bg-destructive/10 border border-destructive/20 text-xs text-destructive">
+                <div className="flex items-start gap-2 p-2.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-danger-bg)] border border-[var(--admin-status-danger-border)] text-xs text-[var(--admin-status-danger-text)]">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="flex-1">
                     <p className="font-semibold">{error}</p>
-                    <p className="text-[11px] opacity-80 mt-0.5">กรุณาตรวจสอบว่าผู้ใช้อยู่ในเซิร์ฟเวอร์ Bear Cafe และบอทมีสิทธิ์เข้าถึง</p>
+                    <p className="text-xs opacity-90 mt-0.5">กรุณาตรวจสอบว่าผู้ใช้อยู่ในเซิร์ฟเวอร์ Bear Cafe และบอทมีสิทธิ์เข้าถึง</p>
                   </div>
                 </div>
               )}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     );
   }
 
   return (
     <div className="space-y-6">
       {/* Info banner: link to roles-to-delete settings */}
-      <div className="p-3 bg-muted/50 border border-border rounded-xl flex items-center justify-between gap-3 text-sm">
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <Trash2 className="w-4 h-4 shrink-0 text-destructive" />
+      <div className="p-3.5 bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] flex items-center justify-between gap-3 text-sm flex-wrap">
+        <div className="flex items-center gap-2 text-[var(--admin-text-secondary)]">
+          <Trash2 className="w-4 h-4 shrink-0 text-[var(--admin-status-danger-text)]" />
           <span>ยศที่ตั้งค่าไว้จะถูกลบออกจากต้นทางอัตโนมัติเมื่อย้าย (ไม่ถูกย้ายไปปลายทาง)</span>
         </div>
         <Button
           variant="ghost"
           size="sm"
-          className="shrink-0 gap-1.5 text-xs"
+          className="h-8 shrink-0 gap-1.5 text-xs rounded-[var(--admin-radius-control)]"
           onClick={() => navigate('/admin/roles-to-delete')}
         >
           จัดการรายการ
-          <ExternalLink className="w-3 h-3" />
+          <ExternalLink className="w-3.5 h-3.5" />
         </Button>
       </div>
 
@@ -715,38 +729,38 @@ export function RoleTransferManagement() {
 
       {/* Roles Selection */}
       {roles.length > 0 && (
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between flex-wrap gap-3">
-              <CardTitle className="text-base flex items-center gap-2">
-                <ArrowLeftRight className="w-4 h-4 text-primary" />
-                เลือกยศที่ต้องการย้าย
-              </CardTitle>
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={selectAllTransferable}>เลือกทั้งหมด</Button>
-                <Button variant="outline" size="sm" onClick={deselectAll}>ยกเลิกทั้งหมด</Button>
-              </div>
+        <AdminPageSection
+          title="เลือกยศที่ต้องการย้าย"
+          icon={ArrowLeftRight}
+          actions={
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={selectAllTransferable} className="h-8 rounded-[var(--admin-radius-control)] text-xs">
+                เลือกทั้งหมด
+              </Button>
+              <Button variant="outline" size="sm" onClick={deselectAll} className="h-8 rounded-[var(--admin-radius-control)] text-xs">
+                ยกเลิกทั้งหมด
+              </Button>
             </div>
+          }
+        >
+          {/* Progress */}
+          <div className="mb-4 space-y-2">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-[var(--admin-text-muted)]">
+                เลือกแล้ว {selectedCount} / {transferableCount} ยศ
+                {blockedCount > 0 && <span className="text-[var(--admin-status-warning-text)] ml-2">(ห้ามย้าย {blockedCount} ยศ)</span>}
+                {deleteOnTransferCount > 0 && <span className="text-[var(--admin-status-danger-text)] ml-2">(ลบจากต้นทาง {deleteOnTransferCount} ยศ)</span>}
+              </span>
+              <span className="font-medium text-[var(--admin-text-primary)]">{Math.round(progressPercent)}%</span>
+            </div>
+            <Progress value={progressPercent} className="h-2" />
+          </div>
 
-            {/* Progress */}
-            <div className="mt-3 space-y-2">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">
-                  เลือกแล้ว {selectedCount} / {transferableCount} ยศ
-                  {blockedCount > 0 && <span className="text-warning ml-2">(ห้ามย้าย {blockedCount} ยศ)</span>}
-                  {deleteOnTransferCount > 0 && <span className="text-destructive ml-2">(ลบจากต้นทาง {deleteOnTransferCount} ยศ)</span>}
-                </span>
-                <span className="font-medium">{Math.round(progressPercent)}%</span>
-              </div>
-              <Progress value={progressPercent} className="h-2" />
-            </div>
-          </CardHeader>
-          <CardContent>
           <div className="space-y-4">
             {/* Normal transferable roles */}
             {roles.filter(r => !r.deleteOnTransfer).length > 0 && (
               <div>
-                <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">ย้ายไปปลายทาง</p>
+                <p className="text-xs font-medium text-[var(--admin-text-muted)] mb-2 uppercase tracking-wide">ย้ายไปปลายทาง</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   {roles.filter(r => !r.deleteOnTransfer).map(role => {
                     const isBlocked = role.blocked;
@@ -755,12 +769,12 @@ export function RoleTransferManagement() {
                       <div
                         key={role.id}
                         onClick={() => !isBlocked && toggleRole(role.id)}
-                        className={`flex items-center gap-3 p-3 rounded-xl border transition-colors ${
+                        className={`flex items-center gap-3 p-3 rounded-[var(--admin-radius-control)] border transition-colors ${
                           isBlocked
-                            ? 'bg-warning/5 border-warning/20 opacity-60 cursor-not-allowed'
+                            ? 'bg-[var(--admin-status-warning-bg)] border-[var(--admin-status-warning-border)] opacity-60 cursor-not-allowed'
                             : isChecked
-                              ? 'bg-honey/10 border-honey/30 cursor-pointer'
-                              : 'bg-card hover:bg-latte/20 border-border cursor-pointer'
+                              ? 'bg-[var(--admin-accent-primary)]/10 border-[var(--admin-accent-primary)]/40 cursor-pointer'
+                              : 'bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-hover)] border-[var(--admin-border-default)] cursor-pointer'
                         }`}
                       >
                         <Checkbox
@@ -777,10 +791,9 @@ export function RoleTransferManagement() {
                               {role.name}
                             </span>
                             {isBlocked && (
-                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-warning/50 text-warning shrink-0">
-                                <ShieldBan className="w-3 h-3 mr-0.5" />
+                              <AdminStatusBadge variant="warning" icon={<ShieldBan className="w-3 h-3" />}>
                                 {role.blockReason === 'non_transferable' ? 'ห้ามย้าย' : 'Bot'}
-                              </Badge>
+                              </AdminStatusBadge>
                             )}
                           </div>
                         </div>
@@ -794,7 +807,7 @@ export function RoleTransferManagement() {
             {/* Delete-on-transfer roles — always selected, locked */}
             {roles.filter(r => r.deleteOnTransfer && !r.blocked).length > 0 && (
               <div>
-                <p className="text-xs font-medium text-destructive/70 mb-2 uppercase tracking-wide flex items-center gap-1">
+                <p className="text-xs font-medium text-[var(--admin-status-danger-text)] mb-2 uppercase tracking-wide flex items-center gap-1">
                   <Trash2 className="w-3 h-3" />
                   ลบจากต้นทาง (ไม่ถูกย้ายไปปลายทาง)
                 </p>
@@ -802,7 +815,7 @@ export function RoleTransferManagement() {
                   {roles.filter(r => r.deleteOnTransfer && !r.blocked).map(role => (
                     <div
                       key={role.id}
-                      className="flex items-center gap-3 p-3 rounded-xl border bg-destructive/5 border-destructive/20 cursor-not-allowed"
+                      className="flex items-center gap-3 p-3 rounded-[var(--admin-radius-control)] border bg-[var(--admin-status-danger-bg)] border-[var(--admin-status-danger-border)] cursor-not-allowed"
                     >
                       <Checkbox
                         checked={true}
@@ -817,10 +830,9 @@ export function RoleTransferManagement() {
                           >
                             {role.name}
                           </span>
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-destructive/50 text-destructive shrink-0">
-                            <Trash2 className="w-3 h-3 mr-0.5" />
+                          <AdminStatusBadge variant="danger" icon={<Trash2 className="w-3 h-3" />}>
                             ลบจากต้นทาง
-                          </Badge>
+                          </AdminStatusBadge>
                         </div>
                       </div>
                     </div>
@@ -830,87 +842,80 @@ export function RoleTransferManagement() {
             )}
           </div>
 
-            {/* Transfer Result */}
-            {transferResult && (
-              <div className="mt-4 p-4 rounded-xl bg-honey/10 border border-honey/30 flex items-start gap-3">
-                <CheckCircle2 className="w-5 h-5 text-honey shrink-0 mt-0.5" />
-                <div className="text-sm">
-                  <p className="font-medium text-honey">
-                    ย้ายสำเร็จ {transferResult.transferred} ยศ
-                  </p>
-                  {transferResult.skipped > 0 && (
-                    <p className="text-muted-foreground mt-1">ข้ามไป {transferResult.skipped} ยศ (ห้ามย้าย)</p>
-                  )}
-                  {transferResult.deleted > 0 && (
-                    <p className="text-destructive/80 mt-1">ลบ {transferResult.deleted} ยศออกจากต้นทาง (ไม่ถูกย้ายไปปลายทาง)</p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Transfer Button */}
-            <div className="mt-6 flex justify-end">
-              <Button
-                size="lg"
-                onClick={() => setConfirmOpen(true)}
-                disabled={selectedCount === 0 || !targetMember || transferring}
-                className="gap-2"
-              >
-                {transferring ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <ArrowRight className="w-4 h-4" />
+          {/* Transfer Result */}
+          {transferResult && (
+            <div className="mt-4 p-4 rounded-[var(--admin-radius-card)] bg-[var(--admin-status-success-bg)] border border-[var(--admin-status-success-border)] flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-[var(--admin-status-success-text)] shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <p className="font-medium text-[var(--admin-status-success-text)]">
+                  ย้ายสำเร็จ {transferResult.transferred} ยศ
+                </p>
+                {transferResult.skipped > 0 && (
+                  <p className="text-[var(--admin-text-muted)] mt-1">ข้ามไป {transferResult.skipped} ยศ (ห้ามย้าย)</p>
                 )}
-                ย้าย {selectedCount} ยศ
-              </Button>
+                {transferResult.deleted > 0 && (
+                  <p className="text-[var(--admin-status-danger-text)] mt-1">ลบ {transferResult.deleted} ยศออกจากต้นทาง (ไม่ถูกย้ายไปปลายทาง)</p>
+                )}
+              </div>
             </div>
-          </CardContent>
-        </Card>
+          )}
+
+          {/* Transfer Button */}
+          <div className="mt-6 flex justify-end">
+            <Button
+              onClick={() => setConfirmOpen(true)}
+              disabled={selectedCount === 0 || !targetMember || transferring}
+              className="h-9 rounded-[var(--admin-radius-control)] gap-2 px-5"
+            >
+              {transferring ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <ArrowRight className="w-4 h-4" />
+              )}
+              ย้าย {selectedCount} ยศ
+            </Button>
+          </div>
+        </AdminPageSection>
       )}
 
       {/* Transfer Logs */}
       <Collapsible open={logsOpen} onOpenChange={setLogsOpen}>
-        <Card>
+        <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] overflow-hidden">
           <CollapsibleTrigger asChild>
-            <CardHeader className="cursor-pointer hover:bg-honey/5 transition-colors rounded-t-xl">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <History className="w-4 h-4 text-primary" />
-                  ประวัติการย้ายบทบาท
-                </CardTitle>
-                <div className="flex items-center gap-2">
-                  {logsOpen && (
-                    <Button variant="ghost" size="sm" onClick={e => { e.stopPropagation(); fetchLogs(); }}>
-                      <RefreshCw className={`w-4 h-4 ${loadingLogs ? 'animate-spin' : ''}`} />
-                    </Button>
-                  )}
-                  <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${logsOpen ? 'rotate-180' : ''}`} />
-                </div>
+            <div className="p-5 sm:p-6 cursor-pointer hover:bg-[var(--admin-surface-hover)] transition-colors flex items-center justify-between">
+              <h3 className="text-base font-semibold text-[var(--admin-text-primary)] flex items-center gap-2">
+                <History className="w-4 h-4 text-[var(--admin-accent-primary)]" />
+                ประวัติการย้ายบทบาท
+              </h3>
+              <div className="flex items-center gap-2">
+                {logsOpen && (
+                  <Button variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-[var(--admin-radius-control)]" onClick={e => { e.stopPropagation(); fetchLogs(); }}>
+                    <RefreshCw className={`w-4 h-4 ${loadingLogs ? 'animate-spin' : ''}`} />
+                  </Button>
+                )}
+                <ChevronDown className={`w-4 h-4 text-[var(--admin-text-muted)] transition-transform ${logsOpen ? 'rotate-180' : ''}`} />
               </div>
-            </CardHeader>
+            </div>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <CardContent className="space-y-4">
+            <div className="px-5 pb-5 sm:px-6 sm:pb-6 space-y-4 border-t border-[var(--admin-border-subtle)] pt-4">
               {/* Filter bar */}
-              <div className="flex flex-wrap gap-2 items-end">
-                <div className="relative flex-1 min-w-[180px]">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-                  <Input
-                    className="pl-9 h-9 text-sm"
-                    placeholder="ค้นหาชื่อ, Discord ID, ผู้ดำเนินการ..."
-                    value={logSearch}
-                    onChange={e => setLogSearch(e.target.value)}
-                  />
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4 text-muted-foreground shrink-0" />
+              <div className="flex flex-wrap gap-2 items-center">
+                <AdminSearch
+                  value={logSearch}
+                  onChange={setLogSearch}
+                  placeholder="ค้นหาชื่อ, Discord ID, ผู้ดำเนินการ..."
+                  className="flex-1 min-w-[200px]"
+                />
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <Calendar className="w-4 h-4 text-[var(--admin-text-muted)] shrink-0" />
                   <DatePicker
                     value={logDateFrom}
                     onChange={setLogDateFrom}
                     placeholder="เริ่ม"
                     className="w-[140px]"
                   />
-                  <span className="text-muted-foreground text-sm">–</span>
+                  <span className="text-[var(--admin-text-muted)] text-sm">–</span>
                   <DatePicker
                     value={logDateTo}
                     onChange={setLogDateTo}
@@ -922,7 +927,7 @@ export function RoleTransferManagement() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-9 text-xs text-muted-foreground"
+                    className="h-9 text-xs text-[var(--admin-text-muted)] rounded-[var(--admin-radius-control)]"
                     onClick={() => { setLogSearch(''); setLogDateFrom(''); setLogDateTo(''); }}
                   >
                     ล้างตัวกรอง
@@ -931,166 +936,121 @@ export function RoleTransferManagement() {
               </div>
 
               {loadingLogs ? (
-                <div className="text-center py-8 text-muted-foreground">กำลังโหลด...</div>
+                <AdminSkeletonTable rows={5} cols={8} />
               ) : filteredLogs.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  {logs.length === 0 ? 'ยังไม่มีประวัติการย้ายบทบาท' : 'ไม่พบรายการที่ตรงกับการค้นหา'}
-                </div>
+                <AdminEmptyState
+                  icon={History}
+                  title={logs.length === 0 ? 'ยังไม่มีประวัติการย้ายบทบาท' : 'ไม่พบรายการที่ตรงกับการค้นหา'}
+                />
               ) : (
                 <>
-                  <div className="overflow-x-auto rounded-xl border border-border">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className="whitespace-nowrap">วันที่</TableHead>
-                          <TableHead className="whitespace-nowrap">ผู้ดำเนินการ</TableHead>
-                          <TableHead className="whitespace-nowrap">ต้นทาง</TableHead>
-                          <TableHead></TableHead>
-                          <TableHead className="whitespace-nowrap">ปลายทาง</TableHead>
-                          <TableHead className="whitespace-nowrap">ย้ายสำเร็จ</TableHead>
-                          <TableHead className="whitespace-nowrap">ข้าม</TableHead>
-                          <TableHead className="whitespace-nowrap">สถานะ</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
+                  <AdminDataTable>
+                    <AdminTable>
+                      <AdminTableHeader>
+                        <AdminTableRow>
+                          <AdminTableHead className="whitespace-nowrap">วันที่</AdminTableHead>
+                          <AdminTableHead className="whitespace-nowrap">ผู้ดำเนินการ</AdminTableHead>
+                          <AdminTableHead className="whitespace-nowrap">ต้นทาง</AdminTableHead>
+                          <AdminTableHead></AdminTableHead>
+                          <AdminTableHead className="whitespace-nowrap">ปลายทาง</AdminTableHead>
+                          <AdminTableHead className="whitespace-nowrap">ย้ายสำเร็จ</AdminTableHead>
+                          <AdminTableHead className="whitespace-nowrap">ข้าม</AdminTableHead>
+                          <AdminTableHead className="whitespace-nowrap">สถานะ</AdminTableHead>
+                        </AdminTableRow>
+                      </AdminTableHeader>
+                      <AdminTableBody>
                         {paginatedLogs.map(log => (
-                          <TableRow key={log.id}>
-                            <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                          <AdminTableRow key={log.id}>
+                            <AdminTableCell className="text-xs text-[var(--admin-text-muted)] whitespace-nowrap">
                               {new Date(log.created_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}
                               {' '}
                               {new Date(log.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}
-                            </TableCell>
-                            <TableCell>
+                            </AdminTableCell>
+                            <AdminTableCell>
                               {log.profiles ? (
                                 <div className="flex items-center gap-2">
                                   {log.profiles.avatar_url ? (
-                                    <img src={log.profiles.avatar_url} alt="" className="w-5 h-5 rounded-full shrink-0" />
+                                    <img src={log.profiles.avatar_url} alt="" className="w-6 h-6 rounded-full shrink-0" />
                                   ) : (
-                                    <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-[10px] shrink-0">👤</div>
+                                    <div className="w-6 h-6 rounded-full bg-[var(--admin-accent-primary)]/15 flex items-center justify-center text-xs shrink-0">👤</div>
                                   )}
                                   <span className="text-sm font-medium truncate">{log.profiles.username}</span>
                                 </div>
                               ) : (
-                                <span className="text-muted-foreground text-sm">-</span>
+                                <span className="text-[var(--admin-text-muted)] text-sm">-</span>
                               )}
-                            </TableCell>
-                            <TableCell>
+                            </AdminTableCell>
+                            <AdminTableCell>
                               <div className="text-sm">
                                 <p className="font-medium">{log.source_username || '-'}</p>
-                                <p className="text-xs text-muted-foreground font-mono">{log.source_discord_id}</p>
+                                <p className="text-xs text-[var(--admin-text-muted)] font-mono">{log.source_discord_id}</p>
                               </div>
-                            </TableCell>
-                            <TableCell>
-                              <ArrowRight className="w-4 h-4 text-muted-foreground" />
-                            </TableCell>
-                            <TableCell>
+                            </AdminTableCell>
+                            <AdminTableCell>
+                              <ArrowRight className="w-4 h-4 text-[var(--admin-text-muted)]" />
+                            </AdminTableCell>
+                            <AdminTableCell>
                               <div className="text-sm">
                                 <p className="font-medium">{log.target_username || '-'}</p>
-                                <p className="text-xs text-muted-foreground font-mono">{log.target_discord_id}</p>
+                                <p className="text-xs text-[var(--admin-text-muted)] font-mono">{log.target_discord_id}</p>
                               </div>
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant="secondary" className="gap-1">
-                                <CheckCircle2 className="w-3 h-3" />
+                            </AdminTableCell>
+                            <AdminTableCell>
+                              <AdminStatusBadge variant="success" icon={<CheckCircle2 className="w-3 h-3" />}>
                                 {log.roles_transferred?.length || 0}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
+                              </AdminStatusBadge>
+                            </AdminTableCell>
+                            <AdminTableCell>
                               {(log.roles_skipped?.length || 0) > 0 ? (
-                                <Badge variant="outline" className="gap-1 text-warning border-warning/50">
-                                  <ShieldBan className="w-3 h-3" />
+                                <AdminStatusBadge variant="warning" icon={<ShieldBan className="w-3 h-3" />}>
                                   {log.roles_skipped.length}
-                                </Badge>
+                                </AdminStatusBadge>
                               ) : (
-                                <span className="text-muted-foreground text-sm">-</span>
+                                <span className="text-[var(--admin-text-muted)] text-sm">-</span>
                               )}
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant={log.status === 'completed' ? 'default' : log.status === 'partial' ? 'secondary' : 'outline'}
-                                className={log.status === 'completed' ? 'bg-success/15 text-success border-0' : ''}>
+                            </AdminTableCell>
+                            <AdminTableCell>
+                              <AdminStatusBadge variant={log.status === 'completed' ? 'success' : log.status === 'partial' ? 'warning' : 'neutral'}>
                                 {log.status === 'completed' ? 'สำเร็จ' : log.status === 'partial' ? 'บางส่วน' : log.status}
-                              </Badge>
-                            </TableCell>
-                          </TableRow>
+                              </AdminStatusBadge>
+                            </AdminTableCell>
+                          </AdminTableRow>
                         ))}
-                      </TableBody>
-                    </Table>
-                  </div>
+                      </AdminTableBody>
+                    </AdminTable>
+                  </AdminDataTable>
 
-                  {/* Pagination */}
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <p className="text-sm text-muted-foreground">
-                      แสดง {Math.min((logPage - 1) * LOG_PAGE_SIZE + 1, filteredLogs.length)}–{Math.min(logPage * LOG_PAGE_SIZE, filteredLogs.length)} จาก {filteredLogs.length} รายการ
-                    </p>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-8 w-8 p-0"
-                        onClick={() => setLogPage(p => Math.max(1, p - 1))}
-                        disabled={logPage === 1}
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </Button>
-                      {Array.from({ length: logTotalPages }, (_, i) => i + 1)
-                        .filter(p => p === 1 || p === logTotalPages || Math.abs(p - logPage) <= 1)
-                        .reduce<(number | '...')[]>((acc, p, idx, arr) => {
-                          if (idx > 0 && (p as number) - (arr[idx - 1] as number) > 1) acc.push('...');
-                          acc.push(p);
-                          return acc;
-                        }, [])
-                        .map((p, idx) =>
-                          p === '...' ? (
-                            <span key={`ellipsis-${idx}`} className="px-1 text-muted-foreground text-sm">…</span>
-                          ) : (
-                            <Button
-                              key={p}
-                              variant={logPage === p ? 'default' : 'outline'}
-                              size="sm"
-                              className="h-8 w-8 p-0 text-xs"
-                              onClick={() => setLogPage(p as number)}
-                            >
-                              {p}
-                            </Button>
-                          )
-                        )}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-8 w-8 p-0"
-                        onClick={() => setLogPage(p => Math.min(logTotalPages, p + 1))}
-                        disabled={logPage === logTotalPages}
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </div>
+                  <AdminPagination
+                    currentPage={logPage}
+                    totalPages={logTotalPages}
+                    totalItems={filteredLogs.length}
+                    onPageChange={setLogPage}
+                  />
                 </>
               )}
-            </CardContent>
+            </div>
           </CollapsibleContent>
-        </Card>
+        </div>
       </Collapsible>
 
       {/* Confirm Dialog */}
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>ยืนยันการย้ายบทบาท</AlertDialogTitle>
-            <AlertDialogDescription className="space-y-2">
-              <p>ย้าย <strong>{selectedCount} ยศ</strong> จาก <strong>{sourceMember?.username}</strong> ไปยัง <strong>{targetMember?.username}</strong></p>
-              <p className="text-warning flex items-center gap-1.5"><AlertTriangle className="w-4 h-4 text-warning shrink-0" /> ยศจะถูกลบออกจากผู้ใช้ต้นทางและเพิ่มให้ผู้ใช้ปลายทาง</p>
-              {deleteOnTransferCount > 0 && (
-                <p className="text-destructive flex items-center gap-1.5"><Trash2 className="w-4 h-4 text-destructive shrink-0" /> ยศที่ตั้งค่าให้ลบ {deleteOnTransferCount} ยศ จะถูกลบออกจากต้นทางโดยไม่ถูกย้ายไปปลายทาง</p>
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
-            <AlertDialogAction onClick={executeTransfer}>ยืนยันย้าย</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AdminConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title="ยืนยันการย้ายบทบาท"
+        description={
+          <div className="space-y-2">
+            <p>ย้าย <strong>{selectedCount} ยศ</strong> จาก <strong>{sourceMember?.username}</strong> ไปยัง <strong>{targetMember?.username}</strong></p>
+            <p className="text-[var(--admin-status-warning-text)] flex items-center gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0" /> ยศจะถูกลบออกจากผู้ใช้ต้นทางและเพิ่มให้ผู้ใช้ปลายทาง</p>
+            {deleteOnTransferCount > 0 && (
+              <p className="text-[var(--admin-status-danger-text)] flex items-center gap-1.5"><Trash2 className="w-4 h-4 shrink-0" /> ยศที่ตั้งค่าให้ลบ {deleteOnTransferCount} ยศ จะถูกลบออกจากต้นทางโดยไม่ถูกย้ายไปปลายทาง</p>
+            )}
+          </div>
+        }
+        confirmLabel="ยืนยันย้าย"
+        cancelLabel="ยกเลิก"
+        onConfirm={executeTransfer}
+      />
     </div>
   );
 }

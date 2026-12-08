@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { getEdgeFunctionErrorMessage } from '@/lib/edge-error';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SessionAdsManagement } from '@/components/admin/SessionAdsManagement';
@@ -18,7 +18,16 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Badge } from '@/components/ui/badge';
+import {
+  AdminPageSection,
+  AdminToolbar,
+  AdminSearch,
+  AdminFilterBar,
+  AdminStatusBadge,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminSkeletonRows,
+} from '@/components/admin/ui';
 import {
   DragDropContext,
   Droppable,
@@ -188,10 +197,10 @@ export function CampaignsManagement() {
             });
           }
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Error syncing channels:', err);
         if (!silent) {
-          toast({ title: 'เกิดข้อผิดพลาด', description: err?.message, variant: 'destructive' });
+          toast({ title: 'เกิดข้อผิดพลาด', description: await getEdgeFunctionErrorMessage(err), variant: 'destructive' });
         }
       } finally {
         if (!silent) setLoadingChannels(false);
@@ -251,6 +260,8 @@ export function CampaignsManagement() {
   }, [fetchAllData, syncChannels]);
 
   // ── Filtered campaigns ──────────────────────────────────────────────────────
+  const isFiltered = searchQuery.trim().length > 0 || statusFilter !== 'all';
+
   const filteredCampaigns = useMemo(() => {
     return campaigns.filter((c) => {
       // Status filter
@@ -493,6 +504,7 @@ export function CampaignsManagement() {
 
   // ── Save Order (Drag Drop & Arrows) ─────────────────────────────────────────
   const moveItem = (index: number, direction: 'up' | 'down') => {
+    if (isFiltered) return;
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= campaigns.length) return;
 
@@ -510,6 +522,7 @@ export function CampaignsManagement() {
   };
 
   const handleDragEnd = (result: DropResult) => {
+    if (isFiltered) return;
     if (!result.destination) return;
     if (result.destination.index === result.source.index) return;
 
@@ -663,8 +676,9 @@ export function CampaignsManagement() {
     }
   };
 
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+
   const handleDeleteCampaign = async (id: string) => {
-    if (!confirm('คุณแน่ใจหรือไม่ว่าต้องการลบโฆษณาบรอดแคสต์นี้?')) return;
     try {
       setIsDeleting(true);
       const { error } = await supabase.from('campaign_messages').delete().eq('id', id);
@@ -680,6 +694,7 @@ export function CampaignsManagement() {
       }
 
       toast({ title: 'ลบสำเร็จ', description: 'ลบโฆษณาบรอดแคสต์เรียบร้อยแล้วค่ะ' });
+      setDeleteTargetId(null);
       fetchAllData();
     } catch (err: any) {
       toast({ title: 'เกิดข้อผิดพลาด', description: err?.message, variant: 'destructive' });
@@ -802,217 +817,218 @@ export function CampaignsManagement() {
     ).length;
   }, [campaigns]);
 
+  const hasCampaignFilters = Boolean(searchQuery.trim() || statusFilter !== 'all');
+  const resetCampaignFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+  };
+
   return (
     <div className="space-y-6">
       <Tabs defaultValue="campaigns" className="w-full">
         {/* Header & Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#2A221E]">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight flex items-center gap-2.5 text-stone-100">
-              <span className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                <Megaphone className="w-5 h-5" />
+        <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 shadow-sm">
+          <AdminToolbar
+            title={
+              <span className="flex items-center gap-2.5 text-lg sm:text-xl font-bold text-[var(--admin-text-heading)]">
+                <span className="p-2 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-amber-soft)] text-[var(--admin-accent-amber)] border border-[var(--admin-status-warning-border)]">
+                  <Megaphone className="w-5 h-5" />
+                </span>
+                จัดการโฆษณา (Campaigns Studio)
               </span>
-              จัดการโฆษณา (Campaigns Studio)
-            </h1>
-            <p className="text-xs sm:text-sm text-stone-400 mt-1">
-              บริหารจัดการโฆษณาบรอดแคสต์ตามช่วงเวลา รองรับ JSON ทุกรูปแบบ และโฆษณาในห้องสนทนา
-            </p>
-          </div>
-
-          <TabsList className="bg-[#181412] border border-[#2A221E] p-1 rounded-2xl">
-            <TabsTrigger
-              value="campaigns"
-              className="rounded-xl text-xs font-bold gap-2 px-3.5 py-1.5 data-[state=active]:bg-amber-500 data-[state=active]:text-stone-950 transition-all"
-            >
-              <Megaphone className="w-4 h-4" />
-              โฆษณาบรอดแคสต์
-            </TabsTrigger>
-            <TabsTrigger
-              value="session-ads"
-              className="rounded-xl text-xs font-bold gap-2 px-3.5 py-1.5 data-[state=active]:bg-amber-500 data-[state=active]:text-stone-950 transition-all"
-            >
-              <Images className="w-4 h-4" />
-              โฆษณาผ่านระบบ
-            </TabsTrigger>
-          </TabsList>
+            }
+            left={
+              <p className="text-xs sm:text-sm text-[var(--admin-text-muted)] w-full">
+                บริหารจัดการโฆษณาบรอดแคสต์ตามช่วงเวลา รองรับ JSON ทุกรูปแบบ และโฆษณาในห้องสนทนา
+              </p>
+            }
+            actions={
+              <TabsList className="bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-default)] p-1 rounded-[var(--admin-radius-card)] h-auto">
+                <TabsTrigger
+                  value="campaigns"
+                  className="rounded-[var(--admin-radius-control)] text-xs font-bold gap-2 px-3.5 py-2 data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-text-heading)] transition-all"
+                >
+                  <Megaphone className="w-4 h-4" />
+                  โฆษณาบรอดแคสต์
+                </TabsTrigger>
+                <TabsTrigger
+                  value="session-ads"
+                  className="rounded-[var(--admin-radius-control)] text-xs font-bold gap-2 px-3.5 py-2 data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-text-heading)] transition-all"
+                >
+                  <Images className="w-4 h-4" />
+                  โฆษณาผ่านระบบ
+                </TabsTrigger>
+              </TabsList>
+            }
+          />
         </div>
 
         {/* ─── TAB 1: โฆษณาบรอดแคสต์ ─── */}
         <TabsContent value="campaigns" className="space-y-6 mt-4">
           {/* Quick Stats Bar */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-[#181412] border border-[#2A221E] rounded-2xl p-3.5 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center shrink-0">
+            <div className="bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] p-3.5 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-amber-soft)] text-[var(--admin-accent-amber)] flex items-center justify-center shrink-0">
                 <Megaphone className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] text-stone-400 font-medium">โฆษณาทั้งหมด</p>
-                <p className="text-lg font-bold text-stone-100">{campaigns.length} รายการ</p>
+                <p className="text-xs text-[var(--admin-text-muted)] font-medium">โฆษณาทั้งหมด</p>
+                <p className="text-lg font-bold text-[var(--admin-text-heading)]">{campaigns.length} รายการ</p>
               </div>
             </div>
 
-            <div className="bg-[#181412] border border-[#2A221E] rounded-2xl p-3.5 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] p-3.5 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-success-bg)] text-[var(--admin-status-success)] flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] text-stone-400 font-medium">เปิดใช้งานในคิว</p>
-                <p className="text-lg font-bold text-emerald-400">{activeCount} รายการ</p>
+                <p className="text-xs text-[var(--admin-text-muted)] font-medium">เปิดใช้งานในคิว</p>
+                <p className="text-lg font-bold text-[var(--admin-status-success)]">{activeCount} รายการ</p>
               </div>
             </div>
 
-            <div className="bg-[#181412] border border-[#2A221E] rounded-2xl p-3.5 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
+            <div className="bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] p-3.5 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-info-bg)] text-[var(--admin-status-info)] flex items-center justify-center shrink-0">
                 <Clock className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] text-stone-400 font-medium">รอบเวลาส่ง</p>
-                <p className="text-sm font-bold text-stone-100 truncate">
+                <p className="text-xs text-[var(--admin-text-muted)] font-medium">รอบเวลาส่ง</p>
+                <p className="text-sm font-bold text-[var(--admin-text-heading)] truncate">
                   {scheduleConfig?.interval_hours ?? 0} ชม. {scheduleConfig?.interval_minutes ?? 0} นาที
                 </p>
               </div>
             </div>
 
-            <div className="bg-[#181412] border border-[#2A221E] rounded-2xl p-3.5 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
+            <div className="bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] p-3.5 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] text-[var(--admin-accent-amber)] flex items-center justify-center shrink-0">
                 <Hash className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] text-stone-400 font-medium">ช่องเป้าหมายรวม</p>
-                <p className="text-lg font-bold text-stone-100">{uniqueChannelsCount} ช่อง</p>
+                <p className="text-xs text-[var(--admin-text-muted)] font-medium">ช่องเป้าหมายรวม</p>
+                <p className="text-lg font-bold text-[var(--admin-text-heading)]">{uniqueChannelsCount} ช่อง</p>
               </div>
             </div>
           </div>
 
-          {/* Main Card */}
-          <Card className="bg-[#181412] border-[#2A221E] rounded-2xl shadow-sm overflow-hidden">
-            {/* Toolbar Header */}
-            <CardHeader className="pb-3 border-b border-[#2A221E]">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <CardTitle className="text-base font-bold flex items-center gap-2 text-stone-100">
-                    <FileCode className="w-5 h-5 text-amber-400" />
-                    รายการโฆษณาบรอดแคสต์
-                  </CardTitle>
-                  <p className="text-xs text-stone-400">
-                    ลากเพื่อจัดลำดับคิว ระบบจะส่งตามลำดับที่เปิดใช้งานวนซ้ำอัตโนมัติ
-                  </p>
-                </div>
+          {/* Main Section */}
+          <AdminPageSection
+            icon={FileCode}
+            title="รายการโฆษณาบรอดแคสต์"
+            description="ลากเพื่อจัดลำดับคิว ระบบจะส่งตามลำดับที่เปิดใช้งานวนซ้ำอัตโนมัติ"
+            badge={<AdminStatusBadge variant="neutral" size="sm">{filteredCampaigns.length} รายการ</AdminStatusBadge>}
+            actions={
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setScheduleDialogOpen(true)}
+                  className="h-9 text-xs rounded-[var(--admin-radius-control)] gap-1.5 border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-subtle)]"
+                >
+                  <Clock className="w-4 h-4 text-[var(--admin-accent-amber)]" />
+                  ตั้งเวลาส่ง ({scheduleConfig?.interval_hours ?? 0} ชม. {scheduleConfig?.interval_minutes ?? 0} น.)
+                </Button>
 
-                <div className="flex items-center gap-2 flex-wrap">
+                {hasOrderChanged ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={saveOrderAndResetQueue}
+                    disabled={savingOrder}
+                    className="h-9 text-xs rounded-[var(--admin-radius-control)] gap-1.5 bg-[var(--admin-status-success)] hover:opacity-90 text-white font-bold shadow-sm"
+                  >
+                    {savingOrder ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    บันทึกลำดับและรีเซ็ตคิว
+                  </Button>
+                ) : (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setScheduleDialogOpen(true)}
-                    className="h-9 text-xs rounded-xl gap-1.5 border-[#3A2C23] bg-[#221B17] hover:bg-[#2A221E] text-stone-200"
+                    onClick={handleResetQueueSchedule}
+                    disabled={isResettingQueue}
+                    className="h-9 text-xs rounded-[var(--admin-radius-control)] gap-1.5 border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-subtle)]"
                   >
-                    <Clock className="w-4 h-4 text-amber-400" />
-                    ตั้งเวลาส่ง ({scheduleConfig?.interval_hours ?? 0} ชม. {scheduleConfig?.interval_minutes ?? 0} น.)
+                    {isResettingQueue ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+                    รีเซ็ตคิวส่ง
                   </Button>
+                )}
 
-                  {hasOrderChanged ? (
-                    <Button
-                      type="button"
-                      variant="default"
-                      size="sm"
-                      onClick={saveOrderAndResetQueue}
-                      disabled={savingOrder}
-                      className="h-9 text-xs rounded-xl gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold animate-pulse shadow-md"
-                    >
-                      {savingOrder ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                      บันทึกลำดับและรีเซ็ตคิว
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleResetQueueSchedule}
-                      disabled={isResettingQueue}
-                      className="h-9 text-xs rounded-xl gap-1.5 border-[#3A2C23] bg-[#221B17] hover:bg-[#2A221E] text-stone-300"
-                    >
-                      {isResettingQueue ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-                      รีเซ็ตคิวส่ง
-                    </Button>
-                  )}
-
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={openCreateDialog}
-                    className="h-9 text-xs rounded-xl gap-1.5 font-bold bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 shadow-md shadow-amber-500/20"
-                  >
-                    <Plus className="w-4 h-4" />
-                    สร้างโฆษณาใหม่
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={openCreateDialog}
+                  className="h-9 text-xs rounded-[var(--admin-radius-control)] gap-1.5 font-bold"
+                >
+                  <Plus className="w-4 h-4" />
+                  สร้างโฆษณาใหม่
+                </Button>
               </div>
-
-              {/* Search & Filter Bar */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-3">
-                <div className="relative w-full sm:w-72">
-                  <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-stone-400" />
-                  <Input
+            }
+          >
+            <div className="space-y-4">
+              <AdminFilterBar
+                title="ค้นหาและกรองโฆษณา"
+                hasActiveFilters={hasCampaignFilters}
+                onReset={resetCampaignFilters}
+              >
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                  <AdminSearch
                     placeholder="ค้นหาชื่อโฆษณา หรือช่องทาง..."
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-8 h-8 text-xs rounded-xl bg-[#221B17] border-[#3A2C23] text-stone-200"
+                    onChange={setSearchQuery}
+                    className="w-full sm:w-72"
                   />
-                </div>
 
-                <div className="flex items-center gap-1.5 self-start sm:self-auto">
-                  <span className="text-[11px] text-stone-400 font-medium">กรองสถานะ:</span>
-                  <div className="flex rounded-xl bg-[#221B17] p-0.5 border border-[#3A2C23]">
-                    <button
-                      type="button"
-                      onClick={() => setStatusFilter('all')}
-                      className={cn(
-                        'px-2.5 py-1 text-[11px] rounded-lg font-medium transition-all',
-                        statusFilter === 'all'
-                          ? 'bg-amber-500 text-stone-950 font-bold'
-                          : 'text-stone-400 hover:text-stone-200'
-                      )}
-                    >
-                      ทั้งหมด ({campaigns.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStatusFilter('active')}
-                      className={cn(
-                        'px-2.5 py-1 text-[11px] rounded-lg font-medium transition-all',
-                        statusFilter === 'active'
-                          ? 'bg-emerald-500 text-white font-bold'
-                          : 'text-stone-400 hover:text-stone-200'
-                      )}
-                    >
-                      เปิด ({activeCount})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStatusFilter('inactive')}
-                      className={cn(
-                        'px-2.5 py-1 text-[11px] rounded-lg font-medium transition-all',
-                        statusFilter === 'inactive'
-                          ? 'bg-stone-600 text-white font-bold'
-                          : 'text-stone-400 hover:text-stone-200'
-                      )}
-                    >
-                      พัก ({campaigns.length - activeCount})
-                    </button>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs text-[var(--admin-text-muted)] font-medium">กรองสถานะ:</span>
+                    <div className="flex rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] p-0.5 border border-[var(--admin-border-default)]">
+                      <button
+                        type="button"
+                        onClick={() => setStatusFilter('all')}
+                        className={cn(
+                          'px-2.5 py-1.5 text-xs rounded-[var(--admin-radius-control)] font-medium transition-all',
+                          statusFilter === 'all'
+                            ? 'bg-[var(--admin-accent-amber)] text-white font-bold'
+                            : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]'
+                        )}
+                      >
+                        ทั้งหมด ({campaigns.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStatusFilter('active')}
+                        className={cn(
+                          'px-2.5 py-1.5 text-xs rounded-[var(--admin-radius-control)] font-medium transition-all',
+                          statusFilter === 'active'
+                            ? 'bg-[var(--admin-status-success)] text-white font-bold'
+                            : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]'
+                        )}
+                      >
+                        เปิด ({activeCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStatusFilter('inactive')}
+                        className={cn(
+                          'px-2.5 py-1.5 text-xs rounded-[var(--admin-radius-control)] font-medium transition-all',
+                          statusFilter === 'inactive'
+                            ? 'bg-[var(--admin-text-muted)] text-white font-bold'
+                            : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]'
+                        )}
+                      >
+                        พัก ({campaigns.length - activeCount})
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </CardHeader>
+              </AdminFilterBar>
 
-            {/* Campaign Cards List */}
-            <CardContent className="pt-4">
               {!loading && overdueCount > 0 && (
-                <div className="mb-4 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-200">
+                <div className="p-3.5 rounded-[var(--admin-radius-card)] bg-[var(--admin-status-warning-bg)] border border-[var(--admin-status-warning-border)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[var(--admin-status-warning)]">
                   <div className="flex items-center gap-2.5">
-                    <span className="p-1.5 rounded-lg bg-amber-500/20 text-amber-400">
-                      <AlertTriangle className="w-4 h-4 shrink-0" />
-                    </span>
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
                     <span>
                       พบโฆษณาที่เลยกำหนดเวลาส่ง <strong>{overdueCount} รายการ</strong> (อาจเนื่องจากยูนิตบอทเพิ่งรีสตาร์ท หรือรอบคิวเดิมเลยกำหนด)
                     </span>
@@ -1023,7 +1039,7 @@ export function CampaignsManagement() {
                     variant="outline"
                     onClick={handleResetQueueSchedule}
                     disabled={isResettingQueue}
-                    className="h-8 text-xs rounded-xl border-amber-500/40 bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-bold shrink-0 gap-1.5 transition-all"
+                    className="h-8 text-xs rounded-[var(--admin-radius-control)] border-[var(--admin-status-warning-border)] bg-[var(--admin-surface-card)] font-bold shrink-0 gap-1.5"
                   >
                     {isResettingQueue ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
                     รีเซ็ตเวลาคิวส่งใหม่เดี๋ยวนี้
@@ -1032,36 +1048,46 @@ export function CampaignsManagement() {
               )}
 
               {loading ? (
-                <div className="flex items-center justify-center py-16">
-                  <Loader2 className="w-7 h-7 animate-spin text-amber-400" />
-                </div>
+                <AdminSkeletonRows rows={4} />
               ) : campaigns.length === 0 ? (
-                <div className="text-center py-16 text-stone-400 text-sm space-y-3">
-                  <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-400 flex items-center justify-center mx-auto">
-                    <Megaphone className="w-7 h-7 stroke-1" />
-                  </div>
-                  <p className="font-semibold text-stone-200">ยังไม่มีโฆษณาบรอดแคสต์ในระบบ</p>
-                  <p className="text-xs text-stone-400 max-w-sm mx-auto">
-                    กดปุ่ม "สร้างโฆษณาใหม่" เพื่อสร้างข้อความโปรโมชั่น รองรับทั้ง Component v2, Embeds และ Discohook
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={openCreateDialog}
-                    className="rounded-xl gap-1.5 bg-amber-500 text-stone-950 font-bold"
-                  >
-                    <Plus className="w-4 h-4" />
-                    เริ่มสร้างโฆษณาชิ้นแรก
-                  </Button>
-                </div>
+                <AdminEmptyState
+                  icon={Megaphone}
+                  title="ยังไม่มีโฆษณาบรอดแคสต์ในระบบ"
+                  description='กดปุ่ม "สร้างโฆษณาใหม่" เพื่อสร้างข้อความโปรโมชั่น รองรับทั้ง Component v2, Embeds และ Discohook'
+                  action={
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={openCreateDialog}
+                      className="h-9 rounded-[var(--admin-radius-control)] gap-1.5 font-bold"
+                    >
+                      <Plus className="w-4 h-4" />
+                      เริ่มสร้างโฆษณาชิ้นแรก
+                    </Button>
+                  }
+                />
               ) : filteredCampaigns.length === 0 ? (
-                <div className="text-center py-12 text-stone-400 text-sm">
-                  <Search className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <p>ไม่พบโฆษณาที่ตรงกับการค้นหา "{searchQuery}"</p>
-                </div>
+                <AdminEmptyState
+                  icon={Search}
+                  title={`ไม่พบโฆษณาที่ตรงกับการค้นหา "${searchQuery}"`}
+                  description="ลองปรับคำค้นหาหรือตัวกรองสถานะ"
+                  action={
+                    hasCampaignFilters ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={resetCampaignFilters}
+                        className="h-8 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+                      >
+                        ล้างตัวกรอง
+                      </Button>
+                    ) : undefined
+                  }
+                />
               ) : (
                 <DragDropContext onDragEnd={handleDragEnd}>
-                  <Droppable droppableId="broadcast-ads-list">
+                  <Droppable droppableId="broadcast-ads-list" isDropDisabled={isFiltered}>
                     {(provided) => (
                       <div {...provided.droppableProps} ref={provided.innerRef} className="space-y-3">
                         {filteredCampaigns.map((item, index) => {
@@ -1071,23 +1097,29 @@ export function CampaignsManagement() {
                             .slice(0, 3);
 
                           return (
-                            <Draggable key={item.id} draggableId={item.id} index={index}>
+                            <Draggable key={item.id} draggableId={item.id} index={index} isDragDisabled={isFiltered}>
                               {(providedItem, snapshot) => (
                                 <div
                                   ref={providedItem.innerRef}
                                   {...providedItem.draggableProps}
-                                  className={`flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border transition-all gap-3.5 bg-[#1F1916] ${
+                                  className={cn(
+                                    'flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-[var(--admin-radius-card)] border transition-all gap-3.5 bg-[var(--admin-surface-card)]',
                                     snapshot.isDragging
-                                      ? 'shadow-2xl ring-2 ring-amber-500/50 border-amber-500 bg-[#251C17]'
-                                      : 'border-[#2E241E] hover:border-amber-500/40 hover:bg-[#251D18]'
-                                  }`}
+                                      ? 'shadow-xl ring-2 ring-[var(--admin-accent-amber)]/50 border-[var(--admin-accent-amber)]'
+                                      : 'border-[var(--admin-border-default)] hover:border-[var(--admin-accent-amber)]/50'
+                                  )}
                                 >
                                   {/* Left: Drag Handle, Arrow Buttons, Sequence Badge & Info */}
                                   <div className="flex items-center gap-3 min-w-0 flex-1">
                                     <div
-                                      {...providedItem.dragHandleProps}
-                                      className="cursor-grab active:cursor-grabbing p-1.5 rounded-xl hover:bg-[#2E241E] text-stone-400 hover:text-amber-400 transition-colors"
-                                      title="ลากเพื่อจัดลำดับคิว"
+                                      {...(isFiltered ? {} : providedItem.dragHandleProps)}
+                                      className={cn(
+                                        'p-1.5 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] transition-colors',
+                                        isFiltered
+                                          ? 'opacity-30 cursor-not-allowed'
+                                          : 'cursor-grab active:cursor-grabbing hover:bg-[var(--admin-surface-subtle)] hover:text-[var(--admin-accent-amber)]'
+                                      )}
+                                      title={isFiltered ? 'ล้างการค้นหา/ตัวกรองเพื่อจัดลำดับคิว' : 'ลากเพื่อจัดลำดับคิว'}
                                     >
                                       <GripVertical className="w-5 h-5" />
                                     </div>
@@ -1097,36 +1129,33 @@ export function CampaignsManagement() {
                                       <button
                                         type="button"
                                         onClick={() => moveItem(index, 'up')}
-                                        disabled={index === 0}
-                                        className="p-1 rounded-lg hover:bg-[#2E241E] text-stone-400 hover:text-stone-200 disabled:opacity-20 disabled:pointer-events-none transition-colors"
-                                        title="เลื่อนขึ้น"
+                                        disabled={isFiltered || index === 0}
+                                        className="p-1.5 rounded-[var(--admin-radius-control)] hover:bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)] disabled:opacity-20 disabled:pointer-events-none transition-colors"
+                                        title={isFiltered ? 'ล้างการค้นหา/ตัวกรองเพื่อจัดลำดับคิว' : 'เลื่อนขึ้น'}
                                       >
                                         <ArrowUp className="w-3.5 h-3.5" />
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => moveItem(index, 'down')}
-                                        disabled={index === campaigns.length - 1}
-                                        className="p-1 rounded-lg hover:bg-[#2E241E] text-stone-400 hover:text-stone-200 disabled:opacity-20 disabled:pointer-events-none transition-colors"
-                                        title="เลื่อนลง"
+                                        disabled={isFiltered || index === campaigns.length - 1}
+                                        className="p-1.5 rounded-[var(--admin-radius-control)] hover:bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)] disabled:opacity-20 disabled:pointer-events-none transition-colors"
+                                        title={isFiltered ? 'ล้างการค้นหา/ตัวกรองเพื่อจัดลำดับคิว' : 'เลื่อนลง'}
                                       >
                                         <ArrowDown className="w-3.5 h-3.5" />
                                       </button>
                                     </div>
 
                                     {/* Order Sequence Pill */}
-                                    <Badge
-                                      variant="outline"
-                                      className="text-xs font-mono font-bold px-2.5 py-1 rounded-xl shrink-0 bg-[#161210] border-[#3A2C23] text-amber-400"
-                                    >
+                                    <AdminStatusBadge variant="warning" size="sm" className="font-mono shrink-0">
                                       #{item.sort_order || index + 1}
-                                    </Badge>
+                                    </AdminStatusBadge>
 
                                     {/* Campaign Info */}
                                     <div className="min-w-0 flex-1 space-y-1.5">
                                       <div className="flex items-center gap-2.5 flex-wrap">
                                         <h3
-                                          className="text-sm font-bold text-stone-100 truncate cursor-pointer hover:text-amber-400 transition-colors"
+                                          className="text-sm font-bold text-[var(--admin-text-heading)] truncate cursor-pointer hover:text-[var(--admin-accent-amber)] transition-colors"
                                           onClick={() => openEditDialog(item)}
                                           title="คลิกเพื่อแก้ไข"
                                         >
@@ -1136,35 +1165,27 @@ export function CampaignsManagement() {
                                         <Switch
                                           checked={item.is_active}
                                           onCheckedChange={() => handleToggleActive(item)}
-                                          className="scale-90"
                                         />
 
-                                        <Badge
-                                          variant="outline"
-                                          className={`text-[10px] px-2 py-0.5 rounded-xl font-bold ${
-                                            item.is_active
-                                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                              : 'bg-stone-800 text-stone-400 border-stone-700'
-                                          }`}
-                                        >
-                                          {item.is_active ? '🟢 กำลังเปิดส่ง' : '⚪ พักการส่ง'}
-                                        </Badge>
+                                        <AdminStatusBadge variant={item.is_active ? 'success' : 'neutral'} size="sm">
+                                          {item.is_active ? 'กำลังเปิดส่ง' : 'พักการส่ง'}
+                                        </AdminStatusBadge>
                                       </div>
 
-                                      <div className="flex items-center gap-3 text-xs text-stone-400 flex-wrap">
-                                        <span className="flex items-center gap-1.5 bg-[#161210] px-2 py-0.5 rounded-lg border border-[#2A221E]">
-                                          <Hash className="w-3 h-3 text-amber-400" />
+                                      <div className="flex items-center gap-2.5 text-xs text-[var(--admin-text-muted)] flex-wrap">
+                                        <span className="flex items-center gap-1.5 bg-[var(--admin-surface-subtle)] px-2 py-0.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-subtle)]">
+                                          <Hash className="w-3 h-3 text-[var(--admin-accent-amber)]" />
                                           {channelCount} ช่องทาง ({channelNames.join(', ')}
                                           {channelCount > 3 ? ` +${channelCount - 3}` : ''})
                                         </span>
 
                                         <span className={cn(
-                                          "flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[11px]",
+                                          "flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--admin-radius-control)] border text-xs",
                                           (item.auto_delete_seconds && item.auto_delete_seconds > 0)
-                                            ? "bg-rose-500/10 border-rose-500/30 text-rose-300 font-medium"
-                                            : "bg-[#161210] border-[#2A221E] text-stone-500"
+                                            ? "bg-[var(--admin-status-danger-bg)] border-[var(--admin-status-danger-border)] text-[var(--admin-status-danger)] font-medium"
+                                            : "bg-[var(--admin-surface-subtle)] border-[var(--admin-border-subtle)] text-[var(--admin-text-muted)]"
                                         )}>
-                                          <Trash2 className="w-3 h-3 text-rose-400" />
+                                          <Trash2 className="w-3 h-3" />
                                           {formatAutoDeleteLabel(item.auto_delete_seconds)}
                                         </span>
 
@@ -1172,34 +1193,29 @@ export function CampaignsManagement() {
                                           const qStatus = getQueueTimeStatus(item.next_send_at);
                                           if (qStatus.variant === 'processing') {
                                             return (
-                                              <span className="flex items-center gap-1.5 text-emerald-400 font-bold bg-emerald-500/15 px-2.5 py-0.5 rounded-lg border border-emerald-500/30 animate-pulse">
-                                                <Loader2 className="w-3 h-3 animate-spin" />
+                                              <AdminStatusBadge variant="success" size="sm" icon={<Loader2 className="w-3 h-3 animate-spin" />}>
                                                 {qStatus.text}
-                                              </span>
+                                              </AdminStatusBadge>
                                             );
                                           }
                                           if (qStatus.variant === 'overdue') {
                                             return (
-                                              <span
-                                                className="flex items-center gap-1.5 text-rose-300 font-medium bg-rose-500/15 px-2.5 py-0.5 rounded-lg border border-rose-500/30"
-                                                title="เลยกำหนดส่งแล้ว สามารถกด 'รีเซ็ตคิวส่ง' ด้านบนเพื่อเริ่มนับเวลาใหม่ได้ค่ะ"
-                                              >
-                                                <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                                                {qStatus.text}
+                                              <span title="เลยกำหนดส่งแล้ว สามารถกด 'รีเซ็ตคิวส่ง' ด้านบนเพื่อเริ่มนับเวลาใหม่ได้ค่ะ">
+                                                <AdminStatusBadge variant="danger" size="sm" icon={<AlertTriangle className="w-3 h-3" />}>
+                                                  {qStatus.text}
+                                                </AdminStatusBadge>
                                               </span>
                                             );
                                           }
                                           return (
-                                            <span className="flex items-center gap-1.5 text-amber-400 font-medium bg-[#161210] px-2 py-0.5 rounded-lg border border-[#2A221E]">
-                                              <Clock className="w-3.5 h-3.5 text-amber-400" />
+                                            <AdminStatusBadge variant="warning" size="sm" icon={<Clock className="w-3 h-3" />}>
                                               {qStatus.text}
-                                            </span>
+                                            </AdminStatusBadge>
                                           );
                                         })() : (
-                                          <span className="flex items-center gap-1.5 text-stone-500 text-[11px] bg-[#161210] px-2 py-0.5 rounded-lg border border-[#2A221E]">
-                                            <Clock className="w-3.5 h-3.5 text-stone-600" />
+                                          <AdminStatusBadge variant="neutral" size="sm" icon={<Clock className="w-3 h-3" />}>
                                             ไม่อยู่ในคิวส่ง
-                                          </span>
+                                          </AdminStatusBadge>
                                         )}
                                       </div>
                                     </div>
@@ -1212,7 +1228,7 @@ export function CampaignsManagement() {
                                       variant="outline"
                                       size="sm"
                                       onClick={() => openTestSendDialog(item)}
-                                      className="h-8 text-xs rounded-xl gap-1.5 text-emerald-400 border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 font-medium"
+                                      className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1.5 text-[var(--admin-status-success)] border-[var(--admin-status-success-border)] bg-[var(--admin-status-success-bg)] hover:opacity-90 font-medium"
                                       title="ส่งข้อความทดสอบไปยัง Discord เดี๋ยวนี้"
                                     >
                                       <Send className="w-3.5 h-3.5" />
@@ -1224,10 +1240,10 @@ export function CampaignsManagement() {
                                       variant="outline"
                                       size="sm"
                                       onClick={() => openPreviewDialog(item)}
-                                      className="h-8 text-xs rounded-xl gap-1.5 border-[#3A2C23] bg-[#221B17] hover:bg-[#2A221E] text-amber-300"
+                                      className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1.5 border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)] hover:bg-[var(--admin-surface-card)] text-[var(--admin-text-heading)]"
                                       title="ดูหน้าตาข้อความจำลอง และโค้ด JSON"
                                     >
-                                      <Eye className="w-3.5 h-3.5 text-amber-400" />
+                                      <Eye className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" />
                                       ดูตัวอย่าง
                                     </Button>
 
@@ -1236,7 +1252,7 @@ export function CampaignsManagement() {
                                       variant="outline"
                                       size="sm"
                                       onClick={() => openEditDialog(item)}
-                                      className="h-8 text-xs rounded-xl gap-1 border-[#3A2C23] bg-[#221B17] hover:bg-[#2A221E] text-stone-200"
+                                      className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1 border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)] hover:bg-[var(--admin-surface-card)]"
                                       title="แก้ไขโฆษณา"
                                     >
                                       <Edit className="w-3.5 h-3.5" />
@@ -1247,9 +1263,9 @@ export function CampaignsManagement() {
                                       type="button"
                                       variant="destructive"
                                       size="sm"
-                                      onClick={() => handleDeleteCampaign(item.id)}
+                                      onClick={() => setDeleteTargetId(item.id)}
                                       disabled={isDeleting}
-                                      className="h-8 text-xs rounded-xl gap-1 bg-red-950/60 hover:bg-red-900 border border-red-800/40 text-red-300"
+                                      className="h-8 w-8 p-0 rounded-[var(--admin-radius-control)]"
                                       title="ลบโฆษณา"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -1266,8 +1282,8 @@ export function CampaignsManagement() {
                   </Droppable>
                 </DragDropContext>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </AdminPageSection>
         </TabsContent>
 
         {/* ─── TAB 2: โฆษณาผ่านระบบ ─── */}
@@ -1278,32 +1294,32 @@ export function CampaignsManagement() {
 
       {/* ─── Dialog: Create / Edit Broadcast Ad (Composer Studio) ─── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-5xl max-h-[92vh] flex flex-col rounded-3xl bg-[#14100E] border-[#2D231C] p-6 text-stone-100 shadow-2xl">
+        <DialogContent className="max-w-5xl max-h-[92vh] flex flex-col rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] p-6 text-[var(--admin-text-body)] shadow-2xl">
           {/* Dialog Header */}
-          <DialogHeader className="pb-3 border-b border-[#2A221E]">
+          <DialogHeader className="pb-3 border-b border-[var(--admin-border-subtle)]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <DialogTitle className="flex items-center gap-2.5 text-base sm:text-lg font-bold text-stone-100">
-                  <span className="p-1.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                <DialogTitle className="flex items-center gap-2.5 text-base sm:text-lg font-bold text-[var(--admin-text-heading)]">
+                  <span className="p-1.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-amber-soft)] text-[var(--admin-accent-amber)] border border-[var(--admin-status-warning-border)]">
                     <Megaphone className="w-4 h-4" />
                   </span>
                   {editingCampaign ? 'แก้ไขโฆษณาบรอดแคสต์' : 'สร้างโฆษณาบรอดแคสต์ใหม่'}
                 </DialogTitle>
-                <DialogDescription className="text-xs text-stone-400 mt-0.5">
+                <DialogDescription className="text-xs text-[var(--admin-text-muted)] mt-0.5">
                   ระบุชื่ออ้างอิง เลือกช่องทาง Discord และใส่ JSON (รองรับ Discohook, Components v2, Embeds)
                 </DialogDescription>
               </div>
 
               {/* View Switcher on smaller screens */}
-              <div className="flex lg:hidden rounded-xl bg-[#221B17] p-1 border border-[#3A2C23]">
+              <div className="flex lg:hidden rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] p-1 border border-[var(--admin-border-default)]">
                 <button
                   type="button"
                   onClick={() => setComposerTab('editor')}
                   className={cn(
-                    'px-3 py-1 text-xs rounded-lg font-medium transition-all',
+                    'px-3 py-1 text-xs rounded-[var(--admin-radius-control)] font-medium transition-all',
                     composerTab === 'editor'
-                      ? 'bg-amber-500 text-stone-950 font-bold'
-                      : 'text-stone-400 hover:text-stone-200'
+                      ? 'bg-[var(--admin-accent-amber)] text-white font-bold'
+                      : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]'
                   )}
                 >
                   ✏️ แก้ไขเนื้อหา
@@ -1312,10 +1328,10 @@ export function CampaignsManagement() {
                   type="button"
                   onClick={() => setComposerTab('preview')}
                   className={cn(
-                    'px-3 py-1 text-xs rounded-lg font-medium transition-all',
+                    'px-3 py-1 text-xs rounded-[var(--admin-radius-control)] font-medium transition-all',
                     composerTab === 'preview'
-                      ? 'bg-amber-500 text-stone-950 font-bold'
-                      : 'text-stone-400 hover:text-stone-200'
+                      ? 'bg-[var(--admin-accent-amber)] text-white font-bold'
+                      : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]'
                   )}
                 >
                   📱 ตัวอย่างสด
@@ -1336,21 +1352,21 @@ export function CampaignsManagement() {
               >
                 {/* 1. Internal Name */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-stone-200">
+                  <Label className="text-xs font-bold text-[var(--admin-text-heading)]">
                     ชื่อโฆษณาบรอดแคสต์ (อ้างอิงภายใน) *
                   </Label>
                   <Input
                     placeholder="เช่น โปรโมชั่นต้อนรับสมาชิกใหม่ ประจำเดือน..."
                     value={formData.internal_name}
                     onChange={(e) => setFormData({ ...formData, internal_name: e.target.value })}
-                    className="rounded-xl h-9 text-xs bg-[#1F1916] border-[#3A2C23] text-stone-100 placeholder:text-stone-500"
+                    className="rounded-[var(--admin-radius-control)] h-9 text-xs bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                   />
                 </div>
 
                 {/* 2. Target Channels Multi-Select */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <Label className="text-xs font-bold text-stone-200">
+                    <Label className="text-xs font-bold text-[var(--admin-text-heading)]">
                       เลือกช่องแชทเป้าหมาย ({formData.target_channels.length} ช่องที่เลือก) *
                     </Label>
                     <Button
@@ -1359,27 +1375,27 @@ export function CampaignsManagement() {
                       size="sm"
                       onClick={() => syncChannels(false)}
                       disabled={loadingChannels}
-                      className="h-6 text-[11px] rounded-lg gap-1 text-amber-400 hover:text-amber-300 hover:bg-amber-500/10 p-1"
+                      className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1 text-[var(--admin-accent-amber)] hover:bg-[var(--admin-accent-amber-soft)] px-2"
                     >
-                      {loadingChannels ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                      {loadingChannels ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
                       ซิงค์ช่องจาก Discord
                     </Button>
                   </div>
 
-                  <div className="border border-[#2E241E] rounded-2xl p-3 space-y-2.5 bg-[#1A1412]">
+                  <div className="border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] p-3 space-y-2.5 bg-[var(--admin-surface-subtle)]/50">
                     <div className="relative">
-                      <Search className="w-3.5 h-3.5 absolute left-3 top-2 text-stone-400" />
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-[var(--admin-text-muted)]" />
                       <Input
                         placeholder="ค้นหาชื่อช่อง..."
                         value={channelSearch}
                         onChange={(e) => setChannelSearch(e.target.value)}
-                        className="pl-8 h-7 text-xs rounded-xl bg-[#251D18] border-[#3A2C23] text-stone-200"
+                        className="pl-8 h-9 text-xs rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                       />
                     </div>
 
                     <div className="max-h-36 overflow-y-auto space-y-1 pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                       {filteredChannels.length === 0 ? (
-                        <p className="text-xs text-stone-400 text-center py-4">ไม่พบช่องแชท</p>
+                        <p className="text-xs text-[var(--admin-text-muted)] text-center py-4">ไม่พบช่องแชท</p>
                       ) : (
                         filteredChannels.map((ch) => {
                           const isChecked = formData.target_channels.includes(ch.id);
@@ -1387,10 +1403,10 @@ export function CampaignsManagement() {
                             <label
                               key={ch.id}
                               className={cn(
-                                'flex items-center gap-2.5 p-1.5 rounded-xl cursor-pointer text-xs transition-colors',
+                                'flex items-center gap-2.5 p-1.5 rounded-[var(--admin-radius-control)] cursor-pointer text-xs transition-colors',
                                 isChecked
-                                  ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
-                                  : 'hover:bg-[#251D18] text-stone-300'
+                                  ? 'bg-[var(--admin-accent-amber-soft)] text-[var(--admin-text-heading)] border border-[var(--admin-status-warning-border)]'
+                                  : 'hover:bg-[var(--admin-surface-card)] text-[var(--admin-text-body)]'
                               )}
                             >
                               <Checkbox
@@ -1408,11 +1424,11 @@ export function CampaignsManagement() {
                                     });
                                   }
                                 }}
-                                className="w-4 h-4 rounded-md border-stone-600 data-[state=checked]:bg-amber-500 data-[state=checked]:text-stone-950"
+                                className="w-4 h-4 rounded border-[var(--admin-border-default)] data-[state=checked]:bg-[var(--admin-accent-amber)]"
                               />
-                              <span className="font-mono text-stone-500 text-xs">#</span>
+                              <span className="font-mono text-[var(--admin-text-muted)] text-xs">#</span>
                               <span className="font-medium truncate">{ch.name}</span>
-                              <span className="text-[10px] text-stone-500 font-mono ml-auto">
+                              <span className="text-xs text-[var(--admin-text-muted)] font-mono ml-auto">
                                 {ch.id}
                               </span>
                             </label>
@@ -1426,8 +1442,8 @@ export function CampaignsManagement() {
                 {/* 3. JSON Payload Editor */}
                 <div className="space-y-2">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <Label className="text-xs font-bold text-stone-200 flex items-center gap-1.5">
-                      <FileCode className="w-4 h-4 text-amber-400" />
+                    <Label className="text-xs font-bold text-[var(--admin-text-heading)] flex items-center gap-1.5">
+                      <FileCode className="w-4 h-4 text-[var(--admin-accent-amber)]" />
                       JSON Message Payload *
                     </Label>
 
@@ -1445,10 +1461,10 @@ export function CampaignsManagement() {
                           }
                         }}
                       >
-                        <SelectTrigger className="h-7 text-[11px] rounded-xl bg-[#1F1916] border-[#3A2C23] text-stone-300 w-44">
+                        <SelectTrigger className="h-8 text-xs rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] w-48">
                           <SelectValue placeholder="เลือกตัวอย่างเทมเพลต..." />
                         </SelectTrigger>
-                        <SelectContent className="rounded-xl bg-[#1F1916] border-[#3A2C23] text-stone-200">
+                        <SelectContent className="rounded-[var(--admin-radius-card)]">
                           {CAMPAIGN_JSON_PRESETS.map((p) => (
                             <SelectItem key={p.id} value={p.id} className="text-xs">
                               {p.name}
@@ -1460,17 +1476,17 @@ export function CampaignsManagement() {
                   </div>
 
                   {/* Variable Helper Banner */}
-                  <div className="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200/90 flex items-start justify-between gap-2">
+                  <div className="p-2.5 rounded-[var(--admin-radius-card)] bg-[var(--admin-status-warning-bg)] border border-[var(--admin-status-warning-border)] text-xs text-[var(--admin-text-body)] flex items-start justify-between gap-2">
                     <div className="space-y-0.5">
-                      <div className="flex items-center gap-1.5 font-bold text-amber-300">
+                      <div className="flex items-center gap-1.5 font-bold text-[var(--admin-status-warning)]">
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>ตัวแปรเวลาพิเศษ:</span>
-                        <code className="px-1.5 py-0.5 rounded bg-black/40 text-amber-300 font-mono text-xs border border-amber-400/40">
+                        <code className="px-1.5 py-0.5 rounded bg-[var(--admin-surface-card)] text-[var(--admin-accent-amber)] font-mono text-xs border border-[var(--admin-border-default)]">
                           {'{time}'}
                         </code>
                       </div>
-                      <p className="text-[11px] text-stone-300 leading-relaxed">
-                        พิมพ์ <span className="font-mono text-amber-300">{'{time}'}</span> ในข้อความ ระบบจะแปลงเป็นเวลาลบจริงบน Discord (<code className="text-amber-400 font-mono">&lt;t:xxxx:R&gt;</code>) เช่น <span className="text-amber-300 font-semibold">in 30 minutes</span>
+                      <p className="text-xs text-[var(--admin-text-muted)] leading-relaxed">
+                        พิมพ์ <span className="font-mono text-[var(--admin-accent-amber)] font-semibold">{'{time}'}</span> ในข้อความ ระบบจะแปลงเป็นเวลาลบจริงบน Discord (<code className="font-mono">&lt;t:xxxx:R&gt;</code>) เช่น <span className="font-semibold text-[var(--admin-text-heading)]">in 30 minutes</span>
                       </p>
                     </div>
                     <Button
@@ -1481,9 +1497,9 @@ export function CampaignsManagement() {
                         navigator.clipboard.writeText('{time}');
                         toast({ title: 'คัดลอก {time} แล้วค่ะ' });
                       }}
-                      className="h-6 text-[10px] rounded-lg px-2 text-amber-300 hover:bg-amber-500/20 shrink-0 gap-1"
+                      className="h-8 text-xs rounded-[var(--admin-radius-control)] px-2.5 text-[var(--admin-accent-amber)] hover:bg-[var(--admin-accent-amber-soft)] shrink-0 gap-1"
                     >
-                      <Copy className="w-3 h-3" />
+                      <Copy className="w-3.5 h-3.5" />
                       คัดลอก
                     </Button>
                   </div>
@@ -1496,7 +1512,7 @@ export function CampaignsManagement() {
                         variant="outline"
                         size="sm"
                         onClick={handleAutoFormatJSON}
-                        className="h-7 text-[11px] rounded-xl gap-1.5 border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-medium"
+                        className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1.5 border-[var(--admin-status-success-border)] bg-[var(--admin-status-success-bg)] text-[var(--admin-status-success)] font-medium"
                       >
                         <Wand2 className="w-3.5 h-3.5" />
                         จัดรูปแบบ & ซ่อมแซม JSON
@@ -1507,7 +1523,7 @@ export function CampaignsManagement() {
                         variant="outline"
                         size="sm"
                         onClick={handleCopyPrompt}
-                        className="h-7 text-[11px] rounded-xl gap-1.5 border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-medium"
+                        className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1.5 border-[var(--admin-status-warning-border)] bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning)] font-medium"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
                         AI Prompt แปลง JSON
@@ -1517,29 +1533,27 @@ export function CampaignsManagement() {
                     {/* Live Validation Indicator */}
                     <div>
                       {formValidationResult.isValid ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400 bg-emerald-950/40 border border-emerald-800/40 px-2 py-0.5 rounded-lg">
-                          <CheckCircle2 className="w-3 h-3" />
+                        <AdminStatusBadge variant="success" size="sm" icon={<CheckCircle2 className="w-3 h-3" />}>
                           JSON ถูกต้อง{' '}
                           {formValidationResult.stats.hasComponents &&
                             `(${formValidationResult.stats.componentCount} Component)`}
                           {formValidationResult.stats.hasEmbeds &&
                             `(${formValidationResult.stats.embedCount} Embed)`}
-                        </span>
+                        </AdminStatusBadge>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-400 bg-red-950/40 border border-red-800/40 px-2 py-0.5 rounded-lg">
-                          <AlertCircle className="w-3 h-3" />
+                        <AdminStatusBadge variant="danger" size="sm" icon={<AlertCircle className="w-3 h-3" />}>
                           JSON ยังไม่สมบูรณ์
-                        </span>
+                        </AdminStatusBadge>
                       )}
                     </div>
                   </div>
 
                   {/* Warning Messages if any */}
                   {formValidationResult.warnings && formValidationResult.warnings.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-800/40 text-[11px] text-amber-300 space-y-1">
+                    <div className="p-2.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-warning-bg)] border border-[var(--admin-status-warning-border)] text-xs text-[var(--admin-status-warning)] space-y-1">
                       {formValidationResult.warnings.map((w, idx) => (
                         <div key={idx} className="flex items-start gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />
+                          <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                           <span>{w}</span>
                         </div>
                       ))}
@@ -1551,33 +1565,33 @@ export function CampaignsManagement() {
                     rows={11}
                     value={formData.payloadStr}
                     onChange={(e) => setFormData({ ...formData, payloadStr: e.target.value })}
-                    className="font-mono text-xs rounded-2xl leading-relaxed bg-[#120F0D] border-[#3A2C23] text-stone-200 placeholder:text-stone-600 focus-visible:ring-amber-500/20"
+                    className="font-mono text-xs rounded-[var(--admin-radius-card)] leading-relaxed bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-body)]"
                     placeholder='{\n  "flags": 32768,\n  "components": [...]\n}'
                   />
                 </div>
 
                 {/* 4. Auto Delete Setting */}
-                <div className="p-3.5 rounded-2xl border border-[#2E241E] bg-[#1A1412] space-y-2.5">
-                  <div className="flex items-center justify-between">
+                <div className="p-3.5 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]/50 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div>
-                      <Label className="text-xs font-bold text-stone-200 flex items-center gap-1.5">
-                        <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                      <Label className="text-xs font-bold text-[var(--admin-text-heading)] flex items-center gap-1.5">
+                        <Trash2 className="w-3.5 h-3.5 text-[var(--admin-status-danger)]" />
                         กำหนดเวลาลบข้อความอัตโนมัติ (Auto Delete)
                       </Label>
-                      <p className="text-[11px] text-stone-400">
+                      <p className="text-xs text-[var(--admin-text-muted)]">
                         ใส่ 0 = ไม่ลบอัตโนมัติ (จะลบก็ต่อเมื่อมีแคมเปญรอบใหม่ส่งมาแทนที่)
                       </p>
                     </div>
                     {toTotalSeconds(formData.auto_delete_value, formData.auto_delete_unit) > 0 && (
-                      <Badge variant="outline" className="text-[10px] bg-rose-500/10 border-rose-500/30 text-rose-300">
+                      <AdminStatusBadge variant="danger" size="sm">
                         ลบอัตโนมัติ: {formData.auto_delete_value} {formData.auto_delete_unit === 'hours' ? 'ชั่วโมง' : formData.auto_delete_unit === 'minutes' ? 'นาที' : 'วินาที'}
-                      </Badge>
+                      </AdminStatusBadge>
                     )}
                   </div>
 
                   {/* Quick Presets for Auto Delete */}
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[10px] text-stone-400">พรีเซ็ตด่วน:</span>
+                    <span className="text-xs text-[var(--admin-text-muted)]">พรีเซ็ตด่วน:</span>
                     {[
                       { label: 'ไม่ลบ (0)', val: 0, unit: 'minutes' as const },
                       { label: '5 นาที', val: 5, unit: 'minutes' as const },
@@ -1595,10 +1609,10 @@ export function CampaignsManagement() {
                           type="button"
                           onClick={() => setFormData({ ...formData, auto_delete_value: ps.val, auto_delete_unit: ps.unit })}
                           className={cn(
-                            'px-2 py-0.5 text-[10px] rounded-lg border transition-all',
+                            'px-2.5 py-1 text-xs rounded-[var(--admin-radius-control)] border transition-all',
                             isMatch
-                              ? 'bg-rose-500/20 text-rose-200 border-rose-500/50 font-bold'
-                              : 'bg-[#221B17] border-[#3A2C23] text-stone-400 hover:text-stone-200 hover:bg-[#2A221E]'
+                              ? 'bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger)] border-[var(--admin-status-danger-border)] font-bold'
+                              : 'bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]'
                           )}
                         >
                           {ps.label}
@@ -1621,7 +1635,7 @@ export function CampaignsManagement() {
                           })
                         }
                         placeholder="ระบุตัวเลข (เช่น 30)"
-                        className="rounded-xl h-8 text-xs bg-[#221B17] border-[#3A2C23] text-stone-100 placeholder:text-stone-600"
+                        className="rounded-[var(--admin-radius-control)] h-9 text-xs bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                       />
                     </div>
                     <div>
@@ -1631,10 +1645,10 @@ export function CampaignsManagement() {
                           setFormData({ ...formData, auto_delete_unit: val })
                         }
                       >
-                        <SelectTrigger className="rounded-xl h-8 text-xs bg-[#221B17] border-[#3A2C23] text-stone-200">
+                        <SelectTrigger className="rounded-[var(--admin-radius-control)] h-9 text-xs bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]">
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent className="rounded-xl bg-[#221B17] border-[#3A2C23] text-stone-200">
+                        <SelectContent className="rounded-[var(--admin-radius-card)]">
                           <SelectItem value="seconds" className="text-xs">วินาที (Seconds)</SelectItem>
                           <SelectItem value="minutes" className="text-xs">นาที (Minutes)</SelectItem>
                           <SelectItem value="hours" className="text-xs">ชั่วโมง (Hours)</SelectItem>
@@ -1645,10 +1659,10 @@ export function CampaignsManagement() {
                 </div>
 
                 {/* 5. Active Status Switch */}
-                <div className="flex items-center justify-between p-3.5 rounded-2xl border border-[#2E241E] bg-[#1A1412]">
+                <div className="flex items-center justify-between p-3.5 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]/50">
                   <div>
-                    <Label className="text-xs font-bold text-stone-200">เปิดใช้งานข้อความนี้ในคิวบรอดแคสต์</Label>
-                    <p className="text-[11px] text-stone-400">หากปิดไว้ ระบบจะข้ามข้อความนี้เมื่อถึงรอบเวลาส่ง</p>
+                    <Label className="text-xs font-bold text-[var(--admin-text-heading)]">เปิดใช้งานข้อความนี้ในคิวบรอดแคสต์</Label>
+                    <p className="text-xs text-[var(--admin-text-muted)]">หากปิดไว้ ระบบจะข้ามข้อความนี้เมื่อถึงรอบเวลาส่ง</p>
                   </div>
                   <Switch
                     checked={formData.is_active}
@@ -1665,14 +1679,14 @@ export function CampaignsManagement() {
                 )}
               >
                 <div className="flex items-center justify-between px-1">
-                  <Label className="text-xs font-bold text-stone-200 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <Label className="text-xs font-bold text-[var(--admin-text-heading)] flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" />
                     ตัวอย่างหน้าตาจริงบน Discord (Live Preview)
                   </Label>
-                  <span className="text-[10px] text-stone-400">อัปเดตแบบเรียลไทม์</span>
+                  <span className="text-xs text-[var(--admin-text-muted)]">อัปเดตแบบเรียลไทม์</span>
                 </div>
 
-                <div className="border border-[#2E241E] rounded-2xl p-1 bg-[#120F0D]">
+                <div className="border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] p-1 bg-[#120F0D]">
                   <DiscordUniversalPreview
                     payload={formData.payloadStr}
                     channelName={
@@ -1687,12 +1701,12 @@ export function CampaignsManagement() {
           </div>
 
           {/* Dialog Footer */}
-          <DialogFooter className="pt-3 border-t border-[#2A221E] flex flex-col sm:flex-row items-center justify-between gap-2.5">
+          <DialogFooter className="pt-3 border-t border-[var(--admin-border-subtle)] flex flex-col sm:flex-row items-center justify-between gap-2.5">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setDialogOpen(false)}
-              className="rounded-xl border-[#3A2C23] bg-[#1F1916] text-stone-300 w-full sm:w-auto"
+              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] w-full sm:w-auto"
             >
               ยกเลิก
             </Button>
@@ -1709,7 +1723,7 @@ export function CampaignsManagement() {
                     openTestSendDialog(undefined, valid.payloadObj, formData.target_channels, autoSec);
                   }
                 }}
-                className="rounded-xl text-xs gap-1.5 text-emerald-400 border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 font-medium"
+                className="h-9 rounded-[var(--admin-radius-control)] text-xs gap-1.5 text-[var(--admin-status-success)] border-[var(--admin-status-success-border)] bg-[var(--admin-status-success-bg)] font-medium"
               >
                 <Send className="w-3.5 h-3.5" />
                 ส่งทดสอบ
@@ -1718,7 +1732,7 @@ export function CampaignsManagement() {
               <Button
                 size="sm"
                 onClick={handleSaveCampaign}
-                className="rounded-xl font-bold gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 shadow-md shadow-amber-500/20"
+                className="h-9 rounded-[var(--admin-radius-control)] font-bold gap-1.5"
               >
                 <Save className="w-4 h-4" />
                 {editingCampaign ? 'บันทึกการแก้ไข' : 'สร้างโฆษณาบรอดแคสต์'}
@@ -1730,29 +1744,29 @@ export function CampaignsManagement() {
 
       {/* ─── Dialog: Interactive Preview Modal (Visual Mockup & JSON) ─── */}
       <Dialog open={previewDialogOpen} onOpenChange={setPreviewDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[88vh] flex flex-col rounded-3xl bg-[#14100E] border-[#2D231C] text-stone-100 shadow-2xl p-6">
-          <DialogHeader className="pb-3 border-b border-[#2A221E]">
-            <div className="flex items-center justify-between gap-3">
+        <DialogContent className="max-w-3xl max-h-[88vh] flex flex-col rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] text-[var(--admin-text-body)] shadow-2xl p-6">
+          <DialogHeader className="pb-3 border-b border-[var(--admin-border-subtle)]">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
-                <DialogTitle className="flex items-center gap-2 text-base font-bold text-stone-100">
-                  <Eye className="w-5 h-5 text-amber-400" />
+                <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--admin-text-heading)]">
+                  <Eye className="w-5 h-5 text-[var(--admin-accent-amber)]" />
                   ตัวอย่างโฆษณา — {previewCampaign?.internal_name}
                 </DialogTitle>
-                <DialogDescription className="text-xs text-stone-400 mt-0.5">
+                <DialogDescription className="text-xs text-[var(--admin-text-muted)] mt-0.5">
                   สลับดูได้ทั้งตัวอย่างหน้าตาจริงบน Discord และโครงสร้างโค้ด JSON ดิบ
                 </DialogDescription>
               </div>
 
               {/* Tabs Switcher */}
-              <div className="flex rounded-xl bg-[#221B17] p-1 border border-[#3A2C23]">
+              <div className="flex rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] p-1 border border-[var(--admin-border-default)]">
                 <button
                   type="button"
                   onClick={() => setPreviewTab('visual')}
                   className={cn(
-                    'px-3 py-1 text-xs rounded-lg font-medium transition-all flex items-center gap-1.5',
+                    'px-3 py-1 text-xs rounded-[var(--admin-radius-control)] font-medium transition-all flex items-center gap-1.5',
                     previewTab === 'visual'
-                      ? 'bg-amber-500 text-stone-950 font-bold'
-                      : 'text-stone-400 hover:text-stone-200'
+                      ? 'bg-[var(--admin-accent-amber)] text-white font-bold'
+                      : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]'
                   )}
                 >
                   <Sparkles className="w-3 h-3" />
@@ -1762,10 +1776,10 @@ export function CampaignsManagement() {
                   type="button"
                   onClick={() => setPreviewTab('json')}
                   className={cn(
-                    'px-3 py-1 text-xs rounded-lg font-medium transition-all flex items-center gap-1.5',
+                    'px-3 py-1 text-xs rounded-[var(--admin-radius-control)] font-medium transition-all flex items-center gap-1.5',
                     previewTab === 'json'
-                      ? 'bg-amber-500 text-stone-950 font-bold'
-                      : 'text-stone-400 hover:text-stone-200'
+                      ? 'bg-[var(--admin-accent-amber)] text-white font-bold'
+                      : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]'
                   )}
                 >
                   <FileCode className="w-3 h-3" />
@@ -1790,7 +1804,7 @@ export function CampaignsManagement() {
               </div>
             ) : (
               <div className="relative">
-                <pre className="bg-[#120F0D] text-amber-300 p-4 rounded-2xl font-mono text-xs overflow-x-auto leading-relaxed border border-[#2E241E] max-h-[50vh]">
+                <pre className="bg-[#120F0D] text-amber-300 p-4 rounded-[var(--admin-radius-card)] font-mono text-xs overflow-x-auto leading-relaxed border border-[var(--admin-border-default)] max-h-[50vh]">
                   {previewCampaign ? JSON.stringify(previewCampaign.payload, null, 2) : ''}
                 </pre>
               </div>
@@ -1798,7 +1812,7 @@ export function CampaignsManagement() {
           </div>
 
           {/* Footer */}
-          <DialogFooter className="pt-3 border-t border-[#2A221E] flex flex-col sm:flex-row items-center justify-between gap-2.5">
+          <DialogFooter className="pt-3 border-t border-[var(--admin-border-subtle)] flex flex-col sm:flex-row items-center justify-between gap-2.5">
             <div className="flex items-center gap-2">
               <Button
                 type="button"
@@ -1810,7 +1824,7 @@ export function CampaignsManagement() {
                     toast({ title: 'คัดลอก JSON เรียบร้อยแล้วค่ะ' });
                   }
                 }}
-                className="rounded-xl text-xs gap-1.5 border-[#3A2C23] bg-[#221B17] text-stone-200 hover:bg-[#2A221E]"
+                className="h-9 rounded-[var(--admin-radius-control)] text-xs gap-1.5 border-[var(--admin-border-default)]"
               >
                 <Copy className="w-3.5 h-3.5" />
                 คัดลอก JSON
@@ -1825,7 +1839,7 @@ export function CampaignsManagement() {
                     setPreviewDialogOpen(false);
                     openTestSendDialog(previewCampaign);
                   }}
-                  className="rounded-xl text-xs gap-1.5 text-emerald-400 border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20"
+                  className="h-9 rounded-[var(--admin-radius-control)] text-xs gap-1.5 text-[var(--admin-status-success)] border-[var(--admin-status-success-border)] bg-[var(--admin-status-success-bg)]"
                 >
                   <Send className="w-3.5 h-3.5" />
                   ส่งทดสอบไปยัง Discord
@@ -1837,7 +1851,7 @@ export function CampaignsManagement() {
               variant="outline"
               size="sm"
               onClick={() => setPreviewDialogOpen(false)}
-              className="rounded-xl border-[#3A2C23] bg-[#1F1916] text-stone-300"
+              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
             >
               ปิดหน้าต่าง
             </Button>
@@ -1847,13 +1861,13 @@ export function CampaignsManagement() {
 
       {/* ─── Dialog: Schedule Config (Interval & Loop) ─── */}
       <Dialog open={scheduleDialogOpen} onOpenChange={setScheduleDialogOpen}>
-        <DialogContent className="max-w-md rounded-3xl bg-[#14100E] border-[#2D231C] text-stone-100 shadow-2xl p-6">
-          <DialogHeader className="pb-3 border-b border-[#2A221E]">
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-stone-100">
-              <Clock className="w-5 h-5 text-amber-400" />
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] text-[var(--admin-text-body)] shadow-2xl p-6">
+          <DialogHeader className="pb-3 border-b border-[var(--admin-border-subtle)]">
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--admin-text-heading)]">
+              <Clock className="w-5 h-5 text-[var(--admin-accent-amber)]" />
               ตั้งค่าระยะเวลาการส่งบรอดแคสต์
             </DialogTitle>
-            <DialogDescription className="text-xs text-stone-400">
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               กำหนดระยะเวลาที่ระบบจะส่งข้อความโฆษณาถัดไปวนลูปอัตโนมัติ
             </DialogDescription>
           </DialogHeader>
@@ -1861,7 +1875,7 @@ export function CampaignsManagement() {
           <div className="space-y-4 py-3">
             {/* Quick Preset Chips */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-stone-200">เลือกช่วงเวลาด่วน (Quick Presets)</Label>
+              <Label className="text-xs font-bold text-[var(--admin-text-heading)]">เลือกช่วงเวลาด่วน (Quick Presets)</Label>
               <div className="grid grid-cols-4 gap-1.5">
                 {[
                   { label: '15 นาที', hrs: 0, mins: 15 },
@@ -1888,10 +1902,10 @@ export function CampaignsManagement() {
                         )
                       }
                       className={cn(
-                        'py-1.5 text-xs rounded-xl font-semibold border transition-all text-center',
+                        'py-1.5 text-xs rounded-[var(--admin-radius-control)] font-semibold border transition-all text-center',
                         isMatch
-                          ? 'bg-amber-500 text-stone-950 border-amber-400 font-bold shadow-xs'
-                          : 'bg-[#1F1916] border-[#3A2C23] text-stone-300 hover:border-amber-500/40 hover:bg-[#251D18]'
+                          ? 'bg-[var(--admin-accent-amber)] text-white border-[var(--admin-accent-amber)] font-bold shadow-xs'
+                          : 'bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-muted)] hover:border-[var(--admin-accent-amber)]/40 hover:text-[var(--admin-text-heading)]'
                       )}
                     >
                       {preset.label}
@@ -1904,7 +1918,7 @@ export function CampaignsManagement() {
             {/* Custom Hours & Minutes Input */}
             <div className="grid grid-cols-2 gap-3 pt-1">
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-stone-200">ชั่วโมง</Label>
+                <Label className="text-xs font-bold text-[var(--admin-text-heading)]">ชั่วโมง</Label>
                 <Input
                   type="number"
                   min={0}
@@ -1916,11 +1930,11 @@ export function CampaignsManagement() {
                       interval_hours: Math.max(0, parseInt(e.target.value) || 0),
                     })
                   }
-                  className="rounded-xl h-9 text-xs bg-[#1F1916] border-[#3A2C23] text-stone-100"
+                  className="rounded-[var(--admin-radius-control)] h-9 text-xs bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-stone-200">นาที</Label>
+                <Label className="text-xs font-bold text-[var(--admin-text-heading)]">นาที</Label>
                 <Input
                   type="number"
                   min={0}
@@ -1932,20 +1946,20 @@ export function CampaignsManagement() {
                       interval_minutes: Math.max(0, parseInt(e.target.value) || 0),
                     })
                   }
-                  className="rounded-xl h-9 text-xs bg-[#1F1916] border-[#3A2C23] text-stone-100"
+                  className="rounded-[var(--admin-radius-control)] h-9 text-xs bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                 />
               </div>
             </div>
 
             {/* Queue Behavior Summary Card */}
-            <div className="p-3 rounded-2xl bg-[#1A1412] border border-[#2E241E] text-xs text-stone-300 space-y-1">
-              <div className="font-bold text-amber-400 flex items-center gap-1.5">
+            <div className="p-3 rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-subtle)] text-xs text-[var(--admin-text-body)] space-y-1">
+              <div className="font-bold text-[var(--admin-accent-amber)] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
                 สรุปการทำงานของคิว:
               </div>
-              <p className="text-[11px] text-stone-400 leading-relaxed">
+              <p className="text-xs text-[var(--admin-text-muted)] leading-relaxed">
                 ระบบจะส่งข้อความบรอดแคสต์ 1 ข้อความ ทุกๆ{' '}
-                <strong className="text-stone-200">
+                <strong className="text-[var(--admin-text-heading)]">
                   {scheduleConfig?.interval_hours ?? 0} ชั่วโมง {scheduleConfig?.interval_minutes ?? 0} นาที
                 </strong>{' '}
                 หมุนเวียนโฆษณาที่เปิดใช้งานจำนวน {activeCount} รายการตามลำดับ
@@ -1953,10 +1967,10 @@ export function CampaignsManagement() {
             </div>
 
             {/* Auto Loop Switch */}
-            <div className="flex items-center justify-between p-3.5 rounded-2xl border border-[#2E241E] bg-[#1A1412]">
+            <div className="flex items-center justify-between p-3.5 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]/50">
               <div>
-                <Label className="text-xs font-bold text-stone-200">เปิดใช้งานระบบส่งอัตโนมัติ</Label>
-                <p className="text-[11px] text-stone-400">เปิดเพื่อให้บอททำงานวนลูปตามเวลาที่ตั้งไว้</p>
+                <Label className="text-xs font-bold text-[var(--admin-text-heading)]">เปิดใช้งานระบบส่งอัตโนมัติ</Label>
+                <p className="text-xs text-[var(--admin-text-muted)]">เปิดเพื่อให้บอททำงานวนลูปตามเวลาที่ตั้งไว้</p>
               </div>
               <Switch
                 checked={scheduleConfig?.is_enabled ?? true}
@@ -1967,12 +1981,12 @@ export function CampaignsManagement() {
             </div>
           </div>
 
-          <DialogFooter className="pt-3 border-t border-[#2A221E] flex items-center justify-between gap-2">
+          <DialogFooter className="pt-3 border-t border-[var(--admin-border-subtle)] flex items-center justify-between gap-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setScheduleDialogOpen(false)}
-              className="rounded-xl border-[#3A2C23] bg-[#1F1916] text-stone-300"
+              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
             >
               ยกเลิก
             </Button>
@@ -1980,7 +1994,7 @@ export function CampaignsManagement() {
               size="sm"
               onClick={handleSaveScheduleConfig}
               disabled={isUpdatingSchedule}
-              className="rounded-xl font-bold gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950"
+              className="h-9 rounded-[var(--admin-radius-control)] font-bold gap-1.5"
             >
               {isUpdatingSchedule ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               บันทึกการตั้งค่า
@@ -1991,13 +2005,13 @@ export function CampaignsManagement() {
 
       {/* ─── Dialog: Test Send to Discord ─── */}
       <Dialog open={testSendDialogOpen} onOpenChange={setTestSendDialogOpen}>
-        <DialogContent className="max-w-md rounded-3xl bg-[#14100E] border-[#2D231C] text-stone-100 shadow-2xl p-6">
-          <DialogHeader className="pb-3 border-b border-[#2A221E]">
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-emerald-400">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-section)] border-[var(--admin-border-default)] text-[var(--admin-text-body)] shadow-2xl p-6">
+          <DialogHeader className="pb-3 border-b border-[var(--admin-border-subtle)]">
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--admin-status-success)]">
               <Send className="w-5 h-5" />
               ส่งข้อความทดสอบไป Discord
             </DialogTitle>
-            <DialogDescription className="text-xs text-stone-400">
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               {testSendCampaign
                 ? `ทดสอบส่งโฆษณา: "${testSendCampaign.internal_name}"`
                 : 'ทดสอบส่งข้อความบรอดแคสต์ที่กำลังแก้ไข'}
@@ -2006,15 +2020,15 @@ export function CampaignsManagement() {
 
           <div className="space-y-4 py-3">
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-stone-200">เลือกช่องแชท Discord ปลายทาง</Label>
+              <Label className="text-xs font-bold text-[var(--admin-text-heading)]">เลือกช่องแชท Discord ปลายทาง</Label>
               <Select value={testSendChannelId} onValueChange={(val) => setTestSendChannelId(val)}>
-                <SelectTrigger className="rounded-xl h-9 text-xs bg-[#1F1916] border-[#3A2C23] text-stone-200">
+                <SelectTrigger className="rounded-[var(--admin-radius-control)] h-9 text-xs bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]">
                   <SelectValue placeholder="เลือกช่องแชท..." />
                 </SelectTrigger>
-                <SelectContent className="max-h-56 rounded-2xl bg-[#1F1916] border-[#3A2C23] text-stone-200">
+                <SelectContent className="max-h-56 rounded-[var(--admin-radius-card)]">
                   {testSendCampaign?.target_channels && testSendCampaign.target_channels.length > 0 && (
                     <>
-                      <div className="px-2 py-1 text-[10px] font-bold text-amber-400 uppercase tracking-wider">
+                      <div className="px-2 py-1 text-xs font-bold text-[var(--admin-accent-amber)] uppercase tracking-wider">
                         ช่องเป้าหมายของโฆษณานี้
                       </div>
                       {testSendCampaign.target_channels.map((cid) => {
@@ -2028,7 +2042,7 @@ export function CampaignsManagement() {
                     </>
                   )}
 
-                  <div className="px-2 py-1 text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+                  <div className="px-2 py-1 text-xs font-bold text-[var(--admin-text-muted)] uppercase tracking-wider">
                     ช่อง Discord ทั้งหมด
                   </div>
                   {channels.map((ch) => (
@@ -2037,7 +2051,7 @@ export function CampaignsManagement() {
                     </SelectItem>
                   ))}
 
-                  <SelectItem value="custom" className="text-xs font-bold text-amber-400">
+                  <SelectItem value="custom" className="text-xs font-bold text-[var(--admin-accent-amber)]">
                     + ระบุ ID ช่องแชทอื่นๆ (Custom Channel ID)
                   </SelectItem>
                 </SelectContent>
@@ -2046,23 +2060,23 @@ export function CampaignsManagement() {
 
             {testSendChannelId === 'custom' && (
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-stone-200">Discord Channel ID (ตัวเลข)</Label>
+                <Label className="text-xs font-bold text-[var(--admin-text-heading)]">Discord Channel ID (ตัวเลข)</Label>
                 <Input
                   placeholder="เช่น 1168874550889566228"
                   value={customTestChannelId}
                   onChange={(e) => setCustomTestChannelId(e.target.value)}
-                  className="rounded-xl h-9 text-xs font-mono bg-[#1F1916] border-[#3A2C23] text-stone-200"
+                  className="rounded-[var(--admin-radius-control)] h-9 text-xs font-mono bg-[var(--admin-surface-card)] border-[var(--admin-border-default)]"
                 />
               </div>
             )}
           </div>
 
-          <DialogFooter className="pt-3 border-t border-[#2A221E] flex items-center justify-between gap-2">
+          <DialogFooter className="pt-3 border-t border-[var(--admin-border-subtle)] flex items-center justify-between gap-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setTestSendDialogOpen(false)}
-              className="rounded-xl border-[#3A2C23] bg-[#1F1916] text-stone-300"
+              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
             >
               ยกเลิก
             </Button>
@@ -2070,7 +2084,7 @@ export function CampaignsManagement() {
               size="sm"
               onClick={handleExecuteTestSend}
               disabled={isTestSending}
-              className="rounded-xl font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20"
+              className="h-9 rounded-[var(--admin-radius-control)] font-bold gap-1.5 bg-[var(--admin-status-success)] hover:opacity-90 text-white"
             >
               {isTestSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               ส่งข้อความทดสอบเดี๋ยวนี้
@@ -2078,6 +2092,18 @@ export function CampaignsManagement() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Delete Campaign Confirmation */}
+      <AdminConfirmDialog
+        open={Boolean(deleteTargetId)}
+        onOpenChange={(open) => { if (!open) setDeleteTargetId(null); }}
+        title="ยืนยันการลบโฆษณาบรอดแคสต์"
+        description="คุณแน่ใจหรือไม่ว่าต้องการลบโฆษณาบรอดแคสต์นี้? การลบไม่สามารถย้อนกลับได้"
+        confirmLabel="ยืนยันการลบ"
+        onConfirm={() => deleteTargetId && handleDeleteCampaign(deleteTargetId)}
+        loading={isDeleting}
+        variant="destructive"
+      />
     </div>
   );
 }

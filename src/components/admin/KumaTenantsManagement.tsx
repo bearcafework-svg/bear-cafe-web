@@ -1,16 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import {
   Dialog,
   DialogContent,
@@ -26,6 +17,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  AdminPageSection,
+  AdminToolbar,
+  AdminSearch,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableHead,
+  AdminTableRow,
+  AdminTableCell,
+  AdminStatusBadge,
+  AdminEmptyState,
+  AdminConfirmDialog,
+  AdminPagination,
+} from '@/components/admin/ui';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { supabase } from '@/integrations/supabase/client';
@@ -33,33 +40,26 @@ import { useToast } from '@/hooks/use-toast';
 import {
   Bot,
   Crown,
-  Search,
   RefreshCw,
   Plus,
   Calendar,
-  CheckCircle2,
   AlertTriangle,
   Gamepad2,
   Trash2,
   Sparkles,
   Copy,
-  Clock,
-  Layers,
   Check,
   Server,
-  Zap,
   Users,
-  Hash,
-  UserCheck,
   ExternalLink,
   Link2,
   BarChart3,
   Flame,
   Trophy,
   Activity,
-  TrendingUp,
   MoreHorizontal,
-  Medal,
+  Eye,
+  ArrowUpDown,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -69,6 +69,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { KumaUsageAnalyticsSection } from './KumaUsageAnalyticsSection';
+import { cn } from '@/lib/utils';
 
 interface TenantConfig {
   guild_id: string;
@@ -94,13 +96,42 @@ interface TenantChannel {
   created_at?: string | null;
 }
 
-interface TenantMinigameSetting {
+interface GuildStatSummary {
   guild_id: string;
-  game_id: number;
-  enabled: boolean;
-  points_per_win: number;
-  canvas_theme?: string;
+  channel_count: number;
+  player_count: number;
+  total_wins: number;
+  total_points: number;
 }
+
+interface TopGlobalPlayer {
+  guild_id: string;
+  user_id: string;
+  points: number;
+  wins: number;
+}
+
+interface SummaryRpcPayload {
+  guild_stats: GuildStatSummary[];
+  top_global_players: TopGlobalPlayer[];
+  popular_games: { game_id: number; channel_count: number }[];
+  totals: {
+    total_channels: number;
+    total_players: number;
+    total_wins: number;
+    total_points: number;
+    active_guilds_count: number;
+  };
+  recent_lifecycle_7d?: {
+    joins: number;
+    leaves: number;
+  };
+}
+
+type QuickFilter = 'all' | 'premium' | 'expiring' | 'active_games' | 'no_games';
+type SortKey = 'newest' | 'members' | 'players' | 'expiring';
+
+const PAGE_SIZE = 20;
 
 const GAME_NAMES: Record<number, { name: string; icon: string; short: string }> = {
   1: { name: 'เติมคำภาษาไทย', icon: '🇹🇭', short: 'เติมคำไทย' },
@@ -116,21 +147,61 @@ const GAME_NAMES: Record<number, { name: string; icon: string; short: string }> 
   11: { name: 'ฟังเสียงภาษาไทย', icon: '🔊', short: 'ฟังเสียงไทย' },
   12: { name: 'ทายจริงหรือเท็จ (OX)', icon: '❓', short: 'จริง/เท็จ' },
   13: { name: 'เรียงประโยคภาษาอังกฤษ', icon: '🧩', short: 'เรียงประโยค' },
+  15: { name: 'ทายธงประเทศ', icon: '🚩', short: 'ทายธง' },
+  16: { name: 'นับจำนวนอีโมจิ', icon: '🔢', short: 'นับอีโมจิ' },
 };
+
+function isTenantPremiumActive(tenant: TenantConfig): boolean {
+  if (tenant.plan !== 'premium') return false;
+  if (!tenant.expires_at) return true;
+  return new Date(tenant.expires_at).getTime() > Date.now();
+}
+
+function getRemainingDays(expiresAt: string | null): number | null {
+  if (!expiresAt) return null;
+  const diffMs = new Date(expiresAt).getTime() - Date.now();
+  return Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+}
 
 export function KumaTenantsManagement() {
   const { toast } = useToast();
 
+  // Core data (fast parallel fetch — no multi-thousand-row loops!)
   const [tenants, setTenants] = useState<TenantConfig[]>([]);
-  const [channels, setChannels] = useState<TenantChannel[]>([]);
-  const [settings, setSettings] = useState<TenantMinigameSetting[]>([]);
-  const [allScores, setAllScores] = useState<{ guild_id: string; user_id: string; points: number; wins: number }[]>([]);
+  const [summaryData, setSummaryData] = useState<SummaryRpcPayload>({
+    guild_stats: [],
+    top_global_players: [],
+    popular_games: [],
+    totals: {
+      total_channels: 0,
+      total_players: 0,
+      total_wins: 0,
+      total_points: 0,
+      active_guilds_count: 0,
+    },
+    recent_lifecycle_7d: { joins: 0, leaves: 0 },
+  });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Search & Filter
+  // Tabs (lazy-load Usage tab only on first visit)
+  const [activeTab, setActiveTab] = useState<'servers' | 'usage' | 'rankings'>('servers');
+  const [usageTabVisited, setUsageTabVisited] = useState(false);
+
+  // Filters, Sorting & Pagination
   const [searchQuery, setSearchQuery] = useState('');
-  const [planFilter, setPlanFilter] = useState<'all' | 'premium' | 'standard'>('all');
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
+  const [sortBy, setSortBy] = useState<SortKey>('newest');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Unified Server Detail Modal (On-Demand fetch for 1 guild only)
+  const [detailTenant, setDetailTenant] = useState<TenantConfig | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailChannels, setDetailChannels] = useState<TenantChannel[]>([]);
+  const [detailScores, setDetailScores] = useState<{ user_id: string; points: number; wins: number }[]>([]);
+  const [detailLiveSessions, setDetailLiveSessions] = useState(0);
+  const [deletingChannelId, setDeletingChannelId] = useState<number | null>(null);
 
   // Premium Modal
   const [isPremiumModalOpen, setIsPremiumModalOpen] = useState(false);
@@ -159,127 +230,98 @@ export function KumaTenantsManagement() {
   const [editInviteUrl, setEditInviteUrl] = useState('');
   const [isSavingInvite, setIsSavingInvite] = useState(false);
 
-  // Analytics Modal (On-Demand)
-  const [isAnalyticsModalOpen, setIsAnalyticsModalOpen] = useState(false);
-  const [analyticsTenant, setAnalyticsTenant] = useState<TenantConfig | null>(null);
-  const [analyticsLoading, setAnalyticsLoading] = useState(false);
-  const [tenantScores, setTenantScores] = useState<{ user_id: string; points: number; wins: number }[]>([]);
-  const [liveSessionsCount, setLiveSessionsCount] = useState<number>(0);
-
-  // View Channels Dialog
-  const [isChannelsModalOpen, setIsChannelsModalOpen] = useState(false);
-  const [activeChannelsTenant, setActiveChannelsTenant] = useState<TenantConfig | null>(null);
-
   // Copy Feedback
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // ── Fetch Data ─────────────────────────────────────────────────────────────
+  // ── Fast Parallel Fetch (RPC + tenant_configs) with Graceful Fallback ──────
   const fetchData = useCallback(async () => {
     try {
-      // 1. Fetch tenant_configs
-      const { data: configsData, error: configsErr } = await (supabase
-        .from('tenant_configs' as any)
-        .select('*')
-        .order('created_at', { ascending: false, nullsFirst: false })) as any;
-
-      if (configsErr) throw configsErr;
-
-      // 2. Fetch tenant_minigame_channels (พร้อม Pagination ป้องกันติด Limit 1,000 แถว)
-      const fetchedChannels: any[] = [];
-      let fromChannels = 0;
-      const CHANNELS_PAGE_SIZE = 1000;
-      let hasMoreChannels = true;
-
-      while (hasMoreChannels) {
-        const { data: pageData, error: pageErr } = await (supabase
-          .from('tenant_minigame_channels' as any)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sb = supabase as any;
+      const [configsRes, rpcRes] = await Promise.all([
+        sb
+          .from('tenant_configs')
           .select('*')
-          .range(fromChannels, fromChannels + CHANNELS_PAGE_SIZE - 1)) as any;
+          .order('created_at', { ascending: false, nullsFirst: false }),
+        sb.rpc('get_kuma_tenants_summary'),
+      ]);
 
-        if (pageErr) {
-          console.warn('[KumaTenants] Failed to fetch channels page:', pageErr.message);
-          break;
+      if (configsRes.error) throw configsRes.error;
+      setTenants((configsRes.data || []) as TenantConfig[]);
+
+      if (!rpcRes.error && rpcRes.data) {
+        setSummaryData(rpcRes.data as SummaryRpcPayload);
+      } else {
+        // Lightweight fallback if SQL RPC migration hasn't been applied yet
+        const [chRes, scRes] = await Promise.all([
+          sb.from('tenant_minigame_channels').select('guild_id, game_id').limit(1000),
+          sb
+            .from('tenant_minigame_scores')
+            .select('guild_id, user_id, points, wins')
+            .order('points', { ascending: false })
+            .limit(1000),
+        ]);
+
+        const chRows = (chRes.data || []) as { guild_id: string; game_id: number }[];
+        const scRows = (scRes.data || []) as TopGlobalPlayer[];
+
+        const map = new Map<string, GuildStatSummary>();
+        const gameCountMap = new Map<number, number>();
+        for (const c of chRows) {
+          const cur = map.get(c.guild_id) || {
+            guild_id: c.guild_id,
+            channel_count: 0,
+            player_count: 0,
+            total_wins: 0,
+            total_points: 0,
+          };
+          cur.channel_count += 1;
+          map.set(c.guild_id, cur);
+          gameCountMap.set(c.game_id, (gameCountMap.get(c.game_id) || 0) + 1);
         }
 
-        if (pageData && pageData.length > 0) {
-          fetchedChannels.push(...pageData);
-          if (pageData.length < CHANNELS_PAGE_SIZE) {
-            hasMoreChannels = false;
-          } else {
-            fromChannels += CHANNELS_PAGE_SIZE;
-          }
-        } else {
-          hasMoreChannels = false;
+        let totalWins = 0;
+        let totalPoints = 0;
+        const activeSet = new Set<string>();
+        for (const s of scRows) {
+          const cur = map.get(s.guild_id) || {
+            guild_id: s.guild_id,
+            channel_count: 0,
+            player_count: 0,
+            total_wins: 0,
+            total_points: 0,
+          };
+          cur.player_count += 1;
+          cur.total_wins += Number(s.wins) || 0;
+          cur.total_points += Number(s.points) || 0;
+          map.set(s.guild_id, cur);
+          totalWins += Number(s.wins) || 0;
+          totalPoints += Number(s.points) || 0;
+          activeSet.add(s.guild_id);
         }
+
+        setSummaryData({
+          guild_stats: [...map.values()],
+          top_global_players: scRows.slice(0, 10),
+          popular_games: [...gameCountMap.entries()]
+            .map(([game_id, channel_count]) => ({ game_id, channel_count }))
+            .sort((a, b) => b.channel_count - a.channel_count),
+          totals: {
+            total_channels: chRows.length,
+            total_players: scRows.length,
+            total_wins: totalWins,
+            total_points: totalPoints,
+            active_guilds_count: activeSet.size,
+          },
+          recent_lifecycle_7d: { joins: 0, leaves: 0 },
+        });
       }
-
-      // 3. Fetch tenant_minigame_settings (พร้อม Pagination)
-      const fetchedSettings: any[] = [];
-      let fromSettings = 0;
-      const SETTINGS_PAGE_SIZE = 1000;
-      let hasMoreSettings = true;
-
-      while (hasMoreSettings) {
-        const { data: pageData, error: pageErr } = await (supabase
-          .from('tenant_minigame_settings' as any)
-          .select('*')
-          .range(fromSettings, fromSettings + SETTINGS_PAGE_SIZE - 1)) as any;
-
-        if (pageErr) {
-          console.warn('[KumaTenants] Failed to fetch settings page:', pageErr.message);
-          break;
-        }
-
-        if (pageData && pageData.length > 0) {
-          fetchedSettings.push(...pageData);
-          if (pageData.length < SETTINGS_PAGE_SIZE) {
-            hasMoreSettings = false;
-          } else {
-            fromSettings += SETTINGS_PAGE_SIZE;
-          }
-        } else {
-          hasMoreSettings = false;
-        }
-      }
-
-      // 4. Fetch tenant_minigame_scores (พร้อม Pagination เพื่อไม่ให้ติด Limit 1,000 แถวของ Supabase)
-      const fetchedScores: any[] = [];
-      let fromScores = 0;
-      const SCORES_PAGE_SIZE = 1000;
-      let hasMoreScores = true;
-
-      while (hasMoreScores) {
-        const { data: pageData, error: pageErr } = await (supabase
-          .from('tenant_minigame_scores' as any)
-          .select('guild_id, user_id, points, wins')
-          .range(fromScores, fromScores + SCORES_PAGE_SIZE - 1)) as any;
-
-        if (pageErr) {
-          console.warn('[KumaTenants] Failed to fetch scores page:', pageErr.message);
-          break;
-        }
-
-        if (pageData && pageData.length > 0) {
-          fetchedScores.push(...pageData);
-          if (pageData.length < SCORES_PAGE_SIZE) {
-            hasMoreScores = false;
-          } else {
-            fromScores += SCORES_PAGE_SIZE;
-          }
-        } else {
-          hasMoreScores = false;
-        }
-      }
-
-      setTenants(configsData || []);
-      setChannels(fetchedChannels);
-      setSettings(fetchedSettings);
-      setAllScores(fetchedScores);
-    } catch (err: any) {
-      console.error('[KumaTenants] Fetch error:', err.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'โปรดตรวจสอบการเชื่อมต่อฐานข้อมูล';
+      console.error('[KumaTenants] Fetch error:', msg);
       toast({
         title: 'โหลดข้อมูลไม่สำเร็จ',
-        description: err.message || 'โปรดตรวจสอบการเชื่อมต่อฐานข้อมูล',
+        description: msg,
         variant: 'destructive',
       });
     } finally {
@@ -292,175 +334,223 @@ export function KumaTenantsManagement() {
     fetchData();
   }, [fetchData]);
 
-  const handleRefresh = async () => {
+  // Reset to page 1 when filters/search/sort change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, quickFilter, sortBy]);
+
+  const handleRefresh = () => {
     setRefreshing(true);
-    await fetchData();
-    toast({
-      title: 'รีเฟรชข้อมูลสำเร็จ',
-      description: 'อัปเดตข้อมูลเซิร์ฟเวอร์ Kuma ล่าสุดเรียบร้อยแล้ว',
-    });
-  };
-
-  // ── Utilities ──────────────────────────────────────────────────────────────
-  const isTenantPremiumActive = (tenant: TenantConfig) => {
-    if (tenant.plan !== 'premium') return false;
-    if (!tenant.expires_at) return true;
-    return new Date(tenant.expires_at).getTime() > Date.now();
-  };
-
-  const getRemainingDays = (expiresAt: string | null) => {
-    if (!expiresAt) return null;
-    const diffMs = new Date(expiresAt).getTime() - Date.now();
-    if (diffMs <= 0) return 0;
-    return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-  };
-
-  const getChannelCount = (guildId: string) => {
-    return channels.filter((c) => c.guild_id === guildId).length;
-  };
-
-  const getGuildChannels = (guildId: string) => {
-    return channels.filter((c) => c.guild_id === guildId);
-  };
-
-  const getGuildSetting = (guildId: string, gameId: number) => {
-    return settings.find((s) => s.guild_id === guildId && s.game_id === gameId);
+    fetchData();
   };
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedId(text);
-    toast({
-      title: 'คัดลอก Guild ID สำเร็จ',
-      description: text,
-    });
-    setTimeout(() => setCopiedId(null), 2000);
+    setTimeout(() => setCopiedId(null), 1800);
+    toast({ title: 'คัดลอกแล้ว', description: text });
   };
 
-  // ── Filtered Tenants (Active Only) ─────────────────────────────────────────
-  const activeTenants = useMemo(() => {
-    return tenants.filter((t) => t.status !== 'left');
+  // ── O(1) Lookup Maps (Zero nested .filter() during render!) ────────────────
+  const guildStatsMap = useMemo(() => {
+    const map = new Map<string, GuildStatSummary>();
+    for (const row of summaryData.guild_stats || []) {
+      map.set(row.guild_id, row);
+    }
+    return map;
+  }, [summaryData.guild_stats]);
+
+  const tenantByIdMap = useMemo(() => {
+    const map = new Map<string, TenantConfig>();
+    for (const t of tenants) {
+      map.set(t.guild_id, t);
+    }
+    return map;
   }, [tenants]);
 
-  const filteredTenants = useMemo(() => {
-    return activeTenants.filter((tenant) => {
-      // 1. Plan Filter
-      if (planFilter === 'premium') {
-        if (!isTenantPremiumActive(tenant)) return false;
-      } else if (planFilter === 'standard') {
-        if (isTenantPremiumActive(tenant)) return false;
-      }
-
-      // 2. Search Query
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const nameMatch = tenant.guild_name?.toLowerCase().includes(query);
-        const idMatch = tenant.guild_id.toLowerCase().includes(query);
-        const ownerMatch = tenant.owner_name?.toLowerCase().includes(query);
-        return nameMatch || idMatch || ownerMatch;
-      }
-
-      return true;
-    });
-  }, [activeTenants, planFilter, searchQuery]);
-
-  // ── Stats Summary & Lightweight Analytics ─────────────────────────────────
+  // ── Aggregated KPIs & Counts ───────────────────────────────────────────────
   const stats = useMemo(() => {
-    const total = activeTenants.length;
-    const premiumActive = activeTenants.filter((t) => isTenantPremiumActive(t)).length;
-    const standard = total - premiumActive;
-    const totalChannels = channels.length;
-    const totalMembers = activeTenants.reduce((sum, t) => sum + (t.member_count || 0), 0);
-    return { total, premiumActive, standard, totalChannels, totalMembers };
-  }, [activeTenants, channels]);
+    let totalMembers = 0;
+    let premiumActive = 0;
+    let expiringSoonCount = 0;
+    let withGamesCount = 0;
 
-  // 1. Premium ใกล้หมดอายุ (เหลือ <= 7 วัน)
-  const expiringSoonTenants = useMemo(() => {
-    return activeTenants.filter((t) => {
-      if (t.plan !== 'premium' || !t.expires_at) return false;
-      const diffDays = getRemainingDays(t.expires_at);
-      return diffDays !== null && diffDays <= 7 && diffDays >= 0;
-    });
-  }, [activeTenants]);
+    for (const t of tenants) {
+      totalMembers += Number(t.member_count) || 0;
+      const prem = isTenantPremiumActive(t);
+      if (prem) {
+        premiumActive += 1;
+        const rem = getRemainingDays(t.expires_at);
+        if (rem !== null && rem <= 7) expiringSoonCount += 1;
+      }
+      const gStat = guildStatsMap.get(t.guild_id);
+      if ((gStat?.channel_count || 0) > 0) withGamesCount += 1;
+    }
 
-  // 2. 3 อันดับมินิเกมยอดนิยม (นับจากห้องที่เปิดใช้งาน ไม่ต้อง Query เพิ่ม)
-  const topPopularGames = useMemo(() => {
-    const counts: Record<number, number> = {};
-    channels.forEach((ch) => {
-      counts[ch.game_id] = (counts[ch.game_id] || 0) + 1;
-    });
-    return Object.entries(counts)
-      .map(([gameId, count]) => ({
-        gameId: Number(gameId),
-        count,
-        info: GAME_NAMES[Number(gameId)] || { name: `เกม #${gameId}`, icon: '🎮', short: `#${gameId}` },
-      }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 3);
-  }, [channels]);
-
-  // 3. รวมสถิติการเล่นมินิเกมทั้งระบบสำหรับแท็บ Analytics
-  const globalAnalytics = useMemo(() => {
-    const guildStatsMap = new Map<string, {
-      guild_id: string;
-      playerCount: number;
-      totalWins: number;
-      totalPoints: number;
-    }>();
-
-    allScores.forEach((s) => {
-      const existing = guildStatsMap.get(s.guild_id) || {
-        guild_id: s.guild_id,
-        playerCount: 0,
-        totalWins: 0,
-        totalPoints: 0,
-      };
-      existing.playerCount += 1;
-      existing.totalWins += (s.wins || 0);
-      existing.totalPoints += (s.points || 0);
-      guildStatsMap.set(s.guild_id, existing);
-    });
-
-    const serverRankings = Array.from(guildStatsMap.values())
-      .map((stat) => {
-        const tenant = tenants.find((t) => t.guild_id === stat.guild_id);
-        return {
-          ...stat,
-          guild_name: tenant?.guild_name || `Server ${stat.guild_id}`,
-          icon_url: tenant?.icon_url || null,
-          invite_url: tenant?.invite_url || null,
-          channelCount: channels.filter((c) => c.guild_id === stat.guild_id).length,
-        };
-      })
-      .sort((a, b) => b.totalWins - a.totalWins);
-
-    const topGlobalPlayers = [...allScores]
-      .sort((a, b) => b.points - a.points)
-      .slice(0, 10)
-      .map((p) => {
-        const tenant = tenants.find((t) => t.guild_id === p.guild_id);
-        return {
-          ...p,
-          guild_name: tenant?.guild_name || p.guild_id,
-        };
-      });
-
-    const totalWins = allScores.reduce((sum, s) => sum + (s.wins || 0), 0);
-    const totalPoints = allScores.reduce((sum, s) => sum + (s.points || 0), 0);
-    const totalPlayers = allScores.length;
-    const activeGuildsCount = guildStatsMap.size;
+    const total = tenants.length;
+    const adoptionRate = total > 0 ? Math.round((withGamesCount / total) * 100) : 0;
 
     return {
-      serverRankings,
-      topGlobalPlayers,
-      totalWins,
-      totalPoints,
-      totalPlayers,
-      activeGuildsCount,
+      total,
+      totalMembers,
+      premiumActive,
+      expiringSoonCount,
+      withGamesCount,
+      noGamesCount: total - withGamesCount,
+      adoptionRate,
+      totalChannels: summaryData.totals?.total_channels || 0,
+      joins7d: summaryData.recent_lifecycle_7d?.joins || 0,
+      leaves7d: summaryData.recent_lifecycle_7d?.leaves || 0,
     };
-  }, [allScores, tenants, channels]);
+  }, [tenants, guildStatsMap, summaryData]);
 
-  // ── Open Modals ────────────────────────────────────────────────────────────
+  // ── Filtered, Sorted & Paginated Tenants ───────────────────────────────────
+  const filteredTenants = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    const matched = tenants.filter((t) => {
+      const isPrem = isTenantPremiumActive(t);
+      const rem = getRemainingDays(t.expires_at);
+      const gStat = guildStatsMap.get(t.guild_id);
+      const hasGames = (gStat?.channel_count || 0) > 0;
+
+      if (quickFilter === 'premium' && !isPrem) return false;
+      if (quickFilter === 'expiring' && !(isPrem && rem !== null && rem <= 7)) return false;
+      if (quickFilter === 'active_games' && !hasGames) return false;
+      if (quickFilter === 'no_games' && hasGames) return false;
+
+      if (q) {
+        const nameMatch = (t.guild_name || '').toLowerCase().includes(q);
+        const idMatch = t.guild_id.toLowerCase().includes(q);
+        const ownerMatch = (t.owner_name || '').toLowerCase().includes(q);
+        if (!nameMatch && !idMatch && !ownerMatch) return false;
+      }
+      return true;
+    });
+
+    return [...matched].sort((a, b) => {
+      if (sortBy === 'members') {
+        return (b.member_count || 0) - (a.member_count || 0);
+      }
+      if (sortBy === 'players') {
+        const pa = guildStatsMap.get(a.guild_id)?.player_count || 0;
+        const pb = guildStatsMap.get(b.guild_id)?.player_count || 0;
+        return pb - pa;
+      }
+      if (sortBy === 'expiring') {
+        const aPrem = isTenantPremiumActive(a);
+        const bPrem = isTenantPremiumActive(b);
+        if (aPrem !== bPrem) return aPrem ? -1 : 1;
+        const ra = getRemainingDays(a.expires_at) ?? 99999;
+        const rb = getRemainingDays(b.expires_at) ?? 99999;
+        return ra - rb;
+      }
+      // newest
+      const da = new Date(a.created_at || a.updated_at || 0).getTime();
+      const db = new Date(b.created_at || b.updated_at || 0).getTime();
+      return db - da;
+    });
+  }, [tenants, searchQuery, quickFilter, sortBy, guildStatsMap]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredTenants.length / PAGE_SIZE));
+  const paginatedTenants = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredTenants.slice(start, start + PAGE_SIZE);
+  }, [filteredTenants, currentPage]);
+
+  // ── Rankings Data (Tab 3) ──────────────────────────────────────────────────
+  const serverRankings = useMemo(() => {
+    return [...(summaryData.guild_stats || [])]
+      .filter((g) => g.total_wins > 0 || g.player_count > 0)
+      .sort((a, b) => b.total_wins - a.total_wins)
+      .slice(0, 15)
+      .map((stat) => {
+        const t = tenantByIdMap.get(stat.guild_id);
+        return {
+          ...stat,
+          guild_name: t?.guild_name || `Server ${stat.guild_id}`,
+          icon_url: t?.icon_url || null,
+        };
+      });
+  }, [summaryData.guild_stats, tenantByIdMap]);
+
+  const topGlobalPlayers = useMemo(() => {
+    return (summaryData.top_global_players || []).map((p) => {
+      const t = tenantByIdMap.get(p.guild_id);
+      return {
+        ...p,
+        guild_name: t?.guild_name || p.guild_id,
+      };
+    });
+  }, [summaryData.top_global_players, tenantByIdMap]);
+
+  const maxServerWins = serverRankings[0]?.total_wins || 1;
+
+  // ── Unified Server Detail Modal (On-Demand Load for 1 Guild Only) ──────────
+  const openServerDetail = async (tenant: TenantConfig) => {
+    setDetailTenant(tenant);
+    setIsDetailOpen(true);
+    setDetailLoading(true);
+    setDetailChannels([]);
+    setDetailScores([]);
+    setDetailLiveSessions(0);
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sb = supabase as any;
+      const [chRes, scRes, liveRes] = await Promise.all([
+        sb
+          .from('tenant_minigame_channels')
+          .select('*')
+          .eq('guild_id', tenant.guild_id)
+          .order('game_id', { ascending: true }),
+        sb
+          .from('tenant_minigame_scores')
+          .select('user_id, points, wins')
+          .eq('guild_id', tenant.guild_id)
+          .order('points', { ascending: false })
+          .limit(10),
+        sb
+          .from('tenant_minigame_active_sessions')
+          .select('*', { count: 'exact', head: true })
+          .eq('guild_id', tenant.guild_id),
+      ]);
+
+      setDetailChannels((chRes.data || []) as TenantChannel[]);
+      setDetailScores((scRes.data || []) as { user_id: string; points: number; wins: number }[]);
+      setDetailLiveSessions(liveRes.count || 0);
+    } catch (err: unknown) {
+      console.error('[KumaTenants] Detail fetch error:', err);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleDeleteChannel = async (channelRow: TenantChannel) => {
+    setDeletingChannelId(channelRow.id);
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error } = await (supabase as any)
+        .from('tenant_minigame_channels')
+        .delete()
+        .eq('id', channelRow.id);
+
+      if (error) throw error;
+      setDetailChannels((prev) => prev.filter((c) => c.id !== channelRow.id));
+      toast({ title: 'ลบการผูกห้องเกมแล้ว' });
+      fetchData();
+    } catch (err: unknown) {
+      toast({
+        title: 'ลบห้องไม่สำเร็จ',
+        description: err instanceof Error ? err.message : 'เกิดข้อผิดพลาด',
+        variant: 'destructive',
+      });
+    } finally {
+      setDeletingChannelId(null);
+    }
+  };
+
+  // ── Premium / Downgrade / Add / Invite Handlers ────────────────────────────
   const openPremiumModal = (tenant: TenantConfig) => {
     setSelectedTenant(tenant);
     setPremiumDays(30);
@@ -468,93 +558,51 @@ export function KumaTenantsManagement() {
     setIsPremiumModalOpen(true);
   };
 
-  const openDowngradeDialog = (tenant: TenantConfig) => {
-    setDowngradeTarget(tenant);
-    setIsDowngradeDialogOpen(true);
-  };
-
-  // ── Open Analytics Modal (On-Demand: โหลดเฉพาะเซิร์ฟเวอร์ที่เลือก ไม่กินเน็ต) ──
-  const openAnalyticsModal = async (tenant: TenantConfig) => {
-    setAnalyticsTenant(tenant);
-    setIsAnalyticsModalOpen(true);
-    setAnalyticsLoading(true);
-    setTenantScores([]);
-    setLiveSessionsCount(0);
-
-    try {
-      // 1. ดึง Top 5 ผู้เล่นของเซิร์ฟเวอร์นี้
-      const { data: scoresData, error: scoresErr } = await (supabase
-        .from('tenant_minigame_scores' as any)
-        .select('user_id, points, wins')
-        .eq('guild_id', tenant.guild_id)
-        .order('points', { ascending: false })
-        .limit(5)) as any;
-
-      if (scoresErr) {
-        console.warn('[KumaTenants] Scores fetch error:', scoresErr.message);
-      }
-
-      // 2. ตรวจสอบจำนวนห้องที่กำลังเล่นสด
-      const { count: liveCount, error: liveErr } = await (supabase
-        .from('tenant_minigame_active_sessions' as any)
-        .select('*', { count: 'exact', head: true })
-        .eq('guild_id', tenant.guild_id)) as any;
-
-      if (liveErr) {
-        console.warn('[KumaTenants] Live session fetch error:', liveErr.message);
-      }
-
-      setTenantScores(scoresData || []);
-      setLiveSessionsCount(liveCount || 0);
-    } catch (err: any) {
-      console.error('[KumaTenants] Analytics fetch error:', err.message);
-    } finally {
-      setAnalyticsLoading(false);
+  const previewNewExpiry = useMemo(() => {
+    const days = parseInt(customDays, 10) || premiumDays || 30;
+    let baseTime = Date.now();
+    if (selectedTenant?.expires_at) {
+      const existing = new Date(selectedTenant.expires_at).getTime();
+      if (existing > baseTime) baseTime = existing;
     }
-  };
+    return new Date(baseTime + days * 24 * 60 * 60 * 1000);
+  }, [selectedTenant, customDays, premiumDays]);
 
-  // ── Handlers: Upgrade / Extend Premium ─────────────────────────────────────
   const handleSavePremium = async () => {
     if (!selectedTenant) return;
     setIsSavingPremium(true);
-
     try {
       const days = parseInt(customDays, 10) || premiumDays || 30;
       let baseTime = Date.now();
-
       if (selectedTenant.expires_at) {
-        const existingExpires = new Date(selectedTenant.expires_at).getTime();
-        if (existingExpires > baseTime) {
-          baseTime = existingExpires;
-        }
+        const existing = new Date(selectedTenant.expires_at).getTime();
+        if (existing > baseTime) baseTime = existing;
       }
-
       const newExpiresAt = new Date(baseTime + days * 24 * 60 * 60 * 1000).toISOString();
 
-      const { error } = await (supabase
-        .from('tenant_configs' as any)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error } = await (supabase as any)
+        .from('tenant_configs')
         .update({
           plan: 'premium',
           status: 'active',
           expires_at: newExpiresAt,
           updated_at: new Date().toISOString(),
-        } as any)
-        .eq('guild_id', selectedTenant.guild_id)) as any;
+        })
+        .eq('guild_id', selectedTenant.guild_id);
 
       if (error) throw error;
 
       toast({
         title: 'บันทึกสิทธิ์ Premium สำเร็จ',
-        description: `ต่ออายุ ${days} วัน ให้กับ ${selectedTenant.guild_name || selectedTenant.guild_id} เรียบร้อยแล้ว`,
+        description: `ต่ออายุ ${days} วัน ให้กับ ${selectedTenant.guild_name || selectedTenant.guild_id}`,
       });
-
       setIsPremiumModalOpen(false);
       await fetchData();
-    } catch (err: any) {
-      console.error('[KumaTenants] Save premium error:', err.message);
+    } catch (err: unknown) {
       toast({
         title: 'บันทึกสิทธิ์ไม่สำเร็จ',
-        description: err.message || 'เกิดข้อผิดพลาดในการบันทึกข้อมูล',
+        description: err instanceof Error ? err.message : 'เกิดข้อผิดพลาด',
         variant: 'destructive',
       });
     } finally {
@@ -562,36 +610,32 @@ export function KumaTenantsManagement() {
     }
   };
 
-  // ── Handlers: Downgrade to Standard ────────────────────────────────────────
   const handleConfirmDowngrade = async () => {
     if (!downgradeTarget) return;
     setIsDowngrading(true);
-
     try {
-      const { error } = await (supabase
-        .from('tenant_configs' as any)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error } = await (supabase as any)
+        .from('tenant_configs')
         .update({
           plan: 'standard',
           status: 'active',
           expires_at: null,
           updated_at: new Date().toISOString(),
-        } as any)
-        .eq('guild_id', downgradeTarget.guild_id)) as any;
+        })
+        .eq('guild_id', downgradeTarget.guild_id);
 
       if (error) throw error;
-
       toast({
         title: 'ปรับลดเป็น Standard สำเร็จ',
-        description: `ยกเลิกสิทธิ์ Premium ของ ${downgradeTarget.guild_name || downgradeTarget.guild_id} เรียบร้อยแล้ว`,
+        description: `ยกเลิกสิทธิ์ Premium ของ ${downgradeTarget.guild_name || downgradeTarget.guild_id}`,
       });
-
       setIsDowngradeDialogOpen(false);
       await fetchData();
-    } catch (err: any) {
-      console.error('[KumaTenants] Downgrade error:', err.message);
+    } catch (err: unknown) {
       toast({
         title: 'ปรับลดแผนไม่สำเร็จ',
-        description: err.message,
+        description: err instanceof Error ? err.message : 'เกิดข้อผิดพลาด',
         variant: 'destructive',
       });
     } finally {
@@ -599,17 +643,11 @@ export function KumaTenantsManagement() {
     }
   };
 
-  // ── Handlers: Manual Add Tenant ────────────────────────────────────────────
   const handleCreateTenant = async () => {
     if (!newGuildId.trim()) {
-      toast({
-        title: 'กรุณากรอก Guild ID',
-        description: 'Guild ID ของ Discord จำเป็นต้องระบุ',
-        variant: 'destructive',
-      });
+      toast({ title: 'กรุณากรอก Guild ID', variant: 'destructive' });
       return;
     }
-
     setIsCreatingTenant(true);
     try {
       const expiresAt =
@@ -617,32 +655,25 @@ export function KumaTenantsManagement() {
           ? new Date(Date.now() + newDays * 24 * 60 * 60 * 1000).toISOString()
           : null;
 
-      let cleanInvite = newInviteUrl.trim();
-      if (cleanInvite && !cleanInvite.startsWith('http://') && !cleanInvite.startsWith('https://')) {
-        cleanInvite = `https://${cleanInvite}`;
-      }
-
-      const { error } = await (supabase
-        .from('tenant_configs' as any)
-        .upsert({
-          guild_id: newGuildId.trim(),
-          guild_name: newGuildName.trim() || `Server ${newGuildId.trim()}`,
-          plan: newPlan,
-          status: 'active',
-          expires_at: expiresAt,
-          invite_url: cleanInvite || null,
-          member_count: 0,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        } as any, { onConflict: 'guild_id' })) as any;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error } = await (supabase as any)
+        .from('tenant_configs')
+        .upsert(
+          {
+            guild_id: newGuildId.trim(),
+            guild_name: newGuildName.trim() || `Server ${newGuildId.trim()}`,
+            invite_url: newInviteUrl.trim() || null,
+            plan: newPlan,
+            status: 'active',
+            expires_at: expiresAt,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'guild_id' }
+        );
 
       if (error) throw error;
 
-      toast({
-        title: 'เพิ่มเซิร์ฟเวอร์สำเร็จ',
-        description: `ลงทะเบียน ${newGuildName || newGuildId} เรียบร้อยแล้ว`,
-      });
-
+      toast({ title: 'เพิ่มเซิร์ฟเวอร์สำเร็จ' });
       setIsAddModalOpen(false);
       setNewGuildId('');
       setNewGuildName('');
@@ -650,11 +681,10 @@ export function KumaTenantsManagement() {
       setNewPlan('standard');
       setNewDays(30);
       await fetchData();
-    } catch (err: any) {
-      console.error('[KumaTenants] Create tenant error:', err.message);
+    } catch (err: unknown) {
       toast({
         title: 'เพิ่มเซิร์ฟเวอร์ไม่สำเร็จ',
-        description: err.message,
+        description: err instanceof Error ? err.message : 'เกิดข้อผิดพลาด',
         variant: 'destructive',
       });
     } finally {
@@ -662,40 +692,33 @@ export function KumaTenantsManagement() {
     }
   };
 
-  // ── Handlers: Save Invite URL ──────────────────────────────────────────────
+  const openEditInviteModal = (tenant: TenantConfig) => {
+    setEditingTenant(tenant);
+    setEditInviteUrl(tenant.invite_url || '');
+    setIsEditInviteOpen(true);
+  };
+
   const handleSaveInvite = async () => {
     if (!editingTenant) return;
     setIsSavingInvite(true);
     try {
-      let cleanUrl = editInviteUrl.trim();
-      if (cleanUrl && !cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
-        cleanUrl = `https://${cleanUrl}`;
-      }
-
-      const { error } = await (supabase
-        .from('tenant_configs' as any)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error } = await (supabase as any)
+        .from('tenant_configs')
         .update({
-          invite_url: cleanUrl || null,
+          invite_url: editInviteUrl.trim() || null,
           updated_at: new Date().toISOString(),
-        } as any)
-        .eq('guild_id', editingTenant.guild_id)) as any;
+        })
+        .eq('guild_id', editingTenant.guild_id);
 
       if (error) throw error;
-
-      toast({
-        title: 'บันทึกลิงก์เชิญสำเร็จ',
-        description: cleanUrl
-          ? `อัปเดตช่องทางเข้าร่วมเซิร์ฟเวอร์ ${editingTenant.guild_name || editingTenant.guild_id} แล้ว`
-          : 'ลบลิงก์เชิญเซิร์ฟเวอร์เรียบร้อยแล้ว',
-      });
-
+      toast({ title: 'บันทึกลิงก์เชิญสำเร็จ' });
       setIsEditInviteOpen(false);
       await fetchData();
-    } catch (err: any) {
-      console.error('[KumaTenants] Save invite error:', err.message);
+    } catch (err: unknown) {
       toast({
         title: 'บันทึกลิงก์ไม่สำเร็จ',
-        description: err.message,
+        description: err instanceof Error ? err.message : 'เกิดข้อผิดพลาด',
         variant: 'destructive',
       });
     } finally {
@@ -703,237 +726,296 @@ export function KumaTenantsManagement() {
     }
   };
 
-  // คำนวณวันหมดอายุใหม่สำหรับแสดงใน Modal
-  const calculatedExpiryDate = useMemo(() => {
-    if (!selectedTenant) return null;
-    const days = parseInt(customDays, 10) || premiumDays || 30;
-    let baseTime = Date.now();
-    if (selectedTenant.expires_at) {
-      const existingExpires = new Date(selectedTenant.expires_at).getTime();
-      if (existingExpires > baseTime) {
-        baseTime = existingExpires;
-      }
-    }
-    return new Date(baseTime + days * 24 * 60 * 60 * 1000);
-  }, [selectedTenant, customDays, premiumDays]);
+  const quickFilterPills: { key: QuickFilter; label: string; count: number; highlight?: boolean }[] = [
+    { key: 'all', label: 'ทั้งหมด', count: stats.total },
+    { key: 'premium', label: '👑 Premium', count: stats.premiumActive },
+    {
+      key: 'expiring',
+      label: '⚠️ ใกล้หมดอายุ (≤7 วัน)',
+      count: stats.expiringSoonCount,
+      highlight: stats.expiringSoonCount > 0,
+    },
+    { key: 'active_games', label: '🎮 เปิดเกมแล้ว', count: stats.withGamesCount },
+    { key: 'no_games', label: '💤 ยังไม่เปิดเกม', count: stats.noGamesCount },
+  ];
 
   return (
     <div className="space-y-5">
       {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center border border-amber-500/25 text-amber-500 shrink-0">
-            <Bot className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-              จัดการ Kuma Tenants
-              <Badge variant="outline" className="text-[11px] font-normal border-amber-500/30 text-amber-500 bg-amber-500/10 px-1.5 py-0">
-                Multi-Tenant
-              </Badge>
-            </h1>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              ติดตามเซิร์ฟเวอร์ที่ติดตั้งบอทคุมะ สิทธิ์ Premium และห้องมินิเกม
-            </p>
-          </div>
-        </div>
+      <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 sm:p-6 shadow-sm">
+        <AdminToolbar
+          left={
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-warning-bg)] flex items-center justify-center border border-[var(--admin-status-warning-border)] text-[var(--admin-status-warning-text)] shrink-0">
+                <Bot className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold tracking-tight text-[var(--admin-text-primary)] flex items-center gap-2">
+                  จัดการ Kuma Tenants
+                  <Badge
+                    variant="outline"
+                    className="text-xs font-normal border-[var(--admin-status-warning-border)] text-[var(--admin-status-warning-text)] bg-[var(--admin-status-warning-bg)] px-2 py-0.5 rounded-[var(--admin-radius-badge)]"
+                  >
+                    Multi-Tenant
+                  </Badge>
+                </h1>
+                <p className="text-xs text-[var(--admin-text-muted)] mt-0.5">
+                  ติดตามเซิร์ฟเวอร์ที่ติดตั้งบอทคุมะ สิทธิ์ Premium การใช้งานรายวัน และอันดับมินิเกม
+                </p>
+              </div>
+            </div>
+          }
+          actions={
+            <div className="flex items-center gap-2 self-end sm:self-auto">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRefresh}
+                disabled={refreshing}
+                className="h-9 gap-1.5 text-xs rounded-[var(--admin-radius-control)] text-[var(--admin-text-secondary)] hover:text-[var(--admin-text-primary)]"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                รีเฟรช
+              </Button>
 
-        <div className="flex items-center gap-2 self-end sm:self-auto">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            รีเฟรช
-          </Button>
-
-          <Button
-            size="sm"
-            onClick={() => setIsAddModalOpen(true)}
-            className="h-8 gap-1.5 text-xs bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            เพิ่มเซิร์ฟเวอร์
-          </Button>
-        </div>
+              <Button
+                size="sm"
+                onClick={() => setIsAddModalOpen(true)}
+                className="h-9 gap-1.5 text-xs rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                เพิ่มเซิร์ฟเวอร์
+              </Button>
+            </div>
+          }
+        />
       </div>
 
-      {/* ── Slim Alert Banner (แสดงเฉพาะเมื่อมี Premium ใกล้หมดอายุ) ── */}
-      {expiringSoonTenants.length > 0 && (
-        <div className="bg-amber-500/10 border border-amber-500/25 rounded-lg px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-medium">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>มี {expiringSoonTenants.length} เซิร์ฟเวอร์ที่ Premium จะหมดอายุใน 7 วัน:</span>
-            <span className="text-foreground/80 font-normal">
-              {expiringSoonTenants.map((t) => t.guild_name || t.guild_id).slice(0, 3).join(', ')}
-              {expiringSoonTenants.length > 3 && ` และอีก ${expiringSoonTenants.length - 3} เซิร์ฟเวอร์`}
-            </span>
-          </div>
-
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:bg-amber-500/15 px-2"
-            onClick={() => setPlanFilter('premium')}
-          >
-            กรองดู
-          </Button>
-        </div>
-      )}
-
-      {/* ── 4 Clean Metric Cards ── */}
+      {/* ── 4 Unified KPI Cards (No duplicated KPI blocks across tabs) ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="bg-card/40 border-border/50 shadow-none">
-          <CardContent className="p-3.5 flex items-center justify-between">
-            <div>
-              <div className="text-xs text-muted-foreground font-medium">เซิร์ฟเวอร์ทั้งหมด</div>
-              <div className="text-2xl font-bold tracking-tight text-foreground mt-0.5">{stats.total}</div>
+        <div className="rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] p-4 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs text-[var(--admin-text-muted)] font-medium">เซิร์ฟเวอร์ทั้งหมด</div>
+            <div className="text-2xl font-bold tracking-tight text-[var(--admin-text-primary)] mt-0.5">
+              {stats.total.toLocaleString()}
             </div>
-            <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <Server className="w-4 h-4" />
-            </div>
-          </CardContent>
-        </Card>
+            {(stats.joins7d > 0 || stats.leaves7d > 0) && (
+              <div className="text-xs text-[var(--admin-text-muted)] mt-0.5 flex items-center gap-2">
+                <span className="text-[var(--admin-status-success-text)]">+{stats.joins7d}</span>
+                <span className="text-[var(--admin-status-danger-text)]">-{stats.leaves7d}</span>
+                <span>(7 วัน)</span>
+              </div>
+            )}
+          </div>
+          <div className="w-9 h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-soft)] text-[var(--admin-accent-primary)] flex items-center justify-center shrink-0">
+            <Server className="w-4 h-4" />
+          </div>
+        </div>
 
-        <Card className="bg-card/40 border-border/50 shadow-none">
-          <CardContent className="p-3.5 flex items-center justify-between">
-            <div>
-              <div className="text-xs text-muted-foreground font-medium">สมาชิกในระบบ</div>
-              <div className="text-2xl font-bold tracking-tight text-emerald-500 mt-0.5">
-                {stats.totalMembers.toLocaleString()}
-              </div>
+        <div className="rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] p-4 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs text-[var(--admin-text-muted)] font-medium">สมาชิกในระบบรวม</div>
+            <div className="text-2xl font-bold tracking-tight text-[var(--admin-status-success-text)] mt-0.5">
+              {stats.totalMembers.toLocaleString()}
             </div>
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0">
-              <Users className="w-4 h-4" />
+            <div className="text-xs text-[var(--admin-text-muted)] mt-0.5">
+              ผู้เล่นเกม {(summaryData.totals?.total_players || 0).toLocaleString()} คน
             </div>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="w-9 h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-success-bg)] text-[var(--admin-status-success-text)] flex items-center justify-center shrink-0">
+            <Users className="w-4 h-4" />
+          </div>
+        </div>
 
-        <Card className="bg-card/40 border-border/50 shadow-none">
-          <CardContent className="p-3.5 flex items-center justify-between">
-            <div>
-              <div className="text-xs text-amber-500 font-medium flex items-center gap-1">
-                <Crown className="w-3 h-3" /> แผน Premium
-              </div>
-              <div className="text-2xl font-bold tracking-tight text-amber-500 mt-0.5">
-                {stats.premiumActive}
-                <span className="text-xs font-normal text-muted-foreground ml-1.5">/ {stats.total}</span>
-              </div>
+        <div className="rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] p-4 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs text-[var(--admin-status-warning-text)] font-medium flex items-center gap-1">
+              <Crown className="w-3 h-3" /> แผน Premium
             </div>
-            <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4" />
+            <div className="text-2xl font-bold tracking-tight text-[var(--admin-status-warning-text)] mt-0.5">
+              {stats.premiumActive}
+              <span className="text-xs font-normal text-[var(--admin-text-muted)] ml-1.5">/ {stats.total}</span>
             </div>
-          </CardContent>
-        </Card>
+            {stats.expiringSoonCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('servers');
+                  setQuickFilter('expiring');
+                }}
+                className="text-xs text-[var(--admin-status-warning-text)] hover:underline mt-0.5 font-medium cursor-pointer"
+              >
+                ⚠️ ใกล้หมดอายุ {stats.expiringSoonCount} กิลด์
+              </button>
+            ) : (
+              <div className="text-xs text-[var(--admin-text-muted)] mt-0.5">ปกติทุกเซิร์ฟเวอร์</div>
+            )}
+          </div>
+          <div className="w-9 h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)] flex items-center justify-center shrink-0">
+            <Sparkles className="w-4 h-4" />
+          </div>
+        </div>
 
-        <Card className="bg-card/40 border-border/50 shadow-none">
-          <CardContent className="p-3.5 flex items-center justify-between">
-            <div>
-              <div className="text-xs text-muted-foreground font-medium">ห้องมินิเกมเปิดใช้</div>
-              <div className="text-2xl font-bold tracking-tight text-foreground mt-0.5">
-                {stats.totalChannels}
-                {topPopularGames[0] && (
-                  <span className="text-[11px] font-normal text-muted-foreground ml-1.5" title={`ฮิตอันดับ 1: ${topPopularGames[0].info.name}`}>
-                    ({topPopularGames[0].info.icon} {topPopularGames[0].info.short})
-                  </span>
-                )}
-              </div>
+        <div className="rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] p-4 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs text-[var(--admin-text-muted)] font-medium">อัตราการเปิดเล่นเกม</div>
+            <div className="text-2xl font-bold tracking-tight text-[var(--admin-text-primary)] mt-0.5">
+              {stats.adoptionRate}%
+              <span className="text-xs font-normal text-[var(--admin-text-muted)] ml-1.5">
+                ({stats.withGamesCount}/{stats.total})
+              </span>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <Gamepad2 className="w-4 h-4" />
+            <div className="text-xs text-[var(--admin-text-muted)] mt-0.5">
+              เปิดอยู่ {stats.totalChannels.toLocaleString()} ห้องเกม
             </div>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="w-9 h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-accent-soft)] text-[var(--admin-accent-primary)] flex items-center justify-center shrink-0">
+            <Gamepad2 className="w-4 h-4" />
+          </div>
+        </div>
       </div>
 
-      {/* ── Main Content Tabs ── */}
-      <Tabs defaultValue="servers" className="space-y-4">
-        <TabsList className="bg-muted/40 p-1 border border-border/50">
-          <TabsTrigger value="servers" className="gap-2 text-xs">
+      {/* ── 3 Clean Tabs ── */}
+      <Tabs
+        value={activeTab}
+        onValueChange={(val) => {
+          const next = val as 'servers' | 'usage' | 'rankings';
+          setActiveTab(next);
+          if (next === 'usage') setUsageTabVisited(true);
+        }}
+        className="space-y-4"
+      >
+        <TabsList className="bg-[var(--admin-surface-subtle)] p-1 border border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] flex-wrap h-auto">
+          <TabsTrigger
+            value="servers"
+            className="gap-2 text-xs rounded-[calc(var(--admin-radius-control)-4px)] data-[state=active]:bg-[var(--admin-surface-card)]"
+          >
             <Server className="w-3.5 h-3.5 shrink-0" />
-            <span>จัดการเซิร์ฟเวอร์ ({stats.total})</span>
+            <span>เซิร์ฟเวอร์ ({stats.total})</span>
           </TabsTrigger>
-          <TabsTrigger value="analytics" className="gap-2 text-xs">
-            <BarChart3 className="w-3.5 h-3.5 text-primary shrink-0" />
-            <span>สถิติมินิเกมรวม ({globalAnalytics.totalPlayers} ผู้เล่น)</span>
+          <TabsTrigger
+            value="usage"
+            className="gap-2 text-xs rounded-[calc(var(--admin-radius-control)-4px)] data-[state=active]:bg-[var(--admin-surface-card)]"
+          >
+            <Activity className="w-3.5 h-3.5 text-[var(--admin-accent-primary)] shrink-0" />
+            <span>การใช้งานบอท (7/30 วัน)</span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="rankings"
+            className="gap-2 text-xs rounded-[calc(var(--admin-radius-control)-4px)] data-[state=active]:bg-[var(--admin-surface-card)]"
+          >
+            <Trophy className="w-3.5 h-3.5 text-[var(--admin-status-warning-text)] shrink-0" />
+            <span>อันดับมินิเกม</span>
           </TabsTrigger>
         </TabsList>
 
-        {/* ── Tab 1: จัดการเซิร์ฟเวอร์ ── */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* TAB 1: เซิร์ฟเวอร์ (Tenants)                                      */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
         <TabsContent value="servers" className="space-y-3 m-0">
-          {/* Search & Filter Toolbar */}
+          {/* Quick Filter Pills */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {quickFilterPills.map((pill) => {
+              const active = quickFilter === pill.key;
+              return (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() => setQuickFilter(pill.key)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer',
+                    active
+                      ? 'bg-[var(--admin-accent-primary)] text-white border-[var(--admin-accent-primary)] shadow-xs'
+                      : pill.highlight
+                      ? 'bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)] border-[var(--admin-status-warning-border)] hover:opacity-90'
+                      : 'bg-[var(--admin-surface-card)] text-[var(--admin-text-secondary)] border-[var(--admin-border-default)] hover:bg-[var(--admin-surface-hover)]'
+                  )}
+                >
+                  <span>{pill.label}</span>
+                  <span
+                    className={cn(
+                      'font-mono text-[11px] px-1.5 py-0.2 rounded-full',
+                      active ? 'bg-white/20 text-white' : 'bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)]'
+                    )}
+                  >
+                    {pill.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Search & Sort Toolbar */}
           <div className="flex flex-col sm:flex-row items-center gap-2.5">
-            <div className="relative flex-1 w-full">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
+            <div className="flex-1 w-full">
+              <AdminSearch
                 placeholder="ค้นหาด้วยชื่อเซิร์ฟเวอร์, Guild ID, หรือชื่อเจ้าของ..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 h-8 text-xs bg-card/40 border-border/60"
+                onChange={setSearchQuery}
               />
             </div>
 
-            <Select value={planFilter} onValueChange={(val: any) => setPlanFilter(val)}>
-              <SelectTrigger className="w-full sm:w-[150px] h-8 text-xs bg-card/40 border-border/60">
-                <SelectValue placeholder="เลือกแผน" />
+            <Select value={sortBy} onValueChange={(val) => setSortBy(val as SortKey)}>
+              <SelectTrigger className="w-full sm:w-[210px] h-9 text-xs bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)]">
+                <div className="flex items-center gap-1.5 truncate">
+                  <ArrowUpDown className="w-3.5 h-3.5 text-[var(--admin-text-muted)] shrink-0" />
+                  <SelectValue placeholder="เรียงลำดับ" />
+                </div>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">แผนทั้งหมด ({stats.total})</SelectItem>
-                <SelectItem value="premium">👑 Premium ({stats.premiumActive})</SelectItem>
-                <SelectItem value="standard">Standard ({stats.standard})</SelectItem>
+                <SelectItem value="newest">แอดบอทล่าสุด</SelectItem>
+                <SelectItem value="members">สมาชิกมากสุด</SelectItem>
+                <SelectItem value="players">ผู้เล่นเกมมากสุด</SelectItem>
+                <SelectItem value="expiring">Premium ใกล้หมดอายุ</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
-          {/* Clean Table */}
-          <Card className="border-border/60 shadow-none overflow-hidden bg-card/30">
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader className="bg-muted/30">
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-[300px] text-xs">เซิร์ฟเวอร์</TableHead>
-                    <TableHead className="w-[110px] text-xs">สมาชิก</TableHead>
-                    <TableHead className="w-[170px] text-xs">แผน & วันหมดอายุ</TableHead>
-                    <TableHead className="w-[140px] text-xs">ห้องมินิเกม</TableHead>
-                    <TableHead className="w-[110px] text-xs">วันที่แอดบอท</TableHead>
-                    <TableHead className="w-[110px] text-xs text-right">การจัดการ</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+          {/* Paginated Table (Single TooltipProvider) */}
+          <TooltipProvider delayDuration={200}>
+            <AdminDataTable>
+              <AdminTable>
+                <AdminTableHeader>
+                  <AdminTableRow>
+                    <AdminTableHead className="w-[290px]">เซิร์ฟเวอร์</AdminTableHead>
+                    <AdminTableHead className="w-[100px]">สมาชิก</AdminTableHead>
+                    <AdminTableHead className="w-[180px]">แผน & วันหมดอายุ</AdminTableHead>
+                    <AdminTableHead className="w-[155px]">การใช้งานเกม</AdminTableHead>
+                    <AdminTableHead className="w-[105px]">วันที่แอดบอท</AdminTableHead>
+                    <AdminTableHead className="w-[140px] text-right">การจัดการ</AdminTableHead>
+                  </AdminTableRow>
+                </AdminTableHeader>
+                <AdminTableBody>
                   {loading ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-10 text-muted-foreground text-xs">
+                    <AdminTableRow>
+                      <AdminTableCell colSpan={6} className="text-center py-10 text-[var(--admin-text-muted)] text-xs">
                         <RefreshCw className="w-4 h-4 animate-spin mx-auto mb-2" />
-                        กำลังโหลดข้อมูล...
-                      </TableCell>
-                    </TableRow>
-                  ) : filteredTenants.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-10 text-muted-foreground text-xs">
-                        <AlertTriangle className="w-6 h-6 text-muted-foreground/50 mx-auto mb-1.5" />
-                        ไม่พบข้อมูลเซิร์ฟเวอร์ที่ตรงกับเงื่อนไข
-                      </TableCell>
-                    </TableRow>
+                        กำลังโหลดข้อมูลเซิร์ฟเวอร์...
+                      </AdminTableCell>
+                    </AdminTableRow>
+                  ) : paginatedTenants.length === 0 ? (
+                    <AdminTableRow>
+                      <AdminTableCell colSpan={6} className="p-4">
+                        <AdminEmptyState icon={AlertTriangle} title="ไม่พบเซิร์ฟเวอร์ที่ตรงกับเงื่อนไข" />
+                      </AdminTableCell>
+                    </AdminTableRow>
                   ) : (
-                    filteredTenants.map((tenant) => {
+                    paginatedTenants.map((tenant) => {
                       const isPremium = isTenantPremiumActive(tenant);
                       const remaining = getRemainingDays(tenant.expires_at);
-                      const guildChs = getGuildChannels(tenant.guild_id);
-                      const channelCount = guildChs.length;
-                      const guildScores = allScores.filter((s) => s.guild_id === tenant.guild_id);
-                      const guildPlayerCount = guildScores.length;
+                      const gStat = guildStatsMap.get(tenant.guild_id);
+                      const channelCount = gStat?.channel_count || 0;
+                      const playerCount = gStat?.player_count || 0;
+                      const remainingPct = remaining !== null ? Math.min(100, Math.round((remaining / 30) * 100)) : 100;
 
                       return (
-                        <TableRow key={tenant.guild_id} className="hover:bg-muted/20 transition-colors">
-                          {/* Name & ID & Avatar */}
-                          <TableCell className="py-2.5">
+                        <AdminTableRow key={tenant.guild_id}>
+                          {/* Name & ID */}
+                          <AdminTableCell>
                             <div className="flex items-center gap-2.5">
-                              <Avatar className="w-8 h-8 border border-border/50 shrink-0">
+                              <Avatar className="w-8 h-8 border border-[var(--admin-border-default)] shrink-0">
                                 <AvatarImage src={tenant.icon_url || undefined} alt={tenant.guild_name || 'Server'} />
-                                <AvatarFallback className="bg-muted text-[10px] font-bold text-muted-foreground">
+                                <AvatarFallback className="bg-[var(--admin-surface-subtle)] text-xs font-bold text-[var(--admin-text-muted)]">
                                   {tenant.guild_name?.slice(0, 2).toUpperCase() || 'SV'}
                                 </AvatarFallback>
                               </Avatar>
@@ -944,195 +1026,170 @@ export function KumaTenantsManagement() {
                                       href={tenant.invite_url}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="font-medium text-foreground hover:text-primary transition-colors truncate max-w-[190px] flex items-center gap-1 group text-xs"
-                                      title={`คลิกเพื่อจอยเซิร์ฟเวอร์: ${tenant.invite_url}`}
+                                      className="font-medium text-[var(--admin-text-primary)] hover:text-[var(--admin-accent-primary)] transition-colors truncate max-w-[185px] flex items-center gap-1 text-xs"
+                                      title={tenant.invite_url}
                                     >
                                       <span className="truncate">{tenant.guild_name || 'ไม่ทราบชื่อ'}</span>
-                                      <ExternalLink className="w-3 h-3 text-primary/70 group-hover:text-primary shrink-0" />
+                                      <ExternalLink className="w-3 h-3 text-[var(--admin-accent-primary)] shrink-0" />
                                     </a>
                                   ) : (
-                                    <span className="font-medium text-foreground truncate max-w-[200px] text-xs" title={tenant.guild_name || ''}>
+                                    <span
+                                      className="font-medium text-[var(--admin-text-primary)] truncate max-w-[200px] text-xs"
+                                      title={tenant.guild_name || ''}
+                                    >
                                       {tenant.guild_name || 'ไม่ทราบชื่อ'}
                                     </span>
                                   )}
                                 </div>
-
-                                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80 mt-0.5">
-                                  <span className="font-mono">{tenant.guild_id}</span>
+                                <div className="flex items-center gap-1 text-xs text-[var(--admin-text-muted)] mt-0.5">
+                                  <span className="font-mono text-[11px]">{tenant.guild_id}</span>
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-3.5 w-3.5 text-muted-foreground/60 hover:text-foreground p-0"
+                                    className="h-6 w-6 text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)] p-0"
                                     onClick={() => copyToClipboard(tenant.guild_id)}
                                     title="คัดลอก Guild ID"
                                   >
                                     {copiedId === tenant.guild_id ? (
-                                      <Check className="w-2.5 h-2.5 text-green-500" />
+                                      <Check className="w-3 h-3 text-[var(--admin-status-success-text)]" />
                                     ) : (
-                                      <Copy className="w-2.5 h-2.5" />
+                                      <Copy className="w-3 h-3" />
                                     )}
                                   </Button>
                                 </div>
                               </div>
                             </div>
-                          </TableCell>
+                          </AdminTableCell>
 
                           {/* Member Count */}
-                          <TableCell className="py-2.5">
-                            <span className="text-xs font-medium text-foreground">
+                          <AdminTableCell>
+                            <span className="text-xs font-medium text-[var(--admin-text-primary)] font-mono">
                               {(tenant.member_count || 0).toLocaleString()}
                             </span>
-                            <span className="text-muted-foreground text-[10px] ml-1">คน</span>
-                          </TableCell>
+                            <span className="text-[var(--admin-text-muted)] text-xs ml-1">คน</span>
+                          </AdminTableCell>
 
-                          {/* Unified Plan & Expiry */}
-                          <TableCell className="py-2.5">
+                          {/* Plan & Expiry Progress */}
+                          <AdminTableCell>
                             {isPremium ? (
-                              <div className="space-y-0.5">
-                                <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 gap-1 text-[10px] px-1.5 py-0 font-medium">
-                                  <Crown className="w-2.5 h-2.5" />
-                                  Premium
-                                </Badge>
-                                <div className="text-[11px] text-muted-foreground font-mono">
-                                  {remaining === 0 ? (
-                                    <span className="text-amber-600 font-semibold">หมดอายุวันนี้</span>
-                                  ) : remaining !== null && remaining <= 7 ? (
-                                    <span className="text-amber-600 dark:text-amber-400 font-semibold">เหลืออีก {remaining} วัน</span>
-                                  ) : (
-                                    <span>เหลืออีก {remaining} วัน</span>
-                                  )}
+                              <div className="space-y-1 max-w-[150px]">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <AdminStatusBadge variant="warning" icon={<Crown className="w-3 h-3" />}>
+                                    Premium
+                                  </AdminStatusBadge>
+                                  <span
+                                    className={cn(
+                                      'text-xs font-mono',
+                                      remaining !== null && remaining <= 7
+                                        ? 'text-[var(--admin-status-warning-text)] font-semibold'
+                                        : 'text-[var(--admin-text-muted)]'
+                                    )}
+                                  >
+                                    {remaining === null ? 'ถาวร' : remaining === 0 ? 'วันนี้' : `${remaining} วัน`}
+                                  </span>
                                 </div>
+                                {remaining !== null && (
+                                  <div className="h-1 w-full rounded-full bg-[var(--admin-surface-subtle)] overflow-hidden">
+                                    <div
+                                      className={cn(
+                                        'h-full rounded-full',
+                                        remaining <= 7
+                                          ? 'bg-[var(--admin-status-danger)]'
+                                          : 'bg-[var(--admin-status-warning)]'
+                                      )}
+                                      style={{ width: `${Math.max(8, remainingPct)}%` }}
+                                    />
+                                  </div>
+                                )}
                               </div>
                             ) : (
-                              <Badge variant="outline" className="text-muted-foreground text-[10px] px-1.5 py-0 font-normal">
-                                Standard
-                              </Badge>
+                              <AdminStatusBadge variant="neutral">Standard</AdminStatusBadge>
                             )}
-                          </TableCell>
+                          </AdminTableCell>
 
-                          {/* Active Channels Button */}
-                          <TableCell className="py-2.5">
+                          {/* Game Usage */}
+                          <AdminTableCell>
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-6 text-[11px] px-2 gap-1 text-primary hover:bg-primary/10 rounded-md font-normal border border-primary/20"
-                                onClick={() => {
-                                  setActiveChannelsTenant(tenant);
-                                  setIsChannelsModalOpen(true);
-                                }}
+                              <button
+                                type="button"
+                                onClick={() => openServerDetail(tenant)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--admin-radius-control)] text-xs border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-accent-soft)] text-[var(--admin-text-primary)] transition-colors cursor-pointer"
                               >
-                                <Gamepad2 className="w-3 h-3" />
+                                <Gamepad2 className="w-3.5 h-3.5 text-[var(--admin-accent-primary)]" />
                                 <span>{channelCount} ห้อง</span>
-                              </Button>
-
-                              {guildPlayerCount > 0 && (
-                                <Badge
-                                  variant="outline"
-                                  className="text-[10px] px-1.5 py-0 h-5 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 gap-0.5 font-medium"
-                                  title={`มีผู้เล่นสะสม ${guildPlayerCount} คนในเซิร์ฟเวอร์นี้`}
-                                >
-                                  <Flame className="w-2.5 h-2.5 text-emerald-500" />
-                                  <span>{guildPlayerCount} คน</span>
-                                </Badge>
+                              </button>
+                              {playerCount > 0 && (
+                                <AdminStatusBadge variant="success" icon={<Flame className="w-3 h-3" />}>
+                                  {playerCount}
+                                </AdminStatusBadge>
                               )}
                             </div>
-                          </TableCell>
+                          </AdminTableCell>
 
                           {/* Joined Date */}
-                          <TableCell className="py-2.5 text-xs text-muted-foreground">
-                            {tenant.created_at ? (
-                              <span title={new Date(tenant.created_at).toLocaleString('th-TH')}>
-                                {new Date(tenant.created_at).toLocaleDateString('th-TH', {
+                          <AdminTableCell className="text-xs text-[var(--admin-text-muted)]">
+                            {tenant.created_at || tenant.updated_at
+                              ? new Date(tenant.created_at || tenant.updated_at || '').toLocaleDateString('th-TH', {
                                   dateStyle: 'short',
-                                })}
-                              </span>
-                            ) : tenant.updated_at ? (
-                              <span title="บันทึกครั้งแรก">
-                                {new Date(tenant.updated_at).toLocaleDateString('th-TH', {
-                                  dateStyle: 'short',
-                                })}
-                              </span>
-                            ) : (
-                              '—'
-                            )}
-                          </TableCell>
+                                })
+                              : '—'}
+                          </AdminTableCell>
 
-                          {/* Compact Actions */}
-                          <TableCell className="py-2.5 text-right">
+                          {/* Actions */}
+                          <AdminTableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
-                              {/* ปุ่มสถิติ On-Demand */}
-                              <TooltipProvider>
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-7 w-7 text-muted-foreground hover:text-primary hover:bg-primary/10"
-                                      onClick={() => openAnalyticsModal(tenant)}
-                                    >
-                                      <BarChart3 className="w-3.5 h-3.5" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent>ดูสถิติและการเล่น</TooltipContent>
-                                </Tooltip>
-                              </TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-soft)] rounded-[var(--admin-radius-control)]"
+                                    onClick={() => openServerDetail(tenant)}
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>ดูรายละเอียดเซิร์ฟเวอร์</TooltipContent>
+                              </Tooltip>
 
-                              {/* ปุ่มจัดการสิทธิ์ Premium */}
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-7 px-2 text-xs text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 gap-1 font-medium"
+                                className="h-8 px-2.5 text-xs text-[var(--admin-status-warning-text)] hover:bg-[var(--admin-status-warning-bg)] gap-1 font-medium rounded-[var(--admin-radius-control)]"
                                 onClick={() => openPremiumModal(tenant)}
                               >
-                                <Crown className="w-3 h-3" />
+                                <Crown className="w-3.5 h-3.5" />
                                 <span>{isPremium ? 'ต่ออายุ' : 'อัปเกรด'}</span>
                               </Button>
 
-                              {/* เมนูเพิ่มเติม (...) */}
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                    className="h-8 w-8 text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)] rounded-[var(--admin-radius-control)]"
                                   >
-                                    <MoreHorizontal className="w-3.5 h-3.5" />
+                                    <MoreHorizontal className="w-4 h-4" />
                                   </Button>
                                 </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-44 text-xs">
-                                  {tenant.invite_url && (
-                                    <DropdownMenuItem asChild>
-                                      <a href={tenant.invite_url} target="_blank" rel="noopener noreferrer" className="gap-2 cursor-pointer">
-                                        <ExternalLink className="w-3.5 h-3.5 text-primary" />
-                                        <span>เข้าร่วมเซิร์ฟเวอร์</span>
-                                      </a>
-                                    </DropdownMenuItem>
-                                  )}
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setEditingTenant(tenant);
-                                      setEditInviteUrl(tenant.invite_url || '');
-                                      setIsEditInviteOpen(true);
-                                    }}
-                                    className="gap-2 cursor-pointer"
-                                  >
-                                    <Link2 className="w-3.5 h-3.5" />
-                                    <span>{tenant.invite_url ? 'แก้ไขลิงก์เชิญ' : '+ เพิ่มลิงก์เชิญ'}</span>
+                                <DropdownMenuContent align="end" className="w-48">
+                                  <DropdownMenuItem onClick={() => openServerDetail(tenant)} className="gap-2 text-xs">
+                                    <BarChart3 className="w-3.5 h-3.5" />
+                                    <span>รายละเอียด & สถิติ</span>
                                   </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onClick={() => copyToClipboard(tenant.guild_id)}
-                                    className="gap-2 cursor-pointer"
-                                  >
-                                    <Copy className="w-3.5 h-3.5" />
-                                    <span>คัดลอก Guild ID</span>
+                                  <DropdownMenuItem onClick={() => openEditInviteModal(tenant)} className="gap-2 text-xs">
+                                    <Link2 className="w-3.5 h-3.5" />
+                                    <span>แก้ไขลิงก์เชิญ</span>
                                   </DropdownMenuItem>
                                   {isPremium && (
                                     <>
                                       <DropdownMenuSeparator />
                                       <DropdownMenuItem
-                                        onClick={() => openDowngradeDialog(tenant)}
-                                        className="gap-2 text-destructive cursor-pointer"
+                                        onClick={() => {
+                                          setDowngradeTarget(tenant);
+                                          setIsDowngradeDialogOpen(true);
+                                        }}
+                                        className="gap-2 text-xs text-[var(--admin-status-danger-text)] focus:text-[var(--admin-status-danger-text)]"
                                       >
                                         <AlertTriangle className="w-3.5 h-3.5" />
                                         <span>ปรับลดเป็น Standard</span>
@@ -1142,722 +1199,474 @@ export function KumaTenantsManagement() {
                                 </DropdownMenuContent>
                               </DropdownMenu>
                             </div>
-                          </TableCell>
-                        </TableRow>
+                          </AdminTableCell>
+                        </AdminTableRow>
                       );
                     })
                   )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+                </AdminTableBody>
+              </AdminTable>
+            </AdminDataTable>
+          </TooltipProvider>
+
+          {/* Pagination */}
+          <AdminPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+            totalItems={filteredTenants.length}
+            itemLabel="เซิร์ฟเวอร์"
+          />
         </TabsContent>
 
-        {/* ── Tab 2: สถิติมินิเกมรวมทั้งระบบ (Minigames Overview) ── */}
-        <TabsContent value="analytics" className="space-y-4 m-0">
-          {/* สรุปสถิติ 4 ตัวหลัก */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card className="bg-card/40 border-border/50 shadow-none">
-              <CardContent className="p-3.5 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-muted-foreground font-medium">ผู้เล่นสะสมรวม</div>
-                  <div className="text-2xl font-bold tracking-tight text-emerald-500 mt-0.5">
-                    {globalAnalytics.totalPlayers} คน
-                  </div>
-                </div>
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0">
-                  <Users className="w-4 h-4" />
-                </div>
-              </CardContent>
-            </Card>
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* TAB 2: การใช้งานบอท (Lazy Mounted on First Visit)                 */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        <TabsContent value="usage" className="m-0">
+          {usageTabVisited && <KumaUsageAnalyticsSection />}
+        </TabsContent>
 
-            <Card className="bg-card/40 border-border/50 shadow-none">
-              <CardContent className="p-3.5 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-muted-foreground font-medium">ยอดรอบชนะรวม</div>
-                  <div className="text-2xl font-bold tracking-tight text-amber-500 mt-0.5">
-                    {globalAnalytics.totalWins.toLocaleString()} รอบ
-                  </div>
-                </div>
-                <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-                  <Trophy className="w-4 h-4" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-card/40 border-border/50 shadow-none">
-              <CardContent className="p-3.5 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-muted-foreground font-medium">แต้มสะสมในระบบ</div>
-                  <div className="text-2xl font-bold tracking-tight text-foreground mt-0.5">
-                    {globalAnalytics.totalPoints.toLocaleString()}
-                  </div>
-                </div>
-                <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <Flame className="w-4 h-4" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-card/40 border-border/50 shadow-none">
-              <CardContent className="p-3.5 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-muted-foreground font-medium">เซิร์ฟเวอร์ที่มีการเล่น</div>
-                  <div className="text-2xl font-bold tracking-tight text-foreground mt-0.5">
-                    {globalAnalytics.activeGuildsCount}
-                    <span className="text-xs font-normal text-muted-foreground ml-1.5">/ {stats.total} กิลด์</span>
-                  </div>
-                </div>
-                <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <Activity className="w-4 h-4" />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* ตารางจัดอันดับ 2 ตารางคู่กัน (Server Rankings & Top Global Players) */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* TAB 3: อันดับมินิเกม (Server Rankings & Top 10 Global Players)    */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        <TabsContent value="rankings" className="space-y-4 m-0">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* อันดับเซิร์ฟเวอร์ที่เล่นมากที่สุด */}
-            <Card className="border-border/60 shadow-none bg-card/30">
-              <CardHeader className="p-3.5 pb-2 flex flex-row items-center justify-between">
-                <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
-                  <Trophy className="w-4 h-4 text-amber-500" />
-                  อันดับเซิร์ฟเวอร์ที่เล่นเยอะที่สุด
-                </CardTitle>
-                <span className="text-[11px] text-muted-foreground font-normal">เรียงตามรอบชนะ</span>
-              </CardHeader>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader className="bg-muted/30">
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="w-[45px] text-xs">อันดับ</TableHead>
-                      <TableHead className="text-xs">เซิร์ฟเวอร์</TableHead>
-                      <TableHead className="text-xs text-center w-[80px]">ผู้เล่น</TableHead>
-                      <TableHead className="text-xs text-right w-[95px]">รอบชนะ</TableHead>
-                      <TableHead className="text-xs text-right w-[95px]">แต้มรวม</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {globalAnalytics.serverRankings.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center py-8 text-xs text-muted-foreground">
-                          ยังไม่มีข้อมูลการเล่นในระบบ
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      globalAnalytics.serverRankings.map((stat, idx) => (
-                        <TableRow key={stat.guild_id} className="hover:bg-muted/20 text-xs">
-                          <TableCell className="py-2 font-bold">
-                            {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
-                          </TableCell>
-                          <TableCell className="py-2">
-                            <div className="flex items-center gap-2">
-                              <Avatar className="w-6 h-6 border border-border/50 shrink-0">
-                                <AvatarImage src={stat.icon_url || undefined} />
-                                <AvatarFallback className="text-[9px] font-bold">SV</AvatarFallback>
-                              </Avatar>
-                              <div className="min-w-0">
-                                <div className="font-medium text-foreground truncate max-w-[150px]">
-                                  {stat.guild_name}
-                                </div>
-                                <div className="text-[10px] text-muted-foreground font-mono">
-                                  {stat.channelCount} ห้อง
-                                </div>
-                              </div>
-                            </div>
-                          </TableCell>
-                          <TableCell className="py-2 text-center font-medium text-emerald-500">
-                            {stat.playerCount} คน
-                          </TableCell>
-                          <TableCell className="py-2 text-right font-semibold font-mono text-amber-600 dark:text-amber-400">
-                            {stat.totalWins.toLocaleString()}
-                          </TableCell>
-                          <TableCell className="py-2 text-right font-mono text-muted-foreground">
-                            {stat.totalPoints.toLocaleString()}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+            <AdminPageSection
+              title="Top 15 เซิร์ฟเวอร์ที่เล่นเยอะที่สุด"
+              description={`รวมทั้งหมด ${(summaryData.totals?.total_wins || 0).toLocaleString()} รอบชนะ`}
+            >
+              {serverRankings.length === 0 ? (
+                <AdminEmptyState icon={Trophy} title="ยังไม่มีข้อมูลการเล่นในระบบ" />
+              ) : (
+                <div className="space-y-2.5">
+                  {serverRankings.map((stat, idx) => {
+                    const pct = Math.max(4, Math.round((stat.total_wins / maxServerWins) * 100));
+                    return (
+                      <div
+                        key={stat.guild_id}
+                        className="p-2.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-subtle)] space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-bold w-6 text-center shrink-0">
+                              {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
+                            </span>
+                            <Avatar className="w-6 h-6 border border-[var(--admin-border-default)] shrink-0">
+                              <AvatarImage src={stat.icon_url || undefined} />
+                              <AvatarFallback className="text-[10px] font-bold">SV</AvatarFallback>
+                            </Avatar>
+                            <span className="font-medium text-[var(--admin-text-primary)] truncate">
+                              {stat.guild_name}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2.5 shrink-0 font-mono">
+                            <span className="text-[var(--admin-status-success-text)]">{stat.player_count} คน</span>
+                            <span className="font-semibold text-[var(--admin-status-warning-text)]">
+                              {stat.total_wins.toLocaleString()} ชนะ
+                            </span>
+                          </div>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-[var(--admin-surface-subtle)] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--admin-status-warning)]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </AdminPageSection>
 
-            {/* Top 10 ผู้เล่นคะแนนสูงสุดทั่วโลก */}
-            <Card className="border-border/60 shadow-none bg-card/30">
-              <CardHeader className="p-3.5 pb-2 flex flex-row items-center justify-between">
-                <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
-                  <Flame className="w-4 h-4 text-orange-500" />
-                  Top 10 ผู้เล่นคะแนนสูงสุดทั่วระบบ
-                </CardTitle>
-                <span className="text-[11px] text-muted-foreground font-normal">คะแนนสะสม</span>
-              </CardHeader>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader className="bg-muted/30">
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="w-[45px] text-xs">อันดับ</TableHead>
-                      <TableHead className="text-xs">Discord UID</TableHead>
-                      <TableHead className="text-xs">เซิร์ฟเวอร์</TableHead>
-                      <TableHead className="text-xs text-right w-[80px]">ชนะ</TableHead>
-                      <TableHead className="text-xs text-right w-[95px]">แต้มสะสม</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {globalAnalytics.topGlobalPlayers.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center py-8 text-xs text-muted-foreground">
+            <AdminPageSection
+              title="Top 10 ผู้เล่นคะแนนสูงสุดทั่วระบบ"
+              description={`แต้มสะสมรวม ${(summaryData.totals?.total_points || 0).toLocaleString()}`}
+            >
+              <AdminDataTable>
+                <AdminTable>
+                  <AdminTableHeader>
+                    <AdminTableRow>
+                      <AdminTableHead className="w-[52px]">อันดับ</AdminTableHead>
+                      <AdminTableHead>Discord UID</AdminTableHead>
+                      <AdminTableHead>เซิร์ฟเวอร์</AdminTableHead>
+                      <AdminTableHead className="text-right w-[72px]">ชนะ</AdminTableHead>
+                      <AdminTableHead className="text-right w-[90px]">แต้ม</AdminTableHead>
+                    </AdminTableRow>
+                  </AdminTableHeader>
+                  <AdminTableBody>
+                    {topGlobalPlayers.length === 0 ? (
+                      <AdminTableRow>
+                        <AdminTableCell colSpan={5} className="text-center py-8 text-xs text-[var(--admin-text-muted)]">
                           ยังไม่มีข้อมูลผู้เล่นในระบบ
-                        </TableCell>
-                      </TableRow>
+                        </AdminTableCell>
+                      </AdminTableRow>
                     ) : (
-                      globalAnalytics.topGlobalPlayers.map((player, idx) => (
-                        <TableRow key={`${player.guild_id}-${player.user_id}`} className="hover:bg-muted/20 text-xs">
-                          <TableCell className="py-2 font-bold">
+                      topGlobalPlayers.map((player, idx) => (
+                        <AdminTableRow key={`${player.guild_id}-${player.user_id}`}>
+                          <AdminTableCell className="font-bold text-xs">
                             {idx === 0 ? '👑' : idx === 1 ? '⭐' : idx === 2 ? '✨' : `#${idx + 1}`}
-                          </TableCell>
-                          <TableCell className="py-2 font-mono text-[11px] text-foreground">
-                            {player.user_id}
-                          </TableCell>
-                          <TableCell className="py-2 text-muted-foreground truncate max-w-[130px]">
+                          </AdminTableCell>
+                          <AdminTableCell>
+                            <div className="flex items-center gap-1 font-mono text-xs text-[var(--admin-text-primary)]">
+                              <span className="truncate max-w-[115px]">{player.user_id}</span>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6 p-0 text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]"
+                                onClick={() => copyToClipboard(player.user_id)}
+                                title="คัดลอก Discord UID"
+                              >
+                                {copiedId === player.user_id ? (
+                                  <Check className="w-3 h-3 text-[var(--admin-status-success-text)]" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                              </Button>
+                            </div>
+                          </AdminTableCell>
+                          <AdminTableCell className="text-xs text-[var(--admin-text-muted)] truncate max-w-[120px]">
                             {player.guild_name}
-                          </TableCell>
-                          <TableCell className="py-2 text-right font-mono text-muted-foreground">
-                            {player.wins}
-                          </TableCell>
-                          <TableCell className="py-2 text-right font-semibold font-mono text-amber-600 dark:text-amber-400">
+                          </AdminTableCell>
+                          <AdminTableCell className="text-right font-mono text-xs text-[var(--admin-text-muted)]">
+                            {player.wins.toLocaleString()}
+                          </AdminTableCell>
+                          <AdminTableCell className="text-right font-mono text-xs font-semibold text-[var(--admin-status-warning-text)]">
                             {player.points.toLocaleString()}
-                          </TableCell>
-                        </TableRow>
+                          </AdminTableCell>
+                        </AdminTableRow>
                       ))
                     )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+                  </AdminTableBody>
+                </AdminTable>
+              </AdminDataTable>
+            </AdminPageSection>
           </div>
         </TabsContent>
       </Tabs>
 
-      {/* ── Modal: Upgrade / Extend Premium ── */}
-      <Dialog open={isPremiumModalOpen} onOpenChange={setIsPremiumModalOpen}>
-        <DialogContent className="sm:max-w-[460px]">
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      {/* UNIFIED SERVER DETAIL MODAL (On-Demand Load for 1 Guild)          */}
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
+        <DialogContent className="max-w-xl max-h-[88vh] overflow-y-auto rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Crown className="w-5 h-5 text-amber-500" />
-              จัดการสิทธิ์ Premium ให้กับเซิร์ฟเวอร์
+            <DialogTitle className="flex items-center gap-2.5 text-base font-bold text-[var(--admin-text-primary)]">
+              <Avatar className="w-8 h-8 border border-[var(--admin-border-default)]">
+                <AvatarImage src={detailTenant?.icon_url || undefined} />
+                <AvatarFallback className="text-xs font-bold">SV</AvatarFallback>
+              </Avatar>
+              <span className="truncate">{detailTenant?.guild_name || detailTenant?.guild_id}</span>
             </DialogTitle>
-            <DialogDescription>
-              {selectedTenant?.guild_name || selectedTenant?.guild_id}
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)] font-mono">
+              Guild ID: {detailTenant?.guild_id}
             </DialogDescription>
           </DialogHeader>
 
-          {selectedTenant && (
-            <div className="space-y-4 py-2">
-              <div className="bg-muted p-3 rounded-lg text-xs space-y-1">
-                <div className="text-muted-foreground font-mono">
-                  <strong>Guild ID:</strong> {selectedTenant.guild_id}
-                </div>
-                <div>
-                  <strong>สถานะปัจจุบัน:</strong>{' '}
-                  {isTenantPremiumActive(selectedTenant) ? (
-                    <span className="text-amber-500 font-semibold">Premium (ใช้งานอยู่)</span>
-                  ) : (
-                    <span className="text-muted-foreground">Standard (ฟรี)</span>
-                  )}
-                </div>
-                {selectedTenant.expires_at && (
-                  <div>
-                    <strong>วันหมดอายุเดิม:</strong>{' '}
-                    {new Date(selectedTenant.expires_at).toLocaleString('th-TH', {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    })}
-                  </div>
-                )}
-              </div>
+          {detailTenant && (
+            <Tabs defaultValue="overview" className="space-y-3">
+              <TabsList className="bg-[var(--admin-surface-subtle)] p-1 border border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] w-full grid grid-cols-3">
+                <TabsTrigger value="overview" className="text-xs">ภาพรวม</TabsTrigger>
+                <TabsTrigger value="channels" className="text-xs">ห้องเกม ({detailChannels.length})</TabsTrigger>
+                <TabsTrigger value="players" className="text-xs">Top ผู้เล่น ({detailScores.length})</TabsTrigger>
+              </TabsList>
 
-              <div>
-                <label className="text-xs font-medium text-muted-foreground block mb-2">
-                  เลือกระยะเวลาต่ออายุ
-                </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {[
-                    { label: '30 วัน', days: 30 },
-                    { label: '60 วัน', days: 60 },
-                    { label: '90 วัน', days: 90 },
-                    { label: '365 วัน', days: 365 },
-                  ].map((preset) => (
-                    <Button
-                      key={preset.days}
-                      type="button"
-                      variant={premiumDays === preset.days && customDays === preset.days.toString() ? 'default' : 'outline'}
-                      size="sm"
-                      className="text-xs h-9"
-                      onClick={() => {
-                        setPremiumDays(preset.days);
-                        setCustomDays(preset.days.toString());
-                      }}
-                    >
-                      {preset.label}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-muted-foreground block mb-1">
-                  หรือระบุจำนวนวันเอง (Custom Days)
-                </label>
-                <Input
-                  type="number"
-                  min="1"
-                  max="3650"
-                  value={customDays}
-                  onChange={(e) => {
-                    setCustomDays(e.target.value);
-                    setPremiumDays(parseInt(e.target.value, 10) || 0);
-                  }}
-                  placeholder="ระบุจำนวนวัน เช่น 30"
-                />
-              </div>
-
-              {calculatedExpiryDate && (
-                <div className="bg-amber-500/10 border border-amber-500/20 p-3 rounded-lg text-xs space-y-1">
-                  <div className="font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                    <Calendar className="w-4 h-4" />
-                    วันหมดอายุใหม่หลังจากบันทึก:
-                  </div>
-                  <div className="text-foreground text-sm font-medium">
-                    {calculatedExpiryDate.toLocaleString('th-TH', {
-                      dateStyle: 'full',
-                      timeStyle: 'short',
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsPremiumModalOpen(false)}>
-              ยกเลิก
-            </Button>
-            <Button
-              onClick={handleSavePremium}
-              disabled={isSavingPremium}
-              className="bg-amber-500 hover:bg-amber-600 text-white gap-1.5"
-            >
-              <Crown className="w-4 h-4" />
-              {isSavingPremium ? 'กำลังบันทึก...' : 'ยืนยันการให้สิทธิ์'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ── Dialog: Downgrade to Standard ── */}
-      <Dialog open={isDowngradeDialogOpen} onOpenChange={setIsDowngradeDialogOpen}>
-        <DialogContent className="sm:max-w-[420px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              <AlertTriangle className="w-5 h-5 text-destructive" />
-              ยืนยันการปรับลดเป็น Standard
-            </DialogTitle>
-            <DialogDescription>
-              การกระทำนี้จะเปลี่ยนแผนของเซิร์ฟเวอร์กลับเป็น Standard (ฟรี) และเซิร์ฟเวอร์จะถูกจำกัดให้เล่นได้เฉพาะ 5 มินิเกมเริ่มต้น
-            </DialogDescription>
-          </DialogHeader>
-
-          {downgradeTarget && (
-            <div className="bg-muted p-3 rounded-lg text-sm space-y-1">
-              <div><strong>เซิร์ฟเวอร์:</strong> {downgradeTarget.guild_name || 'ไม่ทราบชื่อ'}</div>
-              <div className="text-xs text-muted-foreground font-mono"><strong>Guild ID:</strong> {downgradeTarget.guild_id}</div>
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDowngradeDialogOpen(false)}>
-              ยกเลิก
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleConfirmDowngrade}
-              disabled={isDowngrading}
-            >
-              {isDowngrading ? 'กำลังดำเนินการ...' : 'ยืนยันการปรับลด'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ── Modal: Add New Tenant ── */}
-      <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
-        <DialogContent className="sm:max-w-[460px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Plus className="w-5 h-5 text-primary" />
-              ลงทะเบียนเซิร์ฟเวอร์ Kuma ใหม่
-            </DialogTitle>
-            <DialogDescription>
-              เพิ่มข้อมูลการตั้งค่าเซิร์ฟเวอร์ล่วงหน้าลงในฐานข้อมูล
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-2">
-            <div>
-              <label className="text-xs font-medium text-muted-foreground block mb-1">
-                Guild ID (ไอดีเซิร์ฟเวอร์ Discord) *
-              </label>
-              <Input
-                placeholder="เช่น 1038378858958815272"
-                value={newGuildId}
-                onChange={(e) => setNewGuildId(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-muted-foreground block mb-1">
-                ชื่อเซิร์ฟเวอร์ (ระบุเพื่อจำง่าย)
-              </label>
-              <Input
-                placeholder="เช่น คอมมูนิตี้คนรักหมี"
-                value={newGuildName}
-                onChange={(e) => setNewGuildName(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-muted-foreground block mb-1">
-                ลิงก์เชิญเข้าร่วมเซิร์ฟเวอร์ (Invite URL - ใส่หรือไม่ใส่ก็ได้)
-              </label>
-              <Input
-                placeholder="เช่น https://discord.gg/your-server"
-                value={newInviteUrl}
-                onChange={(e) => setNewInviteUrl(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-muted-foreground block mb-1">
-                แผนเริ่มต้น
-              </label>
-              <Select value={newPlan} onValueChange={(val: any) => setNewPlan(val)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="standard">Standard (ฟรี 5 มินิเกม)</SelectItem>
-                  <SelectItem value="premium">👑 Premium (ครบ 13 เกม)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {newPlan === 'premium' && (
-              <div>
-                <label className="text-xs font-medium text-muted-foreground block mb-1">
-                  ระยะเวลา Premium เริ่มต้น (วัน)
-                </label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={newDays}
-                  onChange={(e) => setNewDays(parseInt(e.target.value, 10) || 30)}
-                />
-              </div>
-            )}
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddModalOpen(false)}>
-              ยกเลิก
-            </Button>
-            <Button onClick={handleCreateTenant} disabled={isCreatingTenant}>
-              {isCreatingTenant ? 'กำลังบันทึก...' : 'บันทึกเซิร์ฟเวอร์'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ── Modal: View Bound Channels (Read-Only) ── */}
-      <Dialog open={isChannelsModalOpen} onOpenChange={setIsChannelsModalOpen}>
-        <DialogContent className="sm:max-w-[540px]">
-          <DialogHeader>
-            <div className="flex items-center gap-2">
-              <Gamepad2 className="w-5 h-5 text-primary" />
-              <DialogTitle className="text-base">
-                ห้องมินิเกมที่เปิดใช้งาน
-              </DialogTitle>
-            </div>
-            <DialogDescription className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span>เซิร์ฟเวอร์:</span>
-              <strong className="text-foreground">{activeChannelsTenant?.guild_name || activeChannelsTenant?.guild_id}</strong>
-              <code className="text-[10px] bg-muted px-1.5 py-0.2 rounded font-mono">
-                {activeChannelsTenant?.guild_id}
-              </code>
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="py-2">
-            {activeChannelsTenant && (
-              <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
-                {channels.filter((c) => c.guild_id === activeChannelsTenant.guild_id).length === 0 ? (
-                  <div className="text-center py-8 text-sm text-muted-foreground">
-                    <Gamepad2 className="w-8 h-8 mx-auto text-muted-foreground/50 mb-2" />
-                    ยังไม่มีการผูกห้องมินิเกมในเซิร์ฟเวอร์นี้
-                    <div className="text-xs text-muted-foreground/80 mt-1">
-                      สามารถใช้คำสั่ง <code>/setup-games</code> หรือ <code>/set-game</code> ใน Discord เพื่อเปิดใช้งานได้
+              <TabsContent value="overview" className="space-y-3 m-0">
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="p-3 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-subtle)] text-center">
+                    <div className="text-xs text-[var(--admin-text-muted)]">สมาชิก</div>
+                    <div className="text-lg font-bold text-[var(--admin-text-primary)] mt-0.5">
+                      {(detailTenant.member_count || 0).toLocaleString()}
                     </div>
                   </div>
-                ) : (
-                  channels
-                    .filter((c) => c.guild_id === activeChannelsTenant.guild_id)
-                    .map((c) => {
-                      const gameInfo = GAME_NAMES[c.game_id];
-                      const setting = getGuildSetting(c.guild_id, c.game_id);
-                      const isEnabled = setting ? setting.enabled : true;
+                  <div className="p-3 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-subtle)] text-center">
+                    <div className="text-xs text-[var(--admin-text-muted)]">กำลังเล่นสด</div>
+                    <div className="text-lg font-bold text-[var(--admin-status-success-text)] mt-0.5">
+                      {detailLoading ? '...' : detailLiveSessions} ห้อง
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-subtle)] text-center">
+                    <div className="text-xs text-[var(--admin-text-muted)]">แผนปัจจุบัน</div>
+                    <div className="mt-1">
+                      {isTenantPremiumActive(detailTenant) ? (
+                        <AdminStatusBadge variant="warning" icon={<Crown className="w-3 h-3" />}>Premium</AdminStatusBadge>
+                      ) : (
+                        <AdminStatusBadge variant="neutral">Standard</AdminStatusBadge>
+                      )}
+                    </div>
+                  </div>
+                </div>
 
+                <div className="p-3 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-subtle)] space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--admin-text-muted)]">ลิงก์เชิญเซิร์ฟเวอร์</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs px-2 gap-1"
+                      onClick={() => openEditInviteModal(detailTenant)}
+                    >
+                      <Link2 className="w-3 h-3" /> แก้ไข
+                    </Button>
+                  </div>
+                  {detailTenant.invite_url ? (
+                    <a
+                      href={detailTenant.invite_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--admin-accent-primary)] hover:underline break-all flex items-center gap-1"
+                    >
+                      {detailTenant.invite_url}
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                  ) : (
+                    <span className="text-[var(--admin-text-muted)]">ยังไม่ได้ระบุลิงก์เชิญ</span>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setIsDetailOpen(false);
+                      openPremiumModal(detailTenant);
+                    }}
+                    className="gap-1.5 text-xs bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    จัดการสิทธิ์ Premium
+                  </Button>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="channels" className="space-y-2 m-0">
+                {detailLoading ? (
+                  <div className="py-8 text-center text-xs text-[var(--admin-text-muted)]">
+                    <RefreshCw className="w-4 h-4 animate-spin mx-auto mb-2" /> กำลังโหลดห้องเกม...
+                  </div>
+                ) : detailChannels.length === 0 ? (
+                  <AdminEmptyState icon={Gamepad2} title="เซิร์ฟเวอร์นี้ยังไม่ได้ผูกห้องมินิเกม" />
+                ) : (
+                  <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                    {detailChannels.map((ch) => {
+                      const g = GAME_NAMES[ch.game_id];
                       return (
                         <div
-                          key={c.id}
-                          className="flex items-center justify-between p-3 bg-card rounded-lg text-sm border border-border/60 hover:border-primary/30 transition-colors shadow-sm"
+                          key={ch.id}
+                          className="flex items-center justify-between gap-2 p-2.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-subtle)] text-xs"
                         >
-                          <div className="flex items-center gap-2.5">
-                            <span className="text-xl shrink-0">{gameInfo?.icon || '🎮'}</span>
-                            <div>
-                              <div className="font-semibold text-foreground text-xs flex items-center gap-1.5">
-                                <span>{gameInfo?.name || `มินิเกม #${c.game_id}`}</span>
-                                <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 font-mono text-muted-foreground">
-                                  #{c.game_id}
-                                </Badge>
-                              </div>
-                              <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5 font-mono">
-                                <Hash className="w-3 h-3 text-primary/70" />
-                                <span>{c.channel_name ? `#${c.channel_name}` : c.channel_id}</span>
-                              </div>
+                          <div className="min-w-0">
+                            <div className="font-medium text-[var(--admin-text-primary)] truncate">
+                              {g ? `${g.icon} ${g.name}` : `เกม #${ch.game_id}`}
+                            </div>
+                            <div className="text-[var(--admin-text-muted)] font-mono text-[11px]">
+                              #{ch.channel_name || ch.channel_id}
                             </div>
                           </div>
-
-                          <div className="flex items-center gap-2">
-                            {isEnabled ? (
-                              <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[11px] font-normal">
-                                เปิดใช้งาน
-                              </Badge>
-                            ) : (
-                              <Badge variant="outline" className="text-muted-foreground text-[11px] font-normal">
-                                ปิดชั่วคราว
-                              </Badge>
-                            )}
-
-                            <span className="text-[11px] text-amber-600 dark:text-amber-400 font-mono font-medium bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
-                              +{setting?.points_per_win ?? 10} แต้ม
-                            </span>
-                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)] shrink-0"
+                            disabled={deletingChannelId === ch.id}
+                            onClick={() => handleDeleteChannel(ch)}
+                            title="ลบการผูกห้องนี้"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
                         </div>
                       );
-                    })
+                    })}
+                  </div>
                 )}
-              </div>
-            )}
-          </div>
+              </TabsContent>
 
-          <DialogFooter>
-            <Button onClick={() => setIsChannelsModalOpen(false)}>ปิด</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ── Modal: Edit Server Invite URL ── */}
-      <Dialog open={isEditInviteOpen} onOpenChange={setIsEditInviteOpen}>
-        <DialogContent className="sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Link2 className="w-5 h-5 text-primary" />
-              จัดการลิงก์เข้าร่วมเซิร์ฟเวอร์
-            </DialogTitle>
-            <DialogDescription>
-              {editingTenant?.guild_name || editingTenant?.guild_id}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-2">
-            <div className="bg-muted/60 p-3 rounded-lg text-xs space-y-1">
-              <div>
-                <strong>เซิร์ฟเวอร์:</strong> {editingTenant?.guild_name || 'ไม่ทราบชื่อ'}
-              </div>
-              <div className="text-muted-foreground font-mono">
-                <strong>Guild ID:</strong> {editingTenant?.guild_id}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-muted-foreground block mb-1">
-                Discord Invite Link
-              </label>
-              <Input
-                placeholder="https://discord.gg/..."
-                value={editInviteUrl}
-                onChange={(e) => setEditInviteUrl(e.target.value)}
-              />
-              <p className="text-[11px] text-muted-foreground mt-1.5">
-                ใส่ลิงก์เชิญเซิร์ฟเวอร์ของ Discord เพื่อให้แอดมินสามารถกดเข้าเยี่ยมชมเซิร์ฟเวอร์ได้ทันที (เว้นว่างไว้เพื่อลบลิงก์ออก)
-              </p>
-            </div>
-          </div>
-
-          <DialogFooter className="gap-2 sm:gap-0">
-            {editInviteUrl && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-xs text-destructive hover:bg-destructive/10 mr-auto"
-                onClick={() => setEditInviteUrl('')}
-              >
-                ล้างลิงก์
-              </Button>
-            )}
-            <Button variant="outline" onClick={() => setIsEditInviteOpen(false)}>
-              ยกเลิก
-            </Button>
-            <Button onClick={handleSaveInvite} disabled={isSavingInvite}>
-              {isSavingInvite ? 'กำลังบันทึก...' : 'บันทึกลิงก์'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ── Modal: Server Analytics (On-Demand & Lightweight) ── */}
-      <Dialog open={isAnalyticsModalOpen} onOpenChange={setIsAnalyticsModalOpen}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                <BarChart3 className="w-4 h-4" />
-              </div>
-              <div>
-                <DialogTitle className="text-base">
-                  สถิติการเล่นมินิเกม
-                </DialogTitle>
-                <DialogDescription className="text-xs">
-                  {analyticsTenant?.guild_name || analyticsTenant?.guild_id}
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-
-          {analyticsTenant && (
-            <div className="space-y-4 py-2">
-              {/* สถานะ Real-time Session */}
-              <div className={`p-3 rounded-lg border flex items-center justify-between text-xs ${
-                liveSessionsCount > 0
-                  ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-muted/50 border-border/60 text-muted-foreground'
-              }`}>
-                <div className="flex items-center gap-2">
-                  <span className={`w-2 h-2 rounded-full ${
-                    liveSessionsCount > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/40'
-                  }`} />
-                  <span className="font-medium">
-                    {liveSessionsCount > 0
-                      ? `กำลังมีผู้เล่นแข่งมินิเกมอยู่สดๆ ${liveSessionsCount} ห้อง`
-                      : 'ขณะนี้ไม่มีเซสชันที่กำลังแข่งขันสด'}
-                  </span>
-                </div>
-                <Badge variant="outline" className="text-[10px] font-mono">
-                  {liveSessionsCount > 0 ? 'LIVE' : 'IDLE'}
-                </Badge>
-              </div>
-
-              {/* ข้อมูลภาพรวมมินิเกมของกิลด์ */}
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <div className="bg-muted/40 p-2 rounded-lg border border-border/40 text-center">
-                  <div className="text-[11px] text-muted-foreground">ห้องมินิเกม</div>
-                  <div className="text-base font-bold text-foreground mt-0.5">
-                    {getGuildChannels(analyticsTenant.guild_id).length} ห้อง
+              <TabsContent value="players" className="space-y-2 m-0">
+                {detailLoading ? (
+                  <div className="py-8 text-center text-xs text-[var(--admin-text-muted)]">
+                    <RefreshCw className="w-4 h-4 animate-spin mx-auto mb-2" /> กำลังโหลดผู้เล่น...
                   </div>
-                </div>
-                <div className="bg-muted/40 p-2 rounded-lg border border-border/40 text-center">
-                  <div className="text-[11px] text-muted-foreground">ผู้เล่นทั้งหมด</div>
-                  <div className="text-base font-bold text-emerald-500 mt-0.5">
-                    {allScores.filter((s) => s.guild_id === analyticsTenant.guild_id).length} คน
-                  </div>
-                </div>
-                <div className="bg-muted/40 p-2 rounded-lg border border-border/40 text-center">
-                  <div className="text-[11px] text-muted-foreground">รอบชนะรวม</div>
-                  <div className="text-base font-bold text-amber-500 mt-0.5">
-                    {allScores
-                      .filter((s) => s.guild_id === analyticsTenant.guild_id)
-                      .reduce((sum, s) => sum + (s.wins || 0), 0)
-                      .toLocaleString()}
-                  </div>
-                </div>
-              </div>
-
-              {/* 5 อันดับผู้เล่นคะแนนสูงสุด */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                    <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                    Top 5 ผู้เล่นคะแนนสูงสุดในเซิร์ฟเวอร์
-                  </span>
-                  <span className="text-[10px] text-muted-foreground">สะสมแต้ม</span>
-                </div>
-
-                {analyticsLoading ? (
-                  <div className="py-6 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    กำลังโหลดสถิติผู้เล่น...
-                  </div>
-                ) : tenantScores.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-muted-foreground bg-muted/20 rounded-lg border border-dashed border-border/60">
-                    ยังไม่มีข้อมูลคะแนนผู้เล่นในเซิร์ฟเวอร์นี้
-                  </div>
+                ) : detailScores.length === 0 ? (
+                  <AdminEmptyState icon={Users} title="ยังไม่มีผู้เล่นในเซิร์ฟเวอร์นี้" />
                 ) : (
-                  <div className="space-y-1.5">
-                    {tenantScores.map((score, index) => (
+                  <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1">
+                    {detailScores.map((p, idx) => (
                       <div
-                        key={score.user_id}
-                        className="flex items-center justify-between p-2 rounded-lg bg-muted/40 border border-border/40 text-xs"
+                        key={p.user_id}
+                        className="flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-subtle)] text-xs"
                       >
-                        <div className="flex items-center gap-2">
-                          <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                            index === 0
-                              ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
-                              : index === 1
-                              ? 'bg-slate-500/20 text-slate-600 dark:text-slate-400'
-                              : index === 2
-                              ? 'bg-amber-700/20 text-amber-700 dark:text-amber-500'
-                              : 'bg-muted text-muted-foreground'
-                          }`}>
-                            {index + 1}
-                          </span>
-                          <code className="text-[11px] font-mono text-muted-foreground">
-                            UID: {score.user_id}
-                          </code>
+                        <div className="flex items-center gap-2 font-mono">
+                          <span className="font-bold w-6">#{idx + 1}</span>
+                          <span>{p.user_id}</span>
                         </div>
-
-                        <div className="flex items-center gap-3">
-                          <span className="text-[11px] text-muted-foreground font-mono">
-                            ชนะ {score.wins} รอบ
-                          </span>
-                          <span className="font-semibold text-amber-600 dark:text-amber-400 font-mono bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
-                            {score.points.toLocaleString()} แต้ม
+                        <div className="flex items-center gap-3 font-mono">
+                          <span className="text-[var(--admin-text-muted)]">{p.wins} ชนะ</span>
+                          <span className="font-semibold text-[var(--admin-status-warning-text)]">
+                            {p.points.toLocaleString()} แต้ม
                           </span>
                         </div>
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
-            </div>
+              </TabsContent>
+            </Tabs>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Premium Modal ── */}
+      <Dialog open={isPremiumModalOpen} onOpenChange={setIsPremiumModalOpen}>
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--admin-text-primary)]">
+              <Crown className="w-4 h-4 text-[var(--admin-status-warning-text)]" />
+              จัดการสิทธิ์ Premium
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
+              {selectedTenant?.guild_name || selectedTenant?.guild_id}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            <div className="grid grid-cols-4 gap-2">
+              {[7, 30, 90, 365].map((d) => (
+                <Button
+                  key={d}
+                  type="button"
+                  variant={Number(customDays) === d ? 'default' : 'outline'}
+                  size="sm"
+                  className="text-xs h-9"
+                  onClick={() => {
+                    setPremiumDays(d);
+                    setCustomDays(String(d));
+                  }}
+                >
+                  +{d} วัน
+                </Button>
+              ))}
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--admin-text-secondary)]">จำนวนวัน (กำหนดเอง)</label>
+              <Input
+                type="number"
+                min={1}
+                value={customDays}
+                onChange={(e) => setCustomDays(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+            <div className="rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-subtle)] p-3 text-xs flex items-center justify-between">
+              <span className="text-[var(--admin-text-muted)] flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" /> วันหมดอายุใหม่
+              </span>
+              <span className="font-semibold text-[var(--admin-text-primary)]">
+                {previewNewExpiry.toLocaleDateString('th-TH', { dateStyle: 'medium' })}
+              </span>
+            </div>
+          </div>
 
           <DialogFooter>
-            <Button onClick={() => setIsAnalyticsModalOpen(false)}>ปิด</Button>
+            <Button variant="outline" size="sm" onClick={() => setIsPremiumModalOpen(false)} disabled={isSavingPremium}>
+              ยกเลิก
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleSavePremium}
+              disabled={isSavingPremium}
+              className="bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white"
+            >
+              {isSavingPremium ? 'กำลังบันทึก...' : 'ยืนยันต่ออายุ'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Downgrade Confirm Dialog ── */}
+      <AdminConfirmDialog
+        open={isDowngradeDialogOpen}
+        onOpenChange={setIsDowngradeDialogOpen}
+        title="ยืนยันการปรับลดเป็น Standard"
+        description={`คุณต้องการยกเลิกสิทธิ์ Premium ของ "${downgradeTarget?.guild_name || downgradeTarget?.guild_id}" ใช่หรือไม่?`}
+        confirmText={isDowngrading ? 'กำลังดำเนินการ...' : 'ยืนยันปรับลด'}
+        variant="destructive"
+        onConfirm={handleConfirmDowngrade}
+      />
+
+      {/* ── Add Tenant Dialog ── */}
+      <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-[var(--admin-text-primary)]">เพิ่มเซิร์ฟเวอร์ใหม่</DialogTitle>
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
+              เพิ่ม Guild ID เข้าระบบ Kuma Multi-Tenant ด้วยตนเอง
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Discord Guild ID *</label>
+              <Input value={newGuildId} onChange={(e) => setNewGuildId(e.target.value)} placeholder="123456789012345678" className="h-9 text-xs font-mono" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">ชื่อเซิร์ฟเวอร์</label>
+              <Input value={newGuildName} onChange={(e) => setNewGuildName(e.target.value)} placeholder="Bear Café Community" className="h-9 text-xs" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">ลิงก์เชิญ (ถ้ามี)</label>
+              <Input value={newInviteUrl} onChange={(e) => setNewInviteUrl(e.target.value)} placeholder="https://discord.gg/..." className="h-9 text-xs" />
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="text-xs font-medium">แผนเริ่มต้น</label>
+                <Select value={newPlan} onValueChange={(v) => setNewPlan(v as 'standard' | 'premium')}>
+                  <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="standard">Standard</SelectItem>
+                    <SelectItem value="premium">Premium</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {newPlan === 'premium' && (
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">จำนวนวัน Premium</label>
+                  <Input type="number" min={1} value={newDays} onChange={(e) => setNewDays(Number(e.target.value) || 30)} className="h-9 text-xs" />
+                </div>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsAddModalOpen(false)} disabled={isCreatingTenant}>ยกเลิก</Button>
+            <Button size="sm" onClick={handleCreateTenant} disabled={isCreatingTenant} className="bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white">
+              {isCreatingTenant ? 'กำลังบันทึก...' : 'เพิ่มเซิร์ฟเวอร์'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Edit Invite Dialog ── */}
+      <Dialog open={isEditInviteOpen} onOpenChange={setIsEditInviteOpen}>
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-[var(--admin-text-primary)]">แก้ไขลิงก์เชิญเซิร์ฟเวอร์</DialogTitle>
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
+              {editingTenant?.guild_name || editingTenant?.guild_id}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            <Input
+              value={editInviteUrl}
+              onChange={(e) => setEditInviteUrl(e.target.value)}
+              placeholder="https://discord.gg/..."
+              className="h-9 text-xs"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsEditInviteOpen(false)} disabled={isSavingInvite}>ยกเลิก</Button>
+            <Button size="sm" onClick={handleSaveInvite} disabled={isSavingInvite} className="bg-[var(--admin-accent-primary)] hover:bg-[var(--admin-accent-primary-hover)] text-white">
+              {isSavingInvite ? 'กำลังบันทึก...' : 'บันทึกลิงก์'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
   );
 }
-
-export default KumaTenantsManagement;

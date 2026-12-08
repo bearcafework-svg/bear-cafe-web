@@ -63,8 +63,7 @@ Deno.serve(async (req): Promise<Response> => {
       const deadlineSeconds = nowSeconds + 24 * 60 * 60; // นับไปข้างหน้าอีก 24 ชั่วโมงหลังแท็กเตือน
       const titleLabel = noticeSource === "service" ? "จากเซอร์วิส" : "จากบาริสต้า";
 
-      const TICKET_BANNER_IMAGE =
-        "https://cdn.discordapp.com/attachments/1565840974737973428/1568279453040246836/fdf7bf3da4fdfcd2.png?ex=6aef3d8e&is=6aedec0e&hm=581811a45f0d910e52d9b6a60f425c27559c7a927282d2b2dd033c57d30d0803&";
+      const ticketBannerImage = (Deno.env.get("TICKET_NOTICE_BANNER_URL") ?? "").trim();
 
       const rawChannel = targetChannelId.trim();
       const extractedChannelId = rawChannel.match(/\d{17,20}$/)?.[0] || rawChannel.replace(/\D/g, '');
@@ -72,56 +71,57 @@ Deno.serve(async (req): Promise<Response> => {
         ? rawChannel
         : `https://discord.com/channels/1144251788493602848/${extractedChannelId || rawChannel}`;
 
+      const ticketInnerComponents: Record<string, unknown>[] = [];
+      if (ticketBannerImage) {
+        ticketInnerComponents.push({
+          type: 12,
+          items: [{ media: { url: ticketBannerImage } }],
+        });
+      }
+      ticketInnerComponents.push(
+        {
+          type: 10,
+          content: `## <a:bearg11:1396016056035840140>︲__\` 𝖭𝗈𝗍𝗂𝖼𝖾 ₊ ${titleLabel} 𓂃 \`__\n-# ตอนนี้สมาชิกทำการเปิดห้องตั๋วไว้ รบกวนทำรายการให้เรียบร้อยตามข้อมูลด้านล่างด้วยค่ะ <:cuteplant:1152834055528783872>`,
+        },
+        {
+          type: 14,
+          spacing: 2,
+        },
+        {
+          type: 10,
+          content:
+            `- **\` 📌 รายละเอียด \`** *!*\n` +
+            `>>> (👤)︰<@${targetMemberId}> — ${targetMemberId}\n` +
+            `(<a:7596clock:1160230591892029510>)︰<t:${deadlineSeconds}:f> (<t:${deadlineSeconds}:R>)`,
+        },
+        {
+          type: 14,
+          divider: false,
+        },
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 5,
+              url: ticketUrl,
+              label: "︲คลิกไปที่ห้อง",
+              emoji: {
+                id: "1563093703168360479",
+                name: "pingroleicon",
+                animated: false,
+              },
+            },
+          ],
+        },
+      );
+
       const ticketPayload: Record<string, unknown> = {
         flags: 32768,
         components: [
           {
             type: 17,
-            components: [
-              {
-                type: 12,
-                items: [
-                  {
-                    media: { url: TICKET_BANNER_IMAGE },
-                  },
-                ],
-              },
-              {
-                type: 10,
-                content: `## <a:bearg11:1396016056035840140>︲__\` 𝖭𝗈𝗍𝗂𝖼𝖾 ₊ ${titleLabel} 𓂃 \`__\n-# ตอนนี้สมาชิกทำการเปิดห้องตั๋วไว้ รบกวนทำรายการให้เรียบร้อยตามข้อมูลด้านล่างด้วยค่ะ <:cuteplant:1152834055528783872>`,
-              },
-              {
-                type: 14,
-                spacing: 2,
-              },
-              {
-                type: 10,
-                content:
-                  `- **\` 📌 รายละเอียด \`** *!*\n` +
-                  `>>> (👤)︰<@${targetMemberId}> — ${targetMemberId}\n` +
-                  `(<a:7596clock:1160230591892029510>)︰<t:${deadlineSeconds}:f> (<t:${deadlineSeconds}:R>)`,
-              },
-              {
-                type: 14,
-                divider: false,
-              },
-              {
-                type: 1,
-                components: [
-                  {
-                    type: 2,
-                    style: 5,
-                    url: ticketUrl,
-                    label: "︲คลิกไปที่ห้อง",
-                    emoji: {
-                      id: "1563093703168360479",
-                      name: "pingroleicon",
-                      animated: false,
-                    },
-                  },
-                ],
-              },
-            ],
+            components: ticketInnerComponents,
           },
         ],
       };
@@ -170,21 +170,15 @@ Deno.serve(async (req): Promise<Response> => {
       );
     }
 
-    const FALLBACK_WARN_IMAGE =
-      "https://cdn.discordapp.com/attachments/1565840974737973428/1568275494611189790/90faf4784f1eebbb.png";
-    const finalImageUrl1 = imageUrl1 || FALLBACK_WARN_IMAGE;
-
     const nowSeconds = Math.floor(Date.now() / 1000);
     const discordTimestamp = `<t:${nowSeconds}:F> (<t:${nowSeconds}:R>)`;
 
-    // สร้าง media gallery items
+    // สร้าง media gallery items เฉพาะเมื่อมีรูปจริงที่อัปโหลดเข้ามา (ไม่ใช้ลิงก์ Discord CDN ที่หมดอายุ)
     type MediaItem = { media: { url: string }; spoiler?: boolean };
-    const mediaItems: MediaItem[] = [
-      {
-        media: { url: finalImageUrl1 },
-        ...(finalImageUrl1 === FALLBACK_WARN_IMAGE ? { spoiler: false } : (isSpoiler1 ? { spoiler: true } : {})),
-      },
-    ];
+    const mediaItems: MediaItem[] = [];
+    if (imageUrl1) {
+      mediaItems.push({ media: { url: imageUrl1 }, ...(isSpoiler1 ? { spoiler: true } : {}) });
+    }
     if (imageUrl2) {
       mediaItems.push({ media: { url: imageUrl2 }, ...(isSpoiler2 ? { spoiler: true } : {}) });
     }
@@ -192,10 +186,14 @@ Deno.serve(async (req): Promise<Response> => {
     const isGeneralNotice = punish.trim() === "แท็กบอกทั่วไป";
 
     const containerInnerComponents: Record<string, unknown>[] = [
-      {
-        type: 12, // Media Gallery
-        items: mediaItems,
-      },
+      ...(mediaItems.length > 0
+        ? [
+            {
+              type: 12, // Media Gallery
+              items: mediaItems,
+            },
+          ]
+        : []),
       {
         type: 10, // Text Display - Header
         content:

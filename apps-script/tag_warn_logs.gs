@@ -2,7 +2,12 @@
 // ส่วนที่ 1: ระบบแจ้งเตือน Discord (ทำงานเมื่อมีคนกรอกฟอร์ม)
 // ==========================================
 function onFormSubmit(e) {
-  const webhookURL = "https://discord.com/api/webhooks/1438715792362569820/FE5hvcrW3OATp-3dRr4LoMlBYQrUIsLs2r_jv4CXKNe7b7PrjD1kr-8K5U0lJrsTHvQW";
+  // 📌 ตั้งค่า Script Properties: TAG_WARN_DISCORD_WEBHOOK_URL
+  const webhookURL = PropertiesService.getScriptProperties().getProperty("TAG_WARN_DISCORD_WEBHOOK_URL");
+  if (!webhookURL) {
+    Logger.log("❌ ไม่พบ TAG_WARN_DISCORD_WEBHOOK_URL ใน Script Properties");
+    return;
+  }
   // ------------------------------------
 
   const r = e.values;

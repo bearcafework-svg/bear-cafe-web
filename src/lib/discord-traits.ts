@@ -16,6 +16,7 @@ export interface ServerVibeProfile {
   atmosphere?: string;
   activities?: string[];
   interests?: string[];
+  custom_slug?: string;
 }
 
 export const VIBE_GOALS = [

@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -13,8 +12,14 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  AdminPageSection,
+  AdminStatusBadge,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminSkeletonCards,
+} from '@/components/admin/ui';
 import {
   DragDropContext,
   Droppable,
@@ -364,9 +369,12 @@ export function SessionAdsManagement() {
     }
   };
 
+  const [deleteTargetAd, setDeleteTargetAd] = useState<SessionAd | null>(null);
+  const [deletingAd, setDeletingAd] = useState(false);
+
   // ── Delete ──────────────────────────────────────────────────────────────────
   const handleDelete = async (ad: SessionAd) => {
-    if (!confirm('คุณแน่ใจหรือไม่ว่าต้องการลบโฆษณานี้?')) return;
+    setDeletingAd(true);
     try {
       const { error } = await (supabase as any).from('session_ads').delete().eq('id', ad.id);
       if (error) throw error;
@@ -381,9 +389,12 @@ export function SessionAdsManagement() {
       }
 
       toast({ title: 'ลบสำเร็จ' });
+      setDeleteTargetAd(null);
       fetchAds();
     } catch (err: any) {
       toast({ title: 'ลบไม่สำเร็จ', description: err?.message, variant: 'destructive' });
+    } finally {
+      setDeletingAd(false);
     }
   };
 
@@ -467,60 +478,52 @@ export function SessionAdsManagement() {
       {/* hidden file input */}
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileSelect} />
 
-      {/* Main card */}
-      <Card className="rounded-2xl border-border/40 bg-card">
-        <CardHeader className="p-4 sm:p-6 pb-2">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <CardTitle className="flex items-center gap-2 text-base font-bold text-foreground">
-              <Megaphone className="w-5 h-5 text-primary" />
-              โฆษณาผ่านระบบ
-            </CardTitle>
-            <div className="flex items-center gap-2">
-              {hasOrderChanged && (
-                <Button
-                  size="sm"
-                  variant="default"
-                  onClick={handleSaveOrder}
-                  disabled={savingOrder}
-                  className="gap-2 rounded-xl text-xs h-9 bg-success hover:bg-success/90 text-white animate-pulse"
-                >
-                  {savingOrder ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  บันทึกลำดับ
-                </Button>
-              )}
-              <Button size="sm" className="gap-2 rounded-xl text-xs h-9 bg-primary hover:bg-primary/90 text-white" onClick={openCreate}>
-                <Plus className="w-4 h-4 text-white" />เพิ่มโฆษณา
+      {/* Main section */}
+      <AdminPageSection
+        icon={Megaphone}
+        title="โฆษณาผ่านระบบ"
+        description='ภาพและลิงก์จะถูกส่งแสดงผลในระบบบอทหาเพื่อน ตามลำดับด้านล่าง (จัดลำดับก่อนแล้วกด "บันทึกลำดับ")'
+        badge={<AdminStatusBadge variant="neutral" size="sm">{ads.length} รายการ</AdminStatusBadge>}
+        actions={
+          <div className="flex items-center gap-2">
+            {hasOrderChanged && (
+              <Button
+                size="sm"
+                variant="default"
+                onClick={handleSaveOrder}
+                disabled={savingOrder}
+                className="gap-2 rounded-[var(--admin-radius-control)] text-xs h-9 bg-[var(--admin-status-success)] hover:opacity-90 text-white"
+              >
+                {savingOrder ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                บันทึกลำดับ
               </Button>
-            </div>
+            )}
+            <Button size="sm" className="gap-2 rounded-[var(--admin-radius-control)] text-xs h-9" onClick={openCreate}>
+              <Plus className="w-4 h-4" />เพิ่มโฆษณา
+            </Button>
           </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            ภาพและลิงก์จะถูกส่งแสดงผลในระบบบอทหาเพื่อน ตามลำดับด้านล่าง (จัดลำดับก่อนแล้วกด "บันทึกลำดับ")
-          </p>
-        </CardHeader>
-        <CardContent className="p-4 sm:p-6">
+        }
+      >
+        <div className="space-y-4">
           {ads.length > 1 && !loading && (
-            <p className="text-xs text-muted-foreground mb-3 flex items-center gap-1">
+            <p className="text-xs text-[var(--admin-text-muted)] flex items-center gap-1">
               <GripVertical className="w-3.5 h-3.5" />
               ลากแถวหรือใช้ปุ่มเลื่อนขึ้น/ลงเพื่อเรียงลำดับ แล้วกด "บันทึกลำดับ"
             </p>
           )}
           {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-            </div>
+            <AdminSkeletonCards count={4} />
           ) : ads.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              <div className="w-16 h-16 rounded-2xl bg-honey/10 border border-honey/20 flex items-center justify-center mx-auto mb-4">
-                <Megaphone className="w-8 h-8 text-honey/60" />
-              </div>
-              <p className="font-medium text-foreground/60">ยังไม่มีโฆษณา</p>
-              <p className="text-sm text-muted-foreground/60 mt-1">
-                เพิ่มโฆษณาเพื่อแสดงในระบบหาเพื่อน
-              </p>
-              <Button variant="outline" className="mt-4 border-honey/30 hover:border-honey/60 hover:bg-honey/5" onClick={openCreate}>
-                <Plus className="w-4 h-4 mr-2" />เพิ่มโฆษณาแรก
-              </Button>
-            </div>
+            <AdminEmptyState
+              icon={Megaphone}
+              title="ยังไม่มีโฆษณา"
+              description="เพิ่มโฆษณาเพื่อแสดงในระบบหาเพื่อน"
+              action={
+                <Button variant="outline" size="sm" className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]" onClick={openCreate}>
+                  <Plus className="w-4 h-4 mr-2" />เพิ่มโฆษณาแรก
+                </Button>
+              }
+            />
           ) : (
             <DragDropContext onDragEnd={handleDragEnd}>
               <Droppable droppableId="session-ads">
@@ -537,10 +540,10 @@ export function SessionAdsManagement() {
                             ref={drag.innerRef}
                             {...drag.draggableProps}
                             className={cn(
-                              "flex flex-col sm:flex-row gap-4 p-4 rounded-2xl border bg-card transition-all hover:shadow-sm",
+                              "flex flex-col sm:flex-row gap-4 p-4 rounded-[var(--admin-radius-card)] border bg-[var(--admin-surface-card)] transition-all hover:shadow-sm",
                               snapshot.isDragging
-                                ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-md scale-[1.01]"
-                                : "border-border/40 hover:bg-muted/30"
+                                ? "border-[var(--admin-accent-amber)] bg-[var(--admin-accent-amber-soft)]/30 ring-1 ring-[var(--admin-accent-amber)]/30 shadow-md"
+                                : "border-[var(--admin-border-default)]"
                             )}
                           >
                             {/* Drag handle & Up/Down buttons */}
@@ -548,7 +551,7 @@ export function SessionAdsManagement() {
                               <button
                                 type="button"
                                 {...drag.dragHandleProps}
-                                className="flex items-center justify-center p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing shrink-0 animate-none"
+                                className="flex items-center justify-center p-1.5 rounded-[var(--admin-radius-control)] hover:bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)] cursor-grab active:cursor-grabbing shrink-0"
                                 title="ลากเพื่อเรียงลำดับ"
                               >
                                 <GripVertical className="w-4 h-4" />
@@ -556,36 +559,36 @@ export function SessionAdsManagement() {
                               <div className="flex flex-col gap-0.5">
                                 <Button
                                   variant="ghost"
-                                  size="sm"
-                                  className="h-5 w-5 p-0 hover:bg-muted text-muted-foreground hover:text-foreground"
+                                  size="icon"
+                                  className="h-8 w-8 rounded-[var(--admin-radius-control)] hover:bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]"
                                   onClick={() => moveAd(ad, 'up')}
                                   disabled={index === 0}
                                   title="เลื่อนขึ้น"
                                 >
-                                  <ArrowUp className="w-3 h-3" />
+                                  <ArrowUp className="w-3.5 h-3.5" />
                                 </Button>
                                 <Button
                                   variant="ghost"
-                                  size="sm"
-                                  className="h-5 w-5 p-0 hover:bg-muted text-muted-foreground hover:text-foreground"
+                                  size="icon"
+                                  className="h-8 w-8 rounded-[var(--admin-radius-control)] hover:bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]"
                                   onClick={() => moveAd(ad, 'down')}
                                   disabled={index === ads.length - 1}
                                   title="เลื่อนลง"
                                 >
-                                  <ArrowDown className="w-3 h-3" />
+                                  <ArrowDown className="w-3.5 h-3.5" />
                                 </Button>
                               </div>
                             </div>
 
                             {/* Left: Thumbnail (supports free aspect ratio) */}
                             <div className="flex sm:flex-col items-center gap-2 shrink-0">
-                              <div className="relative w-44 sm:w-40 min-h-[72px] max-h-32 rounded-xl overflow-hidden border border-border/30 bg-black/40 flex items-center justify-center">
+                              <div className="relative w-44 sm:w-40 min-h-[72px] max-h-32 rounded-[var(--admin-radius-control)] overflow-hidden border border-[var(--admin-border-subtle)] bg-black/40 flex items-center justify-center">
                                 <img
                                   src={ad.image_url}
                                   alt={`ad-${index + 1}`}
-                                  className="w-full h-full max-h-32 object-contain rounded-xl"
+                                  className="w-full h-full max-h-32 object-contain"
                                 />
-                                <div className="absolute top-1.5 left-1.5 bg-black/75 text-white text-[10px] font-mono font-bold px-2 py-0.5 rounded-full select-none shadow-sm">
+                                <div className="absolute top-1.5 left-1.5 bg-black/75 text-white text-xs font-mono font-bold px-2 py-0.5 rounded-full select-none shadow-sm">
                                   ลำดับที่ {index + 1}
                                 </div>
                               </div>
@@ -595,15 +598,9 @@ export function SessionAdsManagement() {
                             <div className="flex-1 flex flex-col justify-between min-w-0 space-y-3">
                               <div className="space-y-2 min-w-0">
                                 <div className="flex items-center justify-between gap-2">
-                                  {ad.is_active ? (
-                                    <Badge className="bg-success/15 border-success/35 text-success hover:bg-success/20 text-[10px] px-2 py-0.5 rounded-full font-medium">
-                                      แสดงผลอยู่
-                                    </Badge>
-                                  ) : (
-                                    <Badge variant="secondary" className="text-[10px] px-2 py-0.5 rounded-full font-medium border border-border/30">
-                                      ปิดการแสดงผล
-                                    </Badge>
-                                  )}
+                                  <AdminStatusBadge variant={ad.is_active ? 'success' : 'neutral'} size="sm">
+                                    {ad.is_active ? 'แสดงผลอยู่' : 'ปิดการแสดงผล'}
+                                  </AdminStatusBadge>
                                 </div>
                                 
                                 {/* URL link */}
@@ -611,7 +608,7 @@ export function SessionAdsManagement() {
                                   href={ad.link_url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="flex items-center gap-1.5 text-xs text-primary hover:underline font-medium truncate max-w-full block"
+                                  className="flex items-center gap-1.5 text-xs text-[var(--admin-accent-amber)] hover:underline font-medium truncate max-w-full block"
                                 >
                                   <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                                   <span className="truncate">{ad.link_url}</span>
@@ -619,54 +616,54 @@ export function SessionAdsManagement() {
 
                                 {/* Button Details Badge */}
                                 {ad.has_button !== false ? (
-                                  <div className="flex items-center gap-1.5 text-xs bg-muted/40 border border-border/40 rounded-xl px-2.5 py-1.5 w-fit">
+                                  <div className="flex items-center gap-1.5 text-xs bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-subtle)] rounded-[var(--admin-radius-control)] px-2.5 py-1.5 w-fit">
                                     {renderEmoji(ad)}
-                                    <span className="font-semibold text-foreground">{ad.button_label || 'ดูรายละเอียด'}</span>
+                                    <span className="font-semibold text-[var(--admin-text-heading)]">{ad.button_label || 'ดูรายละเอียด'}</span>
                                     {ad.button_emoji_animated && (
-                                      <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 rounded text-accent border-accent/30 ml-1">GIF</Badge>
+                                      <AdminStatusBadge variant="info" size="sm">GIF</AdminStatusBadge>
                                     )}
                                   </div>
                                 ) : (
-                                  <span className="text-[11px] text-muted-foreground italic">ไม่มีปุ่มกด</span>
+                                  <span className="text-xs text-[var(--admin-text-muted)] italic">ไม่มีปุ่มกด</span>
                                 )}
                               </div>
 
                               {/* Actions block */}
-                              <div className="flex items-center justify-end gap-1.5 border-t border-border/40 pt-2">
+                              <div className="flex items-center justify-end gap-1.5 border-t border-[var(--admin-border-subtle)] pt-2">
                                 <Button
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => toggleActive(ad)}
                                   title={ad.is_active ? 'ปิดการใช้งาน' : 'เปิดการใช้งาน'}
-                                  className="h-8 px-2 hover:bg-muted rounded-xl text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+                                  className="h-8 px-2 hover:bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-control)] text-xs gap-1.5 text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]"
                                 >
                                   {ad.is_active ? (
                                     <>
-                                      <EyeOff className="w-4 h-4 text-muted-foreground" />
+                                      <EyeOff className="w-4 h-4" />
                                       <span>ซ่อน</span>
                                     </>
                                   ) : (
                                     <>
-                                      <Eye className="w-4 h-4 text-primary" />
+                                      <Eye className="w-4 h-4 text-[var(--admin-accent-amber)]" />
                                       <span>แสดง</span>
                                     </>
                                   )}
                                 </Button>
                                 <Button
                                   variant="ghost"
-                                  size="sm"
+                                  size="icon"
                                   onClick={() => openEdit(ad)}
                                   title="แก้ไข"
-                                  className="h-8 w-8 p-0 hover:bg-muted rounded-xl text-muted-foreground hover:text-foreground"
+                                  className="h-8 w-8 hover:bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]"
                                 >
                                   <Edit className="w-4 h-4" />
                                 </Button>
                                 <Button
                                   variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleDelete(ad)}
+                                  size="icon"
+                                  onClick={() => setDeleteTargetAd(ad)}
                                   title="ลบ"
-                                  className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10 rounded-xl"
+                                  className="h-8 w-8 text-[var(--admin-status-danger)] hover:bg-[var(--admin-status-danger-bg)] rounded-[var(--admin-radius-control)]"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </Button>
@@ -682,37 +679,37 @@ export function SessionAdsManagement() {
               </Droppable>
             </DragDropContext>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </AdminPageSection>
 
       {/* ── Create / Edit dialog ── */}
       <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) closeDialog(); }}>
-        <DialogContent className="max-w-lg rounded-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-lg rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editingAd ? 'แก้ไขโฆษณา' : 'เพิ่มโฆษณาใหม่'}</DialogTitle>
+            <DialogTitle className="text-[var(--admin-text-heading)]">{editingAd ? 'แก้ไขโฆษณา' : 'เพิ่มโฆษณาใหม่'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
 
             {/* Image upload area */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <Label className="font-semibold text-foreground">ภาพโฆษณา *</Label>
-                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">✨ ใช้งานขนาดและสัดส่วนภาพได้อิสระ</span>
+                <Label className="font-semibold text-[var(--admin-text-heading)]">ภาพโฆษณา *</Label>
+                <span className="text-xs text-[var(--admin-status-success)] font-medium">✨ ใช้งานขนาดและสัดส่วนภาพได้อิสระ</span>
               </div>
               {pendingImageUrl ? (
                 <div className="space-y-2">
-                  <div className="group relative w-full min-h-[160px] max-h-[380px] overflow-hidden rounded-2xl border border-border/60 bg-black/50 shadow-sm flex items-center justify-center p-2">
+                  <div className="group relative w-full min-h-[160px] max-h-[380px] overflow-hidden rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-black/50 shadow-sm flex items-center justify-center p-2">
                     <img
                       src={pendingImageUrl}
                       alt="preview"
-                      className="max-w-full max-h-[360px] object-contain rounded-xl transition-transform duration-500 group-hover:scale-[1.02]"
+                      className="max-w-full max-h-[360px] object-contain rounded-[var(--admin-radius-control)]"
                     />
-                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 backdrop-blur-[2px] transition-opacity duration-200 flex items-center justify-center gap-2 rounded-2xl">
+                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 backdrop-blur-[2px] transition-opacity duration-200 flex items-center justify-center gap-2">
                       <Button
                         type="button"
                         variant="secondary"
                         size="sm"
-                        className="h-8 gap-1.5 rounded-xl bg-white/95 px-3 text-xs font-medium text-stone-900 shadow-md hover:bg-white active:scale-95 transition-all"
+                        className="h-8 gap-1.5 rounded-[var(--admin-radius-control)] bg-white/95 px-3 text-xs font-medium text-stone-900 shadow-md hover:bg-white"
                         onClick={() => fileInputRef.current?.click()}
                       >
                         <Upload className="w-3.5 h-3.5" />
@@ -722,7 +719,7 @@ export function SessionAdsManagement() {
                         type="button"
                         variant="secondary"
                         size="sm"
-                        className="h-8 gap-1.5 rounded-xl bg-white/95 px-3 text-xs font-medium text-stone-900 shadow-md hover:bg-white active:scale-95 transition-all"
+                        className="h-8 gap-1.5 rounded-[var(--admin-radius-control)] bg-white/95 px-3 text-xs font-medium text-stone-900 shadow-md hover:bg-white"
                         onClick={openPicker}
                       >
                         <Images className="w-3.5 h-3.5" />
@@ -732,7 +729,7 @@ export function SessionAdsManagement() {
                         type="button"
                         variant="destructive"
                         size="sm"
-                        className="h-8 gap-1 rounded-xl bg-rose-600 px-3 text-xs font-medium text-white shadow-md hover:bg-rose-700 active:scale-95 transition-all"
+                        className="h-8 gap-1 rounded-[var(--admin-radius-control)] px-3 text-xs font-medium text-white shadow-md"
                         onClick={() => setPendingImageUrl('')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -750,23 +747,23 @@ export function SessionAdsManagement() {
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
                     className={cn(
-                      'group relative flex w-full min-h-[160px] cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed p-6 transition-all duration-200',
-                      'border-border/60 bg-muted/20 hover:border-amber-500/50 hover:bg-amber-500/[0.04]',
-                      isDragging && 'border-amber-500 bg-amber-500/10 scale-[0.99]'
+                      'group relative flex w-full min-h-[160px] cursor-pointer flex-col items-center justify-center gap-2.5 rounded-[var(--admin-radius-card)] border-2 border-dashed p-6 transition-all duration-200',
+                      'border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]/40 hover:border-[var(--admin-accent-amber)]/60 hover:bg-[var(--admin-accent-amber-soft)]/30',
+                      isDragging && 'border-[var(--admin-accent-amber)] bg-[var(--admin-accent-amber-soft)]'
                     )}
                   >
-                    <div className="rounded-full bg-background p-3.5 shadow-sm border border-border/50 transition-transform duration-200 group-hover:scale-110">
+                    <div className="rounded-full bg-[var(--admin-surface-card)] p-3.5 shadow-sm border border-[var(--admin-border-default)]">
                       {uploading ? (
-                        <Loader2 className="h-6 w-6 animate-spin text-amber-500" />
+                        <Loader2 className="h-6 w-6 animate-spin text-[var(--admin-accent-amber)]" />
                       ) : (
-                        <ImagePlus className="h-6 w-6 text-amber-500" />
+                        <ImagePlus className="h-6 w-6 text-[var(--admin-accent-amber)]" />
                       )}
                     </div>
                     <div className="text-center space-y-1">
-                      <p className="text-xs font-medium text-foreground group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                      <p className="text-xs font-medium text-[var(--admin-text-heading)]">
                         {uploading ? 'กำลังอัปโหลดและประมวลผลภาพ...' : 'คลิกเพื่ออัปโหลดภาพ หรือลากไฟล์ภาพมาวางที่นี่'}
                       </p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-[var(--admin-text-muted)]">
                         รองรับทุกขนาดและสัดส่วนภาพอย่างอิสระ · รองรับ JPG, PNG, WebP
                       </p>
                     </div>
@@ -776,10 +773,10 @@ export function SessionAdsManagement() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="gap-1.5 rounded-xl text-xs h-8 hover:bg-muted/60"
+                      className="gap-1.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] text-xs h-8"
                       onClick={openPicker}
                     >
-                      <Images className="w-3.5 h-3.5 text-amber-500" />
+                      <Images className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" />
                       เลือกจาก Bucket ที่มีอยู่
                     </Button>
                   </div>
@@ -789,18 +786,23 @@ export function SessionAdsManagement() {
 
             {/* Link */}
             <div className="space-y-2">
-              <Label htmlFor="ad-link">ลิงก์ปุ่มกด *</Label>
-              <Input id="ad-link" type="url" placeholder="https://example.com"
+              <Label htmlFor="ad-link" className="text-xs font-semibold text-[var(--admin-text-muted)]">ลิงก์ปุ่มกด *</Label>
+              <Input
+                id="ad-link"
+                type="url"
+                placeholder="https://example.com"
                 value={formData.link_url}
-                onChange={e => setFormData(p => ({ ...p, link_url: e.target.value }))} />
+                onChange={e => setFormData(p => ({ ...p, link_url: e.target.value }))}
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+              />
             </div>
 
-            {/* Button Details Section (Point 4) */}
-            <div className="space-y-3 rounded-2xl border border-border/40 p-4 bg-muted/10">
+            {/* Button Details Section */}
+            <div className="space-y-3 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] p-4 bg-[var(--admin-surface-subtle)]/40">
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
-                  <Label htmlFor="has_button" className="font-semibold text-sm">แสดงปุ่มกดฝั่งบอท</Label>
-                  <p className="text-xs text-muted-foreground">แสดงปุ่มกดนำทางไปยังลิงก์ด้านล่าง</p>
+                  <Label htmlFor="has_button" className="font-semibold text-sm text-[var(--admin-text-heading)]">แสดงปุ่มกดฝั่งบอท</Label>
+                  <p className="text-xs text-[var(--admin-text-muted)]">แสดงปุ่มกดนำทางไปยังลิงก์ด้านล่าง</p>
                 </div>
                 <Switch
                   id="has_button"
@@ -810,31 +812,33 @@ export function SessionAdsManagement() {
               </div>
 
               {formData.has_button && (
-                <div className="space-y-3 pt-2 border-t border-border/40">
+                <div className="space-y-3 pt-2 border-t border-[var(--admin-border-subtle)]">
                   <div>
-                    <Label htmlFor="button_label">ชื่อปุ่มกด *</Label>
+                    <Label htmlFor="button_label" className="text-xs font-semibold text-[var(--admin-text-muted)]">ชื่อปุ่มกด *</Label>
                     <Input
                       id="button_label"
                       value={formData.button_label}
                       onChange={e => setFormData(p => ({ ...p, button_label: e.target.value }))}
                       placeholder="เช่น: ดูรายละเอียด"
                       maxLength={80}
+                      className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] mt-1"
                     />
                   </div>
 
                   <div>
-                    <Label htmlFor="button_emoji">อีโมจิปกติ (Unicode Emoji)</Label>
+                    <Label htmlFor="button_emoji" className="text-xs font-semibold text-[var(--admin-text-muted)]">อีโมจิปกติ (Unicode Emoji)</Label>
                     <Input
                       id="button_emoji"
                       value={formData.button_emoji}
                       onChange={e => setFormData(p => ({ ...p, button_emoji: e.target.value }))}
                       placeholder="เช่น: 🔥, 🔎, ✨"
+                      className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] mt-1"
                     />
-                    <p className="text-[10px] text-muted-foreground mt-1">ใช้เมื่อไม่มี Discord Custom Emoji</p>
+                    <p className="text-xs text-[var(--admin-text-muted)] mt-1">ใช้เมื่อไม่มี Discord Custom Emoji</p>
                   </div>
 
-                  <div className="space-y-2 pt-2 border-t border-border/30">
-                    <Label className="text-xs font-semibold text-muted-foreground">Discord Custom Emoji (ID & Name)</Label>
+                  <div className="space-y-2 pt-2 border-t border-[var(--admin-border-subtle)]">
+                    <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Discord Custom Emoji (ID & Name)</Label>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <Label htmlFor="button_emoji_id" className="text-xs">Emoji ID</Label>
@@ -843,6 +847,7 @@ export function SessionAdsManagement() {
                           value={formData.button_emoji_id}
                           onChange={e => setFormData(p => ({ ...p, button_emoji_id: e.target.value }))}
                           placeholder="เช่น: 1234567890"
+                          className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] mt-1"
                         />
                       </div>
                       <div>
@@ -852,6 +857,7 @@ export function SessionAdsManagement() {
                           value={formData.button_emoji_name}
                           onChange={e => setFormData(p => ({ ...p, button_emoji_name: e.target.value }))}
                           placeholder="เช่น: pepe_dance"
+                          className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] mt-1"
                         />
                       </div>
                     </div>
@@ -868,8 +874,8 @@ export function SessionAdsManagement() {
 
                   {/* Button Live Preview */}
                   <div className="pt-2">
-                    <Label className="text-[11px] text-muted-foreground">ตัวอย่างปุ่มกดฝั่งบอท:</Label>
-                    <div className="mt-1 flex items-center justify-center gap-2 px-4 py-2 bg-[#2b2d31] rounded-xl text-white font-medium text-xs border border-white/10 w-fit">
+                    <Label className="text-xs text-[var(--admin-text-muted)]">ตัวอย่างปุ่มกดฝั่งบอท:</Label>
+                    <div className="mt-1 flex items-center justify-center gap-2 px-4 py-2 bg-[#2b2d31] rounded-[var(--admin-radius-control)] text-white font-medium text-xs border border-white/10 w-fit">
                       {renderEmoji(formData)}
                       <span>{formData.button_label || 'ดูรายละเอียด'}</span>
                     </div>
@@ -879,18 +885,18 @@ export function SessionAdsManagement() {
             </div>
 
             {/* Active */}
-            <div className="flex items-center justify-between rounded-xl border border-border/50 p-3">
+            <div className="flex items-center justify-between rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-3">
               <div>
-                <Label>เปิดใช้งาน</Label>
-                <p className="text-xs text-muted-foreground mt-0.5">โฆษณาจะแสดงเมื่อเปิดอยู่เท่านั้น</p>
+                <Label className="text-sm font-semibold text-[var(--admin-text-heading)]">เปิดใช้งาน</Label>
+                <p className="text-xs text-[var(--admin-text-muted)] mt-0.5">โฆษณาจะแสดงเมื่อเปิดอยู่เท่านั้น</p>
               </div>
               <Switch checked={formData.is_active}
                 onCheckedChange={v => setFormData(p => ({ ...p, is_active: v }))} />
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={closeDialog} disabled={saving}>ยกเลิก</Button>
-            <Button onClick={handleSave} disabled={saving || uploading}>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={closeDialog} disabled={saving} className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]">ยกเลิก</Button>
+            <Button onClick={handleSave} disabled={saving || uploading} className="h-9 rounded-[var(--admin-radius-control)]">
               {saving ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />กำลังบันทึก...</> : 'บันทึก'}
             </Button>
           </DialogFooter>
@@ -899,11 +905,11 @@ export function SessionAdsManagement() {
 
       {/* ── Bucket Picker dialog ── */}
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-        <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col rounded-2xl">
-          <DialogHeader className="pb-2 border-b">
+        <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
+          <DialogHeader className="pb-2 border-b border-[var(--admin-border-subtle)]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <DialogTitle className="flex items-center gap-2 text-base font-bold">
-                <Images className="w-5 h-5 text-primary" />
+              <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--admin-text-heading)]">
+                <Images className="w-5 h-5 text-[var(--admin-accent-amber)]" />
                 เลือกภาพจาก Bucket
               </DialogTitle>
               {pickerFiles.length > 0 && (
@@ -917,11 +923,12 @@ export function SessionAdsManagement() {
                       setPickerDeleteMode(next);
                       if (!next) setSelectedPickerFiles([]);
                     }}
-                    className={`h-8 text-xs rounded-xl gap-1.5 font-medium ${
-                      pickerDeleteMode ? "bg-destructive/15 text-destructive border-destructive/30 hover:bg-destructive/25" : ""
-                    }`}
+                    className={cn(
+                      "h-8 text-xs rounded-[var(--admin-radius-control)] gap-1.5 font-medium",
+                      pickerDeleteMode && "bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger)] border-[var(--admin-status-danger-border)]"
+                    )}
                   >
-                    <Trash2 className="w-3.5 h-3.5 text-destructive" />
+                    <Trash2 className="w-3.5 h-3.5 text-[var(--admin-status-danger)]" />
                     {pickerDeleteMode ? 'ออกจากโหมดลบรูป' : 'โหมดลบหลายรูป'}
                   </Button>
 
@@ -932,7 +939,7 @@ export function SessionAdsManagement() {
                         variant="outline"
                         size="sm"
                         onClick={selectAllPickerFiles}
-                        className="h-8 text-xs rounded-xl gap-1.5"
+                        className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1.5"
                       >
                         <Checkbox
                           checked={selectedPickerFiles.length === pickerFiles.length && pickerFiles.length > 0}
@@ -947,7 +954,7 @@ export function SessionAdsManagement() {
                           size="sm"
                           onClick={handleBulkDeletePickerFiles}
                           disabled={deletingPickerFiles}
-                          className="h-8 text-xs rounded-xl gap-1.5 animate-pulse shadow-md"
+                          className="h-8 text-xs rounded-[var(--admin-radius-control)] gap-1.5 shadow-md"
                         >
                           {deletingPickerFiles ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -962,9 +969,9 @@ export function SessionAdsManagement() {
                 </div>
               )}
             </div>
-            <p className="text-xs font-medium text-muted-foreground mt-1">
+            <p className="text-xs font-medium text-[var(--admin-text-muted)] mt-1">
               {pickerDeleteMode ? (
-                <span className="text-destructive font-semibold">
+                <span className="text-[var(--admin-status-danger)] font-semibold">
                   ⚠️ อยู่ในโหมดลบภาพ: คลิกที่การ์ดรูปใดก็ได้เพื่อเลือก/ยกเลิกรูปที่ต้องการลบ แล้วกด "ลบที่เลือก"
                 </span>
               ) : (
@@ -977,11 +984,9 @@ export function SessionAdsManagement() {
 
           <div className="flex-1 overflow-y-auto min-h-0 py-3">
             {loadingPicker ? (
-              <div className="flex items-center justify-center py-12">
-                <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-              </div>
+              <AdminSkeletonCards count={6} />
             ) : pickerFiles.length === 0 ? (
-              <p className="text-center text-muted-foreground py-12 text-sm">ไม่มีภาพใน bucket</p>
+              <AdminEmptyState icon={Images} title="ไม่มีภาพใน bucket" />
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {pickerFiles.map((f) => {
@@ -999,19 +1004,20 @@ export function SessionAdsManagement() {
                           setPickerOpen(false);
                         }
                       }}
-                      className={`relative group rounded-2xl overflow-hidden border-2 transition-all aspect-video bg-black/40 flex items-center justify-center cursor-pointer select-none ${
+                      className={cn(
+                        "relative group rounded-[var(--admin-radius-card)] overflow-hidden border-2 transition-all aspect-video bg-black/40 flex items-center justify-center cursor-pointer select-none",
                         isCheckedForDelete
-                          ? 'border-destructive ring-4 ring-destructive/20 bg-destructive/10 scale-[0.98]'
+                          ? 'border-[var(--admin-status-danger)] ring-2 ring-[var(--admin-status-danger)]/30 bg-[var(--admin-status-danger-bg)]'
                           : isChosen
-                          ? 'border-primary ring-4 ring-primary/20'
-                          : 'border-border/40 hover:border-primary/50 hover:shadow-md'
-                      }`}
+                          ? 'border-[var(--admin-accent-amber)] ring-2 ring-[var(--admin-accent-amber)]/30'
+                          : 'border-[var(--admin-border-default)] hover:border-[var(--admin-accent-amber)]/60 hover:shadow-md'
+                      )}
                     >
-                      <img src={f.url} alt={f.name} className="w-full h-full object-contain p-1 rounded-xl" />
+                      <img src={f.url} alt={f.name} className="w-full h-full object-contain p-1" />
 
                       {/* Large Checkbox Overlay top-left */}
                       <div
-                        className="absolute top-2 left-2 z-10 p-2 rounded-xl bg-black/70 backdrop-blur-sm hover:bg-black/90 transition-colors cursor-pointer"
+                        className="absolute top-2 left-2 z-10 p-2 rounded-[var(--admin-radius-control)] bg-black/70 backdrop-blur-sm hover:bg-black/90 transition-colors cursor-pointer"
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleSelectPickerFile(f.name);
@@ -1029,7 +1035,7 @@ export function SessionAdsManagement() {
                       <button
                         type="button"
                         onClick={(e) => deleteBucketFile(f.url, e)}
-                        className="absolute top-2 right-2 z-10 p-2 rounded-xl bg-black/70 text-white hover:bg-destructive transition-colors opacity-80 hover:opacity-100"
+                        className="absolute top-2 right-2 z-10 p-2 rounded-[var(--admin-radius-control)] bg-black/70 text-white hover:bg-destructive transition-colors opacity-80 hover:opacity-100"
                         title="ลบรูปภาพนี้"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1038,24 +1044,24 @@ export function SessionAdsManagement() {
                       {/* Delete mode checked badge overlay */}
                       {isCheckedForDelete && (
                         <div className="absolute inset-0 bg-destructive/20 backdrop-blur-[1px] flex items-center justify-center pointer-events-none">
-                          <Badge variant="destructive" className="text-xs px-2.5 py-1 rounded-xl shadow-lg gap-1.5 font-bold animate-in zoom-in-95">
+                          <AdminStatusBadge variant="danger" size="md">
                             <Trash2 className="w-3.5 h-3.5" />
                             เลือกเพื่อลบ
-                          </Badge>
+                          </AdminStatusBadge>
                         </div>
                       )}
 
                       {/* Selection badge for active form choice */}
                       {isChosen && !isCheckedForDelete && (
                         <div className="absolute inset-0 bg-primary/20 flex items-center justify-center pointer-events-none">
-                          <Badge className="bg-primary text-primary-foreground text-xs px-2.5 py-1 rounded-xl shadow-lg gap-1.5 font-bold">
+                          <AdminStatusBadge variant="warning" size="md">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             เลือกใช้อยู่
-                          </Badge>
+                          </AdminStatusBadge>
                         </div>
                       )}
 
-                      <div className="absolute bottom-0 left-0 right-0 bg-black/75 text-white text-[10px] px-2 py-1 truncate opacity-90">
+                      <div className="absolute bottom-0 left-0 right-0 bg-black/75 text-white text-xs px-2 py-1 truncate opacity-90">
                         {f.name}
                       </div>
                     </div>
@@ -1065,16 +1071,16 @@ export function SessionAdsManagement() {
             )}
           </div>
 
-          <DialogFooter className="flex items-center justify-between gap-2 pt-2 border-t">
-            <div className="text-xs text-muted-foreground">
-              ทั้งหมด <span className="font-bold text-foreground">{pickerFiles.length}</span> รูป
+          <DialogFooter className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--admin-border-subtle)]">
+            <div className="text-xs text-[var(--admin-text-muted)]">
+              ทั้งหมด <span className="font-bold text-[var(--admin-text-heading)]">{pickerFiles.length}</span> รูป
             </div>
             <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="gap-2"
+                className="h-9 rounded-[var(--admin-radius-control)] gap-2 border-[var(--admin-border-default)]"
                 onClick={async () => {
                   setPickerFiles([]);
                   setSelectedPickerFiles([]);
@@ -1084,13 +1090,24 @@ export function SessionAdsManagement() {
                 <RefreshCw className="w-4 h-4" />
                 รีเฟรช
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setPickerOpen(false)}>
+              <Button variant="outline" size="sm" onClick={() => setPickerOpen(false)} className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]">
                 ปิด
               </Button>
             </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AdminConfirmDialog
+        open={Boolean(deleteTargetAd)}
+        onOpenChange={(open) => { if (!open) setDeleteTargetAd(null); }}
+        title="ยืนยันการลบโฆษณา"
+        description="คุณแน่ใจหรือไม่ว่าต้องการลบโฆษณานี้? การลบไม่สามารถย้อนกลับได้"
+        confirmLabel="ยืนยันการลบ"
+        onConfirm={() => deleteTargetAd && handleDelete(deleteTargetAd)}
+        loading={deletingAd}
+        variant="destructive"
+      />
     </>
   );
 }

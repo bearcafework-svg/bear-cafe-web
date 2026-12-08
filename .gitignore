@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 
+# Local design planning & reference exports
+doodle-reference.png
+christmas-plan.md
+icons-home.md
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -37,3 +42,7 @@ src/icon/temp/*
 # Python cache
 __pycache__/
 *.py[cod]
+
+# Repomix & Large Dumps
+repomix-output.xml
+repomix-output.txt

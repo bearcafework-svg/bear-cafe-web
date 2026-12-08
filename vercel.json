@@ -56,6 +56,21 @@
   ],
   "rewrites": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "review"
+        },
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Discordbot|Twitterbot|facebookexternalhit|Facebot|Line|TelegramBot|Slackbot|WhatsApp|LinkedInBot|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "/api/review-og"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

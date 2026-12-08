@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,21 +10,17 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Plus, Ban, Pencil, X } from 'lucide-react';
-import { SearchBar } from '@/components/admin/SearchBar';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/lib/auth-context';
+import {
+  AdminPageSection,
+  AdminSearch,
+  AdminConfirmDialog,
+  AdminSkeleton,
+  AdminEmptyState,
+} from '@/components/admin/ui';
 
 interface BannedWord {
   id: string;
@@ -175,47 +170,53 @@ export function BannedWordsManagement() {
   }
 
   return (
-    <Card className="admin-card border-[#EAD8C8] bg-[#FDFBF7] dark:bg-[hsl(var(--card))] dark:border-[hsl(var(--coffee)/0.3)] shadow-sm">
-      <CardHeader className="pb-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-lg font-semibold text-[#8C6239] dark:text-[#EAD8C8]">
-              <Ban className="w-5 h-5 text-destructive" />
-              จัดการชื่อต้องห้าม
-              {!loading && (
-                <span className="text-xs font-normal text-muted-foreground ml-1">
-                  ({bannedWords.length} ชื่อ)
-                </span>
-              )}
-            </CardTitle>
-            <p className="text-xs text-muted-foreground mt-1">
-              รายชื่อคำหรือข้อความที่ไม่อนุญาตให้ใช้เป็นชื่อผู้ใช้บนหน้าต่างระบบ
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <SearchBar value={searchQuery} onChange={setSearchQuery} placeholder="ค้นหาชื่อ..." className="w-48 sm:w-56" />
+    <>
+      <AdminPageSection
+        title={
+          <span className="flex items-center gap-2">
+            <span>จัดการชื่อต้องห้าม</span>
+            {!loading && (
+              <span className="text-xs font-normal text-[var(--admin-text-muted)]">
+                ({bannedWords.length} ชื่อ)
+              </span>
+            )}
+          </span>
+        }
+        description="รายชื่อคำหรือข้อความที่ไม่อนุญาตให้ใช้เป็นชื่อผู้ใช้บนหน้าต่างระบบ"
+        icon={Ban}
+        actions={
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            <AdminSearch
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="ค้นหาชื่อ..."
+              className="w-full sm:w-56"
+            />
             <Button
               onClick={() => setDialogOpen(true)}
-              size="sm"
-              className="gap-1.5 shrink-0 bg-[#FAC4CD] hover:bg-[#F8AAB6] text-[#6B323B] border border-[#E9B1BA]"
+              className="h-9 gap-1.5 shrink-0 rounded-[var(--admin-radius-control)]"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4" />
               เพิ่มชื่อต้องห้าม
             </Button>
           </div>
-        </div>
-      </CardHeader>
-
-      <CardContent>
+        }
+      >
         {loading ? (
-          <div className="text-center py-12 text-muted-foreground">กำลังโหลด...</div>
-        ) : filteredWords.length === 0 ? (
-          <div className="text-center py-12 text-[#8C6239]/60 dark:text-muted-foreground bg-[#FAF3EC] dark:bg-muted/10 rounded-xl border border-dashed border-[#EAD8C8] dark:border-muted/30">
-            {searchQuery ? 'ไม่พบชื่อที่ค้นหา' : 'ยังไม่มีรายชื่อต้องห้ามในระบบ'}
+          <div className="flex flex-wrap gap-2.5 p-4 rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-subtle)]">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <AdminSkeleton key={i} className="h-8 w-24 rounded-full" />
+            ))}
           </div>
+        ) : filteredWords.length === 0 ? (
+          <AdminEmptyState
+            icon={Ban}
+            title={searchQuery ? 'ไม่พบชื่อที่ค้นหา' : 'ยังไม่มีรายชื่อต้องห้ามในระบบ'}
+            description={searchQuery ? 'ลองเปลี่ยนคำค้นหา' : 'กด "เพิ่มชื่อต้องห้าม" เพื่อเพิ่มคำแรก'}
+          />
         ) : (
           <div className="space-y-4">
-            <div className="flex flex-wrap gap-2.5 p-4 rounded-xl bg-[#FAF6F0] dark:bg-muted/10 border border-[#F4EEE5] dark:border-muted/20">
+            <div className="flex flex-wrap gap-2.5 p-4 rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-subtle)]">
               {filteredWords.map((word) => {
                 const creator = word.profiles?.username || 'ระบบ';
                 const createdDate = new Date(word.created_at).toLocaleDateString('th-TH', {
@@ -229,9 +230,9 @@ export function BannedWordsManagement() {
                   <div
                     key={word.id}
                     title={tooltipText}
-                    className="group/chip inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#EAD8C8] dark:bg-[hsl(var(--card))] dark:border-[hsl(var(--coffee)/0.5)] shadow-xs hover:border-[#FAC4CD] hover:bg-[#FFF8F8] dark:hover:bg-destructive/10 dark:hover:border-destructive/30 transition-all cursor-help"
+                    className="group/chip inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] shadow-xs hover:border-[var(--admin-status-danger-border)] hover:bg-[var(--admin-status-danger-bg)] transition-all cursor-help"
                   >
-                    <span className="text-sm font-medium text-[#6B5A4B] dark:text-foreground">
+                    <span className="text-sm font-medium text-[var(--admin-text-primary)]">
                       {word.word}
                     </span>
 
@@ -243,11 +244,11 @@ export function BannedWordsManagement() {
                           e.stopPropagation();
                           openEditDialog(word);
                         }}
-                        className="w-5 h-5 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-1 focus-visible:ring-primary/40 focus-visible:outline-none transition-colors cursor-pointer"
+                        className="w-6 h-6 flex items-center justify-center rounded-full text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)] hover:bg-[var(--admin-surface-hover)] focus-visible:ring-1 focus-visible:ring-[var(--admin-accent-primary)] focus-visible:outline-none transition-colors cursor-pointer"
                         title="แก้ไขชื่อต้องห้าม"
                         aria-label={`แก้ไขชื่อต้องห้าม ${word.word}`}
                       >
-                        <Pencil className="w-3 h-3" />
+                        <Pencil className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
@@ -255,11 +256,11 @@ export function BannedWordsManagement() {
                           e.stopPropagation();
                           setDeleteTarget(word);
                         }}
-                        className="w-5 h-5 flex items-center justify-center rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 focus-visible:ring-1 focus-visible:ring-destructive/40 focus-visible:outline-none transition-colors cursor-pointer"
+                        className="w-6 h-6 flex items-center justify-center rounded-full text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)] focus-visible:ring-1 focus-visible:ring-[var(--admin-status-danger-text)] focus-visible:outline-none transition-colors cursor-pointer"
                         title="ลบชื่อต้องห้าม"
                         aria-label={`ลบชื่อต้องห้าม ${word.word}`}
                       >
-                        <X className="w-3 h-3" />
+                        <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -268,39 +269,39 @@ export function BannedWordsManagement() {
             </div>
           </div>
         )}
-      </CardContent>
+      </AdminPageSection>
 
       {/* Add Words Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-[425px] border-[#EAD8C8] bg-[#FDFBF7] dark:bg-[hsl(var(--card))]">
+        <DialogContent className="sm:max-w-[425px] rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-primary)]">
           <DialogHeader>
-            <DialogTitle className="text-[#8C6239] dark:text-[#EAD8C8] font-bold">เพิ่มชื่อต้องห้าม</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-[var(--admin-text-primary)] font-bold">เพิ่มชื่อต้องห้าม</DialogTitle>
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">
               ระบุชื่อที่ต้องการห้ามใช้ในระบบ สามารถเพิ่มหลายชื่อได้โดยคั่นด้วยเครื่องหมายจุลภาค (,)
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="words-input" className="text-[#6B5A4B] dark:text-foreground">รายชื่อต้องห้าม</Label>
+              <Label htmlFor="words-input" className="text-xs text-[var(--admin-text-secondary)]">รายชื่อต้องห้าม</Label>
               <Input
                 id="words-input"
                 placeholder="ตัวอย่าง: แอดมิน, สตาฟ, admin, staff"
                 value={newWords}
                 onChange={(e) => setNewWords(e.target.value)}
-                className="border-[#EAD8C8] bg-white dark:bg-[#1E1B18] text-[#6B5A4B] dark:text-foreground focus-visible:ring-[#FAC4CD]"
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-input)] text-[var(--admin-text-primary)]"
               />
-              <p className="text-[11px] text-[#8C6239]/80 dark:text-muted-foreground">
+              <p className="text-xs text-[var(--admin-text-muted)]">
                 💡 คำแนะนำ: คั่นแต่ละชื่อด้วยจุลภาค เช่น "แอดมิน, ผู้ดูแล"
               </p>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)} className="border-[#EAD8C8]">
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDialogOpen(false)} className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]">
               ยกเลิก
             </Button>
             <Button
               onClick={handleAddWords}
-              className="bg-[#FAC4CD] hover:bg-[#F8AAB6] text-[#6B323B] border border-[#E9B1BA]"
+              className="h-9 rounded-[var(--admin-radius-control)]"
             >
               เพิ่มรายชื่อ
             </Button>
@@ -310,30 +311,30 @@ export function BannedWordsManagement() {
 
       {/* Edit Word Dialog */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent className="sm:max-w-[425px] border-[#EAD8C8] bg-[#FDFBF7] dark:bg-[hsl(var(--card))]">
+        <DialogContent className="sm:max-w-[425px] rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-primary)]">
           <DialogHeader>
-            <DialogTitle className="text-[#8C6239] dark:text-[#EAD8C8] font-bold">แก้ไขชื่อต้องห้าม</DialogTitle>
-            <DialogDescription>แก้ไขชื่อผู้ใช้ที่ไม่ผ่านการยินยอม</DialogDescription>
+            <DialogTitle className="text-[var(--admin-text-primary)] font-bold">แก้ไขชื่อต้องห้าม</DialogTitle>
+            <DialogDescription className="text-xs text-[var(--admin-text-muted)]">แก้ไขชื่อผู้ใช้ที่ไม่ผ่านการยินยอม</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="edit-word-input" className="text-[#6B5A4B] dark:text-foreground">ชื่อต้องห้าม</Label>
+              <Label htmlFor="edit-word-input" className="text-xs text-[var(--admin-text-secondary)]">ชื่อต้องห้าม</Label>
               <Input
                 id="edit-word-input"
                 placeholder="กรอกชื่อต้องห้าม..."
                 value={editWordValue}
                 onChange={(e) => setEditWordValue(e.target.value)}
-                className="border-[#EAD8C8] bg-white dark:bg-[#1E1B18] text-[#6B5A4B] dark:text-foreground focus-visible:ring-[#FAC4CD]"
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-input)] text-[var(--admin-text-primary)]"
               />
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)} className="border-[#EAD8C8]">
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)} className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]">
               ยกเลิก
             </Button>
             <Button
               onClick={handleEditWord}
-              className="bg-[#FAC4CD] hover:bg-[#F8AAB6] text-[#6B323B] border border-[#E9B1BA]"
+              className="h-9 rounded-[var(--admin-radius-control)]"
             >
               บันทึกการแก้ไข
             </Button>
@@ -342,27 +343,22 @@ export function BannedWordsManagement() {
       </Dialog>
 
       {/* Delete Confirmation Dialog */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent className="border-[#EAD8C8] bg-[#FDFBF7] dark:bg-[hsl(var(--card))]">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-[#8C6239] dark:text-[#EAD8C8] font-bold">ยืนยันการลบชื่อต้องห้าม</AlertDialogTitle>
-            <AlertDialogDescription>
-              คุณต้องการลบชื่อต้องห้าม{' '}
-              <span className="font-semibold text-destructive">"{deleteTarget?.word}"</span>{' '}
-              ออกจากระบบใช่หรือไม่? เมื่อลบแล้วคำนี้จะไม่ถูกกรองในระบบอีกต่อไป
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="border-[#EAD8C8]">ยกเลิก</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDeleteWord}
-              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
-            >
-              ยืนยันการลบ
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </Card>
+      <AdminConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="ยืนยันการลบชื่อต้องห้าม"
+        description={
+          <span>
+            คุณต้องการลบชื่อต้องห้าม{' '}
+            <span className="font-semibold text-[var(--admin-status-danger-text)]">"{deleteTarget?.word}"</span>{' '}
+            ออกจากระบบใช่หรือไม่? เมื่อลบแล้วคำนี้จะไม่ถูกกรองในระบบอีกต่อไป
+          </span>
+        }
+        confirmLabel="ยืนยันการลบ"
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        onConfirm={handleDeleteWord}
+      />
+    </>
   );
 }

@@ -1,0 +1,22 @@
+/* ตัวแปรสีของไอคอน doodle: ใส่ในไฟล์ CSS หลักของเว็บ แล้วปรับให้ตรงกับระบบธีมของคุณ */
+:root {
+  --doodle-ink: #1a1a1a;      /* สีเส้นขอบ */
+  --doodle-paper: #ffffff;    /* สีถมขาวด้านใน */
+  --doodle-shadow: #d3cec5;   /* เงาเทาอ่อน */
+  --doodle-yellow: #ffd95a;
+  --doodle-pink: #ff8fa3;
+  --doodle-lilac: #d9b8e8;
+  --doodle-cyan: #bfeaf5;
+  --doodle-green: #a8e6b0;
+  --doodle-orange: #ffb35c;
+  --doodle-brown: #d9a577;
+}
+/* เปลี่ยนตัวเลือก .dark ให้ตรงกับที่เว็บใช้สลับธีมมืด (เช่น [data-theme="dark"]) */
+.dark {
+  --doodle-ink: #f4efe6;
+  --doodle-paper: #2a2521;
+  --doodle-shadow: #0f0d0c;
+}
+/* ถ้าอยากให้สีถมเป็นสีขาว/กระดาษทั้งหมด (ไม่เอาพาสเทล) ให้ตั้งค่านี้:
+   --doodle-yellow: var(--doodle-paper); ... ทำแบบเดียวกันกับสีอื่น */
+/* ไอคอนที่ถมสีตามสถานะ (เช่น ดาวที่เลือกแล้ว) ให้เปลี่ยน --doodle-yellow ผ่านคลาสของปุ่ม */

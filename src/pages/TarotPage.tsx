@@ -169,7 +169,7 @@ export default function TarotPage() {
     if (selectedCards.length === 0) {
       toast({
         title: 'ยังไม่ได้เลือกไพ่',
-        description: 'กรุณาคลิกเลือกไพ่อย่างน้อย 1 ใบก่อนคัดลอกครับ',
+        description: 'เลือกไพ่อย่างน้อย 1 ใบก่อนกดคัดลอกนะ',
         variant: 'destructive',
       });
       return;
@@ -210,7 +210,7 @@ export default function TarotPage() {
         </div>
         <h1 className="text-2xl font-bold text-foreground mb-2">เฉพาะ Owner เท่านั้น</h1>
         <p className="text-muted-foreground max-w-md text-sm mb-6">
-          หน้านี้ถูกจำกัดการเข้าถึงเฉพาะบัญชีผู้สร้างหรือเจ้าของระบบ (Owner) เท่านั้นครับ
+          พื้นที่นี้เปิดให้เฉพาะผู้ดูแลระบบ (Owner) เข้าใช้งานเท่านั้นนะ
         </p>
         <Button onClick={() => navigate('/')} variant="outline" className="gap-2">
           <ArrowLeft className="w-4 h-4" />

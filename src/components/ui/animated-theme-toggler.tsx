@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Moon, Sun } from 'lucide-react';
+import { Doodle } from '@/components/ui/Doodle';
 import { flushSync } from 'react-dom';
 import { useTheme } from 'next-themes';
 import { cn } from '@/lib/utils';
@@ -290,6 +290,7 @@ export interface AnimatedThemeTogglerProps
   duration?: number;
   variant?: TransitionVariant;
   fromCenter?: boolean;
+  iconClassName?: string;
   children?:
     | React.ReactNode
     | ((props: {
@@ -300,6 +301,7 @@ export interface AnimatedThemeTogglerProps
 
 export const AnimatedThemeToggler = ({
   className,
+  iconClassName,
   duration = 450,
   variant = 'circle',
   fromCenter = false,
@@ -344,9 +346,9 @@ export const AnimatedThemeToggler = ({
       {children ? (
         children
       ) : isDark ? (
-        <Sun className="h-4 w-4 text-amber-400" />
+        <Doodle name="theme-sun" className={cn('h-4 w-4 text-amber-400', iconClassName)} />
       ) : (
-        <Moon className="h-4 w-4 text-slate-700 dark:text-slate-300" />
+        <Doodle name="theme-moon" className={cn('h-4 w-4 text-slate-700 dark:text-slate-300', iconClassName)} />
       )}
       <span className="sr-only">Toggle theme</span>
     </button>

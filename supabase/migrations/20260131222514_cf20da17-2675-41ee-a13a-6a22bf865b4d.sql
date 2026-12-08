@@ -33,7 +33,13 @@ WITH CHECK (has_role(get_profile_by_discord_id(get_jwt_discord_id()), 'moderator
 
 -- Insert default maintenance_mode setting (disabled by default)
 INSERT INTO public.site_settings (key, value)
-VALUES ('maintenance_mode', '{"enabled": false, "message": "เว็บไซต์กำลังปรับปรุง กรุณากลับมาใหม่ภายหลัง"}'::jsonb);
+VALUES ('maintenance_mode', '{"enabled": false, "message": "เว็บไซต์กำลังปรับปรุง กรุณากลับมาใหม่ภายหลัง"}'::jsonb)
+ON CONFLICT (key) DO NOTHING;
 
 -- Enable realtime for site_settings
-ALTER PUBLICATION supabase_realtime ADD TABLE public.site_settings;
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.site_settings;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;

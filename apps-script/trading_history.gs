@@ -2,7 +2,12 @@
 // ส่วนที่ 1: ระบบแจ้งเตือน Discord (ทำงานเมื่อมีคนกรอกฟอร์ม)
 // ===========================================
 function onFormSubmit(e) {
-  const webhookURL = "https://discord.com/api/webhooks/1410538470253793331/O1fVU-YMsPrHJNZao3NjbHlkxoutDbh29YA26A2Fb-t6fRZOCrjTjLlESZ4lQKP5cTMA"; 
+  // 📌 ตั้งค่า Script Properties: TRADING_HISTORY_DISCORD_WEBHOOK_URL
+  const webhookURL = PropertiesService.getScriptProperties().getProperty("TRADING_HISTORY_DISCORD_WEBHOOK_URL");
+  if (!webhookURL) {
+    Logger.log("❌ ไม่พบ TRADING_HISTORY_DISCORD_WEBHOOK_URL ใน Script Properties");
+    return;
+  }
 
   const r = e.values;
   const timestampRaw = r[0]; // A เวลา

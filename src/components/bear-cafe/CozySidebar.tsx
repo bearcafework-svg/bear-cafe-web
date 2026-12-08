@@ -9,6 +9,7 @@ import {
   TeaInfuserColorIcon,
 } from '@/icon/outline';
 import { cn } from '@/lib/utils';
+import { t } from '@/content';
 
 const NOTION_RULES_URL =
   'https://www.notion.so/2f4fa9ff914e80b29e13e5225887e07d';
@@ -110,7 +111,7 @@ function SidebarProfile() {
             )}
           </>
         ) : (
-          <p className="text-sm font-medium text-muted-foreground">ยังไม่ได้เข้าสู่ระบบ</p>
+          <p className="text-sm font-medium text-muted-foreground">{t('layout.sidebar.notLoggedIn')}</p>
         )}
       </div>
     </div>
@@ -136,11 +137,11 @@ export function CozySidebar() {
   const authHref = (path: string) => (isAuthenticated ? path : '/login');
 
   const serviceItems: NavItemConfig[] = [
-    { label: 'หน้าหลัก', href: '/', matchPath: '/', icon: <CaffeLatteIcon size={20} /> },
+    { label: t('layout.sidebar.home'), href: '/', matchPath: '/', icon: <CaffeLatteIcon size={20} /> },
   ];
 
   const usageItems: NavItemConfig[] = [
-    { label: 'ข้อตกลง', href: '/terms', matchPath: '/terms', icon: <GreenTeaCupArtIcon size={20} /> },
+    { label: t('layout.sidebar.terms'), href: '/terms', matchPath: '/terms', icon: <GreenTeaCupArtIcon size={20} /> },
   ];
 
   return (
@@ -154,13 +155,13 @@ export function CozySidebar() {
     >
       <div className="px-4 pt-4 pb-2 flex items-center gap-2.5 shrink-0">
         <BearLogo size="sm" noFloat />
-        <span className="bear-h2-bold text-mocha dark:text-[#FFFFFF]">Bear Cafe</span>
+        <span className="bear-h2-bold text-mocha dark:text-[#FFFFFF]">{t('layout.sidebar.brand')}</span>
       </div>
 
       <SidebarProfile />
 
       <nav className="flex-1 overflow-y-auto px-2 py-1 min-h-0 space-y-1">
-        <NavSection title="บริการของเรา">
+        <NavSection title={t('layout.sidebar.sectionServices')}>
           {serviceItems.map((item) => (
             <NavItem
               key={item.label}
@@ -171,7 +172,7 @@ export function CozySidebar() {
           ))}
         </NavSection>
 
-        <NavSection title="ข้อมูลการใช้งาน">
+        <NavSection title={t('layout.sidebar.sectionUsage')}>
           {usageItems.map((item) => (
             <NavItem
               key={item.label}
@@ -180,7 +181,7 @@ export function CozySidebar() {
             />
           ))}
           <NavItem
-            label="สลับธีม"
+            label={t('layout.sidebar.toggleTheme')}
             onClick={(e) => toggleTheme(e.currentTarget)}
             icon={
               isDark ? (
@@ -191,7 +192,7 @@ export function CozySidebar() {
             }
             rightElement={
               <span className="ml-auto text-[11px] px-2 py-0.5 rounded-full bg-muted/60 text-muted-foreground/80 font-normal">
-                {isDark ? 'มืด' : 'สว่าง'}
+                {isDark ? t('layout.sidebar.themeDark') : t('layout.sidebar.themeLight')}
               </span>
             }
           />
@@ -203,7 +204,7 @@ export function CozySidebar() {
         {/* Admin panel visible to owners, admins, or users with any allowed page */}
         {hasAdminAccess && (
           <NavItem
-            label="จัดการระบบ"
+            label={t('layout.sidebar.admin')}
             href="/admin"
             isActive={isActive('/admin')}
             icon={<Settings className="w-4 h-4" />}
@@ -211,7 +212,7 @@ export function CozySidebar() {
         )}
         {isAuthenticated ? (
           <NavItem
-            label="ออกจากระบบ"
+            label={t('layout.sidebar.logout')}
             onClick={logout}
             icon={<TeaInfuserColorIcon size={20} />}
             className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
@@ -224,7 +225,7 @@ export function CozySidebar() {
             <span className="w-5 h-5 flex items-center justify-center shrink-0">
               <LogIn className="w-4 h-4" />
             </span>
-            <span>เข้าสู่ระบบ</span>
+            <span>{t('layout.sidebar.login')}</span>
           </Link>
         )}
       </div>

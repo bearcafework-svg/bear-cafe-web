@@ -1,11 +1,16 @@
 const { createClient } = require('@supabase/supabase-js');
 
-// --- 🐻 ตั้งค่ากุญแจ (ใส่เองได้เลย!) ---
-const OLD_SUPABASE_URL = 'https://itulsrbsluwdqwakldjs.supabase.co';
-const OLD_SERVICE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml0dWxzcmJzbHV3ZHF3YWtsZGpzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjczNDQzODcsImV4cCI6MjA4MjkyMDM4N30.tXoHuOfILzkX4TD2HWJ3dUg0ZHghTvr_HBA4tNsLNMg';
+// --- 🐻 ตั้งค่ากุญแจผ่าน Environment Variables (ห้าม hardcode กุญแจลงไฟล์) ---
+const OLD_SUPABASE_URL = process.env.OLD_SUPABASE_URL;
+const OLD_SERVICE_KEY = process.env.OLD_SUPABASE_SERVICE_KEY;
 
-const NEW_SUPABASE_URL = 'https://orbxyyjpvpbqwfssnyeq.supabase.co'; // หรือ URL ใหม่ของคุณ
-const NEW_SERVICE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9yYnh5eWpwdnBicXdmc3NueWVxIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NjM1Mjc1OCwiZXhwIjoyMDkxOTI4NzU4fQ.cwY28Hvx6qgA3t9Hp4x4b1l_a9i41QfZ5lVue3mYPmI';
+const NEW_SUPABASE_URL = process.env.NEW_SUPABASE_URL;
+const NEW_SERVICE_KEY = process.env.NEW_SUPABASE_SERVICE_KEY;
+
+if (!OLD_SUPABASE_URL || !OLD_SERVICE_KEY || !NEW_SUPABASE_URL || !NEW_SERVICE_KEY) {
+  console.error('❌ Missing required env vars: OLD_SUPABASE_URL, OLD_SUPABASE_SERVICE_KEY, NEW_SUPABASE_URL, NEW_SUPABASE_SERVICE_KEY');
+  process.exit(1);
+}
 
 const oldClient = createClient(OLD_SUPABASE_URL, OLD_SERVICE_KEY);
 const newClient = createClient(NEW_SUPABASE_URL, NEW_SERVICE_KEY);

@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { Wrench, Clock } from 'lucide-react';
 import bearMascot from '@/assets/bear-mascot.png';
+import { t } from '@/content';
 
 interface MaintenancePageProps {
   message?: string;
@@ -28,7 +29,7 @@ export default function MaintenancePage({ message }: MaintenancePageProps) {
         >
           <img
             src={bearMascot}
-            alt="Bear Mascot"
+            alt={t('maintenance.mascotAlt')}
             className="w-full h-full object-contain drop-shadow-lg"
           />
           {/* Wrench overlay */}
@@ -50,15 +51,15 @@ export default function MaintenancePage({ message }: MaintenancePageProps) {
         >
           <div className="flex items-center justify-center gap-2 mb-4">
             <Clock className="w-5 h-5 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground font-medium">กำลังปรับปรุง</span>
+            <span className="text-sm text-muted-foreground font-medium">{t('maintenance.badge')}</span>
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-display font-bold text-foreground mb-4">
-            พักก่อนนะ! 🐻
+            {t('maintenance.title')}
           </h1>
 
           <p className="text-muted-foreground leading-relaxed mb-6">
-            {message || 'เว็บไซต์กำลังปรับปรุง กรุณากลับมาใหม่ภายหลัง'}
+            {message || t('maintenance.defaultMessage')}
           </p>
 
           {/* Animated dots */}
@@ -88,7 +89,7 @@ export default function MaintenancePage({ message }: MaintenancePageProps) {
           transition={{ delay: 0.4 }}
           className="mt-6 text-sm text-muted-foreground"
         >
-          เราจะกลับมาเร็วๆ นี้! ขอบคุณที่รอนะคะ ❤️
+          {t('maintenance.footerNote')}
         </motion.p>
       </motion.div>
     </div>

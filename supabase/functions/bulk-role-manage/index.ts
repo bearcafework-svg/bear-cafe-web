@@ -7,6 +7,9 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+const BATCH_SIZE = 25; // 25 members per invocation chunk to keep execution well under 10s
+const DELAY_BETWEEN_CALLS_MS = 120; // 120ms between Discord API calls to smoothly respect rate limits
+
 Deno.serve(async (req): Promise<Response> => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -23,34 +26,41 @@ Deno.serve(async (req): Promise<Response> => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Verify JWT
     const token = authHeader.replace('Bearer ', '');
-    const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-    if (authError || !user) {
-      return new Response(JSON.stringify({ error: 'Invalid token' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    }
+    const isServiceRole = token === supabaseServiceKey;
 
-    // Check admin access
-    const discordId = user.user_metadata?.discord_id || user.user_metadata?.provider_id;
-    if (!discordId) {
-      return new Response(JSON.stringify({ error: 'No Discord ID found' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    }
+    let profileId: string | null = null;
 
-    const { data: profile } = await supabase.from('profiles').select('id').eq('discord_id', discordId).single();
-    if (!profile) {
-      return new Response(JSON.stringify({ error: 'Profile not found' }),
-        { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    }
+    if (!isServiceRole) {
+      // Verify JWT
+      const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+      if (authError || !user) {
+        return new Response(JSON.stringify({ error: 'Invalid token' }),
+          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
 
-    const { data: hasAccess } = await supabase.rpc('has_page_access', {
-      _user_id: profile.id,
-      _page: 'bulk-role-manage',
-    });
-    if (!hasAccess) {
-      return new Response(JSON.stringify({ error: 'Access denied' }),
-        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      // Check admin access
+      const discordId = user.user_metadata?.discord_id || user.user_metadata?.provider_id;
+      if (!discordId) {
+        return new Response(JSON.stringify({ error: 'No Discord ID found' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      const { data: profile } = await supabase.from('profiles').select('id').eq('discord_id', discordId).single();
+      if (!profile) {
+        return new Response(JSON.stringify({ error: 'Profile not found' }),
+          { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+      profileId = profile.id;
+
+      const { data: hasAccess } = await supabase.rpc('has_page_access', {
+        _user_id: profile.id,
+        _page: 'bulk-role-manage',
+      });
+      if (!hasAccess) {
+        return new Response(JSON.stringify({ error: 'Access denied' }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
     }
 
     const botToken = Deno.env.get('DISCORD_BOT_TOKEN');
@@ -63,7 +73,9 @@ Deno.serve(async (req): Promise<Response> => {
     const body = await req.json();
     const { action } = body;
 
-    // Action: search - find members with a specific role
+    // ════════════════════════════════════════════════════════════════
+    // Action 1: search - find members with a specific role
+    // ════════════════════════════════════════════════════════════════
     if (action === 'search') {
       const { searchRoleId } = body;
       if (!searchRoleId) {
@@ -126,9 +138,11 @@ Deno.serve(async (req): Promise<Response> => {
       }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
-    // Action: execute - bulk add or remove a role from selected members
-    if (action === 'execute') {
-      const { targetRoleId, memberIds, mode } = body; // mode: 'add' | 'remove'
+    // ════════════════════════════════════════════════════════════════
+    // Action 2: start_job — Create a background job and kick off worker
+    // ════════════════════════════════════════════════════════════════
+    if (action === 'start_job') {
+      const { targetRoleId, targetRoleName, memberIds, memberRolesMap, mode, searchRoleId } = body;
       if (!targetRoleId || !memberIds || !Array.isArray(memberIds) || memberIds.length === 0) {
         return new Response(JSON.stringify({ error: 'Missing targetRoleId or memberIds' }),
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -138,88 +152,304 @@ Deno.serve(async (req): Promise<Response> => {
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
 
+      const { data: job, error: jobErr } = await supabase
+        .from('bulk_role_jobs')
+        .insert({
+          initiated_by: profileId,
+          action_type: mode,
+          search_role_id: searchRoleId || null,
+          target_role_id: targetRoleId.trim(),
+          target_role_name: targetRoleName || null,
+          total_members: memberIds.length,
+          processed_count: 0,
+          success_count: 0,
+          skip_count: 0,
+          fail_count: 0,
+          status: 'running',
+          errors: [],
+          member_ids: memberIds,
+          member_roles_map: memberRolesMap || {},
+          started_at: new Date().toISOString(),
+        })
+        .select()
+        .single();
+
+      if (jobErr || !job) {
+        console.error('Failed to create bulk_role_job:', jobErr);
+        return new Response(JSON.stringify({ error: 'Failed to create background job' }),
+          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      // Fire-and-forget worker initiation
+      fetch(`${supabaseUrl}/functions/v1/bulk-role-manage`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${supabaseServiceKey}`,
+        },
+        body: JSON.stringify({
+          action: 'run_worker',
+          job_id: job.id,
+          batch_offset: 0,
+        }),
+      }).catch((e) => console.error('[bulk-role-manage] worker invoke failed:', e));
+
+      return new Response(JSON.stringify({
+        success: true,
+        job_id: job.id,
+        total_members: memberIds.length,
+        message: 'เริ่มต้นงานเบื้องหลังเรียบร้อยแล้ว',
+      }), { status: 202, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    // ════════════════════════════════════════════════════════════════
+    // Action 3: get_job — Poll job status
+    // ════════════════════════════════════════════════════════════════
+    if (action === 'get_job') {
+      const { job_id } = body;
+      if (!job_id) {
+        return new Response(JSON.stringify({ error: 'Missing job_id' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      const { data: job, error: jobErr } = await supabase
+        .from('bulk_role_jobs')
+        .select('*')
+        .eq('id', job_id)
+        .single();
+
+      if (jobErr || !job) {
+        return new Response(JSON.stringify({ error: 'Job not found' }),
+          { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      return new Response(JSON.stringify({ job }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    // ════════════════════════════════════════════════════════════════
+    // Action 4: cancel_job — Stop an active job
+    // ════════════════════════════════════════════════════════════════
+    if (action === 'cancel_job') {
+      const { job_id } = body;
+      if (!job_id) {
+        return new Response(JSON.stringify({ error: 'Missing job_id' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      await supabase
+        .from('bulk_role_jobs')
+        .update({ status: 'cancelled', completed_at: new Date().toISOString() })
+        .eq('id', job_id)
+        .eq('status', 'running');
+
+      return new Response(JSON.stringify({ success: true, message: 'ยกเลิกงานเรียบร้อยแล้ว' }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    // ════════════════════════════════════════════════════════════════
+    // Action 5: run_worker — Internal chunk worker (Page/Chunk per Invocation)
+    // ════════════════════════════════════════════════════════════════
+    if (action === 'run_worker') {
+      const { job_id, batch_offset = 0 } = body;
+      if (!job_id) {
+        return new Response(JSON.stringify({ error: 'Missing job_id' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      const { data: job, error: jobErr } = await supabase
+        .from('bulk_role_jobs')
+        .select('*')
+        .eq('id', job_id)
+        .single();
+
+      if (jobErr || !job) {
+        console.error('[worker] Job not found:', job_id);
+        return new Response(JSON.stringify({ error: 'Job not found' }),
+          { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      // If job cancelled or completed, stop processing
+      if (job.status !== 'running') {
+        console.log(`[worker] Job ${job_id} is in status "${job.status}", stopping worker.`);
+        return new Response(JSON.stringify({ message: 'Job not running', status: job.status }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      const memberIds: string[] = job.member_ids || [];
+      const memberRolesMap: Record<string, string[]> = job.member_roles_map || {};
+      const targetRoleId: string = job.target_role_id;
+      const mode: 'add' | 'remove' = job.action_type;
+
+      const batch = memberIds.slice(batch_offset, batch_offset + BATCH_SIZE);
+
+      let successCount = job.success_count || 0;
+      let skipCount = job.skip_count || 0;
+      let failCount = job.fail_count || 0;
+      const errors: Array<{ id: string; error: string }> = Array.isArray(job.errors) ? job.errors : [];
+
+      for (const memberId of batch) {
+        // Pre-check using cached roles if available
+        const currentRoles = memberRolesMap[memberId];
+        if (currentRoles && Array.isArray(currentRoles)) {
+          if (mode === 'add' && currentRoles.includes(targetRoleId)) {
+            skipCount++;
+            continue; // Skip without any Discord API request!
+          }
+          if (mode === 'remove' && !currentRoles.includes(targetRoleId)) {
+            skipCount++;
+            continue; // Skip without any Discord API request!
+          }
+        }
+
+        // Direct Role API Call:
+        // Add: PUT /guilds/{guildId}/members/{memberId}/roles/{targetRoleId}
+        // Remove: DELETE /guilds/{guildId}/members/{memberId}/roles/{targetRoleId}
+        try {
+          const endpoint = `https://discord.com/api/v10/guilds/${guildId}/members/${memberId}/roles/${targetRoleId}`;
+          const res = await discordFetch(endpoint, {
+            method: mode === 'add' ? 'PUT' : 'DELETE',
+            headers: {
+              'Authorization': `Bot ${botToken}`,
+              'Audit-Log-Reason': `Bear Cafe Admin Bulk Role ${mode}`,
+            },
+          });
+
+          if (res.status === 204 || res.ok) {
+            successCount++;
+          } else {
+            const errText = await res.text().catch(() => '');
+            failCount++;
+            if (errors.length < 50) {
+              errors.push({ id: memberId, error: `HTTP ${res.status}: ${errText}` });
+            }
+          }
+        } catch (e: any) {
+          failCount++;
+          if (errors.length < 50) {
+            errors.push({ id: memberId, error: e?.message || 'Network error' });
+          }
+        }
+
+        // Delay between calls to smoothly respect Discord limits
+        await new Promise((r) => setTimeout(r, DELAY_BETWEEN_CALLS_MS));
+      }
+
+      const nextOffset = batch_offset + batch.length;
+      const isCompleted = nextOffset >= memberIds.length;
+
+      // Update job progress
+      await supabase
+        .from('bulk_role_jobs')
+        .update({
+          processed_count: Math.min(memberIds.length, nextOffset),
+          success_count: successCount,
+          skip_count: skipCount,
+          fail_count: failCount,
+          errors,
+          status: isCompleted ? 'completed' : 'running',
+          completed_at: isCompleted ? new Date().toISOString() : null,
+        })
+        .eq('id', job_id);
+
+      // If more members remain, self-invoke for next batch
+      if (!isCompleted) {
+        fetch(`${supabaseUrl}/functions/v1/bulk-role-manage`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${supabaseServiceKey}`,
+          },
+          body: JSON.stringify({
+            action: 'run_worker',
+            job_id: job.id,
+            batch_offset: nextOffset,
+          }),
+        }).catch((e) => console.error('[worker] self-invoke failed:', e));
+      } else {
+        console.log(`[worker] Job ${job_id} completed successfully. Total: ${memberIds.length}, Success: ${successCount}, Skip: ${skipCount}, Fail: ${failCount}`);
+      }
+
+      return new Response(JSON.stringify({
+        success: true,
+        job_id,
+        processed: nextOffset,
+        total: memberIds.length,
+        is_completed: isCompleted,
+      }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    // ════════════════════════════════════════════════════════════════
+    // Action 6: execute — Direct immediate execution with Direct Role API
+    // ════════════════════════════════════════════════════════════════
+    if (action === 'execute') {
+      const { targetRoleId, memberIds, mode, memberRolesMap = {} } = body;
+      if (!targetRoleId || !memberIds || !Array.isArray(memberIds) || memberIds.length === 0) {
+        return new Response(JSON.stringify({ error: 'Missing targetRoleId or memberIds' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
       let successCount = 0;
+      let skipCount = 0;
       let failCount = 0;
       const errors: string[] = [];
 
       for (const memberId of memberIds) {
-        try {
-          // Get current roles
-          const memberRes = await discordFetch(
-            `https://discord.com/api/v10/guilds/${guildId}/members/${memberId}`,
-            { headers: { 'Authorization': `Bot ${botToken}` } }
-          );
-
-          if (!memberRes.ok) {
-            failCount++;
-            errors.push(`${memberId}: ไม่พบสมาชิก`);
+        // Skip check using cached roles
+        const currentRoles = memberRolesMap[memberId];
+        if (currentRoles && Array.isArray(currentRoles)) {
+          if (mode === 'add' && currentRoles.includes(targetRoleId)) {
+            skipCount++;
             continue;
           }
-
-          const member = await memberRes.json();
-          const currentRoles: string[] = member.roles || [];
-
-          let newRoles: string[];
-          if (mode === 'add') {
-            newRoles = [...new Set([...currentRoles, targetRoleId])];
-          } else {
-            newRoles = currentRoles.filter((r: string) => r !== targetRoleId);
-          }
-
-          // Skip if no change needed
-          if (newRoles.length === currentRoles.length && mode === 'add' && currentRoles.includes(targetRoleId)) {
-            successCount++;
+          if (mode === 'remove' && !currentRoles.includes(targetRoleId)) {
+            skipCount++;
             continue;
           }
-          if (newRoles.length === currentRoles.length && mode === 'remove' && !currentRoles.includes(targetRoleId)) {
-            successCount++;
-            continue;
-          }
-
-          // PATCH member roles
-          const patchRes = await discordFetch(
-            `https://discord.com/api/v10/guilds/${guildId}/members/${memberId}`,
-            {
-              method: 'PATCH',
-              headers: {
-                'Authorization': `Bot ${botToken}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({ roles: newRoles }),
-            }
-          );
-
-          if (patchRes.ok) {
-            successCount++;
-          } else {
-            const errText = await patchRes.text();
-            failCount++;
-            errors.push(`${member.user?.username || memberId}: ${errText}`);
-          }
-        } catch (e) {
-          failCount++;
-          errors.push(`${memberId}: ${(e as Error).message}`);
         }
-      }
 
-      console.log(`Bulk role ${mode}: ${successCount} success, ${failCount} fail for role ${targetRoleId}`);
+        try {
+          const endpoint = `https://discord.com/api/v10/guilds/${guildId}/members/${memberId}/roles/${targetRoleId}`;
+          const res = await discordFetch(endpoint, {
+            method: mode === 'add' ? 'PUT' : 'DELETE',
+            headers: {
+              'Authorization': `Bot ${botToken}`,
+              'Audit-Log-Reason': `Bear Cafe Admin Bulk Role ${mode}`,
+            },
+          });
+
+          if (res.status === 204 || res.ok) {
+            successCount++;
+          } else {
+            const errText = await res.text().catch(() => '');
+            failCount++;
+            errors.push(`${memberId}: ${errText}`);
+          }
+        } catch (e: any) {
+          failCount++;
+          errors.push(`${memberId}: ${e?.message || 'Error'}`);
+        }
+
+        await new Promise((r) => setTimeout(r, DELAY_BETWEEN_CALLS_MS));
+      }
 
       return new Response(JSON.stringify({
         success: true,
         mode,
         successCount,
+        skipCount,
         failCount,
-        errors: errors.slice(0, 10), // limit error details
-        message: `${mode === 'add' ? 'เพิ่ม' : 'ถอด'}ยศสำเร็จ ${successCount} คน${failCount > 0 ? ` (ล้มเหลว ${failCount} คน)` : ''}`,
+        errors: errors.slice(0, 10),
+        message: `${mode === 'add' ? 'เพิ่ม' : 'ถอด'}ยศสำเร็จ ${successCount} คน (ข้ามคนเดิม ${skipCount} คน)${failCount > 0 ? ` ล้มเหลว ${failCount} คน` : ''}`,
       }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     return new Response(JSON.stringify({ error: 'Invalid action' }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error in bulk-role-manage:', error);
-    return new Response(JSON.stringify({ error: 'Internal server error' }),
+    return new Response(JSON.stringify({ error: error?.message || 'Internal server error' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
 });

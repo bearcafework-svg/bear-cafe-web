@@ -1,29 +1,37 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
 import { RichSelect, type RichSelectItem } from '@/components/ui/rich-select';
 import { useToast } from '@/hooks/use-toast';
 import {
-  Copy, Edit, Check, ChevronsUpDown, Loader2, Plus, Power, Search, Trash2,
-  ChevronLeft, ChevronRight, Pencil, RotateCcw, MinusCircle, PlusCircle,
+  Copy, Edit, Check, ChevronsUpDown, Loader2, Plus, Power, Trash2,
+  Pencil, RotateCcw, MinusCircle, PlusCircle, Ticket, History, Users,
 } from 'lucide-react';
 import { DropdownMenu } from '@/components/ui/dropdown-menu';
-import { SearchBar } from '@/components/admin/SearchBar';
+import {
+  AdminPageSection,
+  AdminSearch,
+  AdminFilterBar,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableRow,
+  AdminTableHead,
+  AdminTableCell,
+  AdminStatusBadge,
+  AdminPagination,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminSkeletonTable,
+} from '@/components/admin/ui';
 import { supabase } from '@/integrations/supabase/client';
+import { getEdgeFunctionErrorMessage } from '@/lib/edge-error';
 import { IconDisplay } from '@/components/bear-cafe/IconDisplay';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
@@ -161,10 +169,10 @@ const ITEMS_PER_PAGE = 20;
 export function RedeemCodesManagement({ initialTab = 'codes' }: { initialTab?: string }) {
   return (
     <Tabs defaultValue={initialTab} className="space-y-4">
-      <TabsList>
-        <TabsTrigger value="codes">โค้ดแลกรับ</TabsTrigger>
-        <TabsTrigger value="logs">ประวัติการแลก</TabsTrigger>
-        <TabsTrigger value="users">แต้มผู้ใช้ทั้งหมด</TabsTrigger>
+      <TabsList className="bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] p-1 h-auto">
+        <TabsTrigger value="codes" className="rounded-[var(--admin-radius-control)] py-2 px-4 text-xs sm:text-sm font-semibold data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-text-heading)]">โค้ดแลกรับ</TabsTrigger>
+        <TabsTrigger value="logs" className="rounded-[var(--admin-radius-control)] py-2 px-4 text-xs sm:text-sm font-semibold data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-text-heading)]">ประวัติการแลก</TabsTrigger>
+        <TabsTrigger value="users" className="rounded-[var(--admin-radius-control)] py-2 px-4 text-xs sm:text-sm font-semibold data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-text-heading)]">แต้มผู้ใช้ทั้งหมด</TabsTrigger>
       </TabsList>
       <TabsContent value="codes"><CodesTab /></TabsContent>
       <TabsContent value="logs"><LogsTab /></TabsContent>
@@ -215,8 +223,13 @@ function CodesTab() {
         discord_role_id: r.id, display_name: r.name,
         emoji: r.icon || r.unicode_emoji || null, color: r.color,
       })));
-    } catch (e) {
+    } catch (e: unknown) {
       console.error('Failed to fetch discord roles:', e);
+      toast({
+        title: 'โหลดรายการยศไม่สำเร็จ',
+        description: await getEdgeFunctionErrorMessage(e, 'ไม่สามารถโหลดรายการยศ Discord ได้'),
+        variant: 'destructive',
+      });
     } finally {
       setDiscordRolesLoading(false);
     }
@@ -342,123 +355,169 @@ function CodesTab() {
     }
   };
 
+  const hasCodeFilters = Boolean(searchQuery.trim() || statusFilter !== 'all');
+  const resetCodeFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+  };
+
   return (
     <>
-      <Card className="border-latte/40 dark:border-coffee/40 bg-card/80 backdrop-blur-sm shadow-lg">
-        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <CardTitle className="text-lg sm:text-xl font-semibold">โค้ดแลกรับ</CardTitle>
-            <p className="text-sm text-muted-foreground">จัดการโค้ดแลกรับแต้มและยศ (Supabase)</p>
-          </div>
-          <Button onClick={handleOpenCreate} className="gap-2">
+      <AdminPageSection
+        icon={Ticket}
+        title="โค้ดแลกรับ"
+        description="จัดการโค้ดแลกรับแต้มและยศ (Supabase)"
+        badge={<AdminStatusBadge variant="neutral" size="sm">{filteredCodes.length} โค้ด</AdminStatusBadge>}
+        actions={
+          <Button onClick={handleOpenCreate} className="h-9 rounded-[var(--admin-radius-control)] gap-2">
             <Plus className="w-4 h-4" />
             เพิ่มโค้ดใหม่
           </Button>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <SearchBar value={searchQuery} onChange={setSearchQuery} placeholder="ค้นหาโค้ด" className="w-full lg:max-w-xs" />
-            <div className="w-full lg:w-64">
-              <RichSelect
-                value={statusFilter}
-                onValueChange={v => setStatusFilter(v as StatusFilter)}
-                data={STATUS_FILTER_RICH_OPTIONS}
-                placeholder="กรองสถานะ"
-              />
+        }
+      >
+        <div className="space-y-4">
+          <AdminFilterBar
+            title="ค้นหาและกรองโค้ดแลกรับ"
+            hasActiveFilters={hasCodeFilters}
+            onReset={resetCodeFilters}
+          >
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <AdminSearch value={searchQuery} onChange={setSearchQuery} placeholder="ค้นหาโค้ด" className="w-full lg:max-w-xs" />
+              <div className="w-full lg:w-64">
+                <RichSelect
+                  value={statusFilter}
+                  onValueChange={v => setStatusFilter(v as StatusFilter)}
+                  data={STATUS_FILTER_RICH_OPTIONS}
+                  placeholder="กรองสถานะ"
+                  triggerClassName="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                />
+              </div>
             </div>
-          </div>
+          </AdminFilterBar>
 
-          <div className="rounded-lg border border-latte/40 dark:border-coffee/40 overflow-hidden">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Reward</TableHead>
-                  <TableHead>ช่วงเวลา</TableHead>
-                  <TableHead>Used / Max</TableHead>
-                  <TableHead>สถานะ</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
-                  <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground">กำลังโหลด...</TableCell></TableRow>
-                ) : filteredCodes.length === 0 ? (
-                  <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground">ไม่พบรายการโค้ด</TableCell></TableRow>
-                ) : filteredCodes.map(c => {
-                  const status = getStatus(c);
-                  const { variant, className: badgeClass } = getStatusBadgeStyles(status);
-                  return (
-                    <TableRow key={c.code}>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium">{c.code}</span>
-                          <Button variant="ghost" size="icon" onClick={() => { navigator.clipboard.writeText(c.code); toast({ title: 'คัดลอกแล้ว' }); }}>
-                            <Copy className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                      <TableCell>{renderReward(c)}</TableCell>
-                      <TableCell>{renderDateRange(c)}</TableCell>
-                      <TableCell>{`${c.used_count ?? 0} / ${c.max_uses === 0 || !c.max_uses ? '∞' : c.max_uses}`}</TableCell>
-                      <TableCell><Badge variant={variant} className={badgeClass}>{getStatusLabel(status)}</Badge></TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end">
-                          <DropdownMenu
-                            options={[
-                              {
-                                label: "คัดลอกโค้ด",
-                                onClick: () => {
-                                  navigator.clipboard.writeText(c.code);
-                                  toast({ title: 'คัดลอกโค้ดแล้ว' });
+          {loading ? (
+            <AdminSkeletonTable rows={5} cols={6} />
+          ) : filteredCodes.length === 0 ? (
+            <AdminEmptyState
+              icon={Ticket}
+              title="ไม่พบรายการโค้ด"
+              description={hasCodeFilters ? 'ลองปรับคำค้นหาหรือตัวกรองสถานะ' : 'ยังไม่มีโค้ดแลกรับในระบบ'}
+              action={
+                hasCodeFilters ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={resetCodeFilters}
+                    className="h-8 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
+                  >
+                    ล้างตัวกรอง
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <AdminDataTable>
+              <AdminTable>
+                <AdminTableHeader>
+                  <AdminTableRow>
+                    <AdminTableHead>Code</AdminTableHead>
+                    <AdminTableHead>Reward</AdminTableHead>
+                    <AdminTableHead>ช่วงเวลา</AdminTableHead>
+                    <AdminTableHead>Used / Max</AdminTableHead>
+                    <AdminTableHead>สถานะ</AdminTableHead>
+                    <AdminTableHead className="text-right">Actions</AdminTableHead>
+                  </AdminTableRow>
+                </AdminTableHeader>
+                <AdminTableBody>
+                  {filteredCodes.map(c => {
+                    const status = getStatus(c);
+                    return (
+                      <AdminTableRow key={c.code}>
+                        <AdminTableCell>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-semibold text-[var(--admin-text-heading)]">{c.code}</span>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]"
+                              onClick={() => { navigator.clipboard.writeText(c.code); toast({ title: 'คัดลอกแล้ว' }); }}
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </Button>
+                          </div>
+                        </AdminTableCell>
+                        <AdminTableCell>{renderReward(c)}</AdminTableCell>
+                        <AdminTableCell className="text-xs text-[var(--admin-text-muted)]">{renderDateRange(c)}</AdminTableCell>
+                        <AdminTableCell className="font-mono text-xs">{`${c.used_count ?? 0} / ${c.max_uses === 0 || !c.max_uses ? '∞' : c.max_uses}`}</AdminTableCell>
+                        <AdminTableCell>
+                          <AdminStatusBadge variant={getStatusBadgeVariant(status)} size="sm">
+                            {getStatusLabel(status)}
+                          </AdminStatusBadge>
+                        </AdminTableCell>
+                        <AdminTableCell className="text-right">
+                          <div className="flex justify-end">
+                            <DropdownMenu
+                              options={[
+                                {
+                                  label: "คัดลอกโค้ด",
+                                  onClick: () => {
+                                    navigator.clipboard.writeText(c.code);
+                                    toast({ title: 'คัดลอกโค้ดแล้ว' });
+                                  },
+                                  Icon: <Copy className="h-3.5 w-3.5" />,
                                 },
-                                Icon: <Copy className="h-3.5 w-3.5" />,
-                              },
-                              {
-                                label: "แก้ไข",
-                                onClick: () => handleOpenEdit(c),
-                                Icon: <Edit className="h-3.5 w-3.5" />,
-                              },
-                              {
-                                label: c.is_active ? "พักการใช้งาน" : "เปิดใช้งาน",
-                                onClick: () => handleToggle(c),
-                                Icon: <Power className="h-3.5 w-3.5" />,
-                                disabled: actionCode === c.code,
-                              },
-                              {
-                                label: "ลบโค้ด",
-                                onClick: () => {
-                                  setPendingDeleteCode(c);
-                                  setDeleteDialogOpen(true);
+                                {
+                                  label: "แก้ไข",
+                                  onClick: () => handleOpenEdit(c),
+                                  Icon: <Edit className="h-3.5 w-3.5" />,
                                 },
-                                Icon: <Trash2 className="h-3.5 w-3.5" />,
-                                variant: "destructive",
-                                disabled: actionCode === c.code,
-                              },
-                            ]}
-                          />
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+                                {
+                                  label: c.is_enabled ? "พักการใช้งาน" : "เปิดใช้งาน",
+                                  onClick: () => handleToggle(c),
+                                  Icon: <Power className="h-3.5 w-3.5" />,
+                                  disabled: actionCode === c.code,
+                                },
+                                {
+                                  label: "ลบโค้ด",
+                                  onClick: () => {
+                                    setPendingDeleteCode(c);
+                                    setDeleteDialogOpen(true);
+                                  },
+                                  Icon: <Trash2 className="h-3.5 w-3.5" />,
+                                  variant: "destructive",
+                                  disabled: actionCode === c.code,
+                                },
+                              ]}
+                            />
+                          </div>
+                        </AdminTableCell>
+                      </AdminTableRow>
+                    );
+                  })}
+                </AdminTableBody>
+              </AdminTable>
+            </AdminDataTable>
+          )}
+        </div>
+      </AdminPageSection>
 
       {/* Create/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
           <DialogHeader>
-            <DialogTitle>{editingCode ? 'แก้ไขโค้ด' : 'เพิ่มโค้ดใหม่'}</DialogTitle>
-            <DialogDescription>กรอกข้อมูลโค้ดแลกรับให้ครบถ้วน</DialogDescription>
+            <DialogTitle className="text-[var(--admin-text-heading)]">{editingCode ? 'แก้ไขโค้ด' : 'เพิ่มโค้ดใหม่'}</DialogTitle>
+            <DialogDescription className="text-[var(--admin-text-muted)]">กรอกข้อมูลโค้ดแลกรับให้ครบถ้วน</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2">
-              <Label>Code</Label>
-              <Input value={formState.code} onChange={e => setFormState(p => ({ ...p, code: e.target.value }))} placeholder="WELCOME2026" disabled={!!editingCode} />
+              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Code</Label>
+              <Input
+                value={formState.code}
+                onChange={e => setFormState(p => ({ ...p, code: e.target.value }))}
+                placeholder="WELCOME2026"
+                disabled={!!editingCode}
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+              />
             </div>
             <div className="space-y-1.5">
               <RichSelect
@@ -467,22 +526,34 @@ function CodesTab() {
                 onValueChange={v => setFormState(p => ({ ...p, rewardType: v as RewardType }))}
                 data={REWARD_TYPE_RICH_OPTIONS}
                 placeholder="เลือกประเภทรางวัล..."
+                triggerClassName="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
               />
             </div>
             {(formState.rewardType === 'points' || formState.rewardType === 'both') && (
               <div className="space-y-2">
-                <Label>Points</Label>
-                <Input type="number" min="0" value={formState.points} onChange={e => setFormState(p => ({ ...p, points: e.target.value }))} />
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Points</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={formState.points}
+                  onChange={e => setFormState(p => ({ ...p, points: e.target.value }))}
+                  className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                />
               </div>
             )}
             {(formState.rewardType === 'role' || formState.rewardType === 'both') && (
               <div className="space-y-2 sm:col-span-2">
-                <Label>Discord Role</Label>
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Discord Role</Label>
                 {discordRolesLoading ? (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground py-2"><Loader2 className="w-4 h-4 animate-spin" />กำลังโหลดยศ...</div>
+                  <div className="flex items-center gap-2 text-sm text-[var(--admin-text-muted)] py-2"><Loader2 className="w-4 h-4 animate-spin" />กำลังโหลดยศ...</div>
                 ) : discordRoles.length === 0 ? (
                   <div>
-                    <Input value={formState.roleId} onChange={e => setFormState(p => ({ ...p, roleId: e.target.value }))} placeholder="กรอก Role ID" />
+                    <Input
+                      value={formState.roleId}
+                      onChange={e => setFormState(p => ({ ...p, roleId: e.target.value }))}
+                      placeholder="กรอก Role ID"
+                      className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                    />
                   </div>
                 ) : (
                   <RoleCombobox roles={discordRoles} value={formState.roleId} onSelect={roleId => setFormState(p => ({ ...p, roleId }))} />
@@ -490,45 +561,63 @@ function CodesTab() {
               </div>
             )}
             <div className="space-y-2">
-              <Label>Start At</Label>
-              <Input type="datetime-local" value={formState.startAt} onChange={e => setFormState(p => ({ ...p, startAt: e.target.value }))} />
+              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Start At</Label>
+              <Input
+                type="datetime-local"
+                value={formState.startAt}
+                onChange={e => setFormState(p => ({ ...p, startAt: e.target.value }))}
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+              />
             </div>
             <div className="space-y-2">
-              <Label>End At</Label>
-              <Input type="datetime-local" value={formState.endAt} onChange={e => setFormState(p => ({ ...p, endAt: e.target.value }))} />
+              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">End At</Label>
+              <Input
+                type="datetime-local"
+                value={formState.endAt}
+                onChange={e => setFormState(p => ({ ...p, endAt: e.target.value }))}
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+              />
             </div>
             <div className="space-y-2">
-              <Label>Max Uses (0 = ไม่จำกัด)</Label>
-              <Input type="number" min="0" value={formState.maxUses} onChange={e => setFormState(p => ({ ...p, maxUses: e.target.value }))} />
+              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Max Uses (0 = ไม่จำกัด)</Label>
+              <Input
+                type="number"
+                min="0"
+                value={formState.maxUses}
+                onChange={e => setFormState(p => ({ ...p, maxUses: e.target.value }))}
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+              />
             </div>
             <div className="space-y-2">
-              <Label>Enabled</Label>
-              <div className="flex items-center gap-3">
+              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Enabled</Label>
+              <div className="flex items-center gap-3 pt-1">
                 <Switch checked={formState.enabled} onCheckedChange={checked => setFormState(p => ({ ...p, enabled: checked }))} />
-                <span className="text-sm text-muted-foreground">{formState.enabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span>
+                <span className="text-sm text-[var(--admin-text-muted)]">{formState.enabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span>
               </div>
             </div>
           </div>
-          <DialogFooter className="mt-4">
-            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>ยกเลิก</Button>
-            <Button onClick={handleSubmit} disabled={saving}>{saving ? 'กำลังบันทึก...' : 'บันทึกโค้ด'}</Button>
+          <DialogFooter className="mt-4 gap-2">
+            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving} className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]">ยกเลิก</Button>
+            <Button onClick={handleSubmit} disabled={saving} className="h-9 rounded-[var(--admin-radius-control)]">{saving ? 'กำลังบันทึก...' : 'บันทึกโค้ด'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Delete Dialog */}
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>ยืนยันการลบโค้ด</AlertDialogTitle>
-            <AlertDialogDescription>โค้ด <strong>{pendingDeleteCode?.code}</strong> จะถูกลบอย่างถาวร</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">ลบโค้ดถาวร</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AdminConfirmDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        title="ยืนยันการลบโค้ด"
+        description={
+          <>
+            โค้ด <strong>{pendingDeleteCode?.code}</strong> จะถูกลบอย่างถาวร
+          </>
+        }
+        confirmLabel="ลบโค้ดถาวร"
+        onConfirm={handleDelete}
+        loading={Boolean(actionCode && actionCode === pendingDeleteCode?.code)}
+        variant="destructive"
+      />
     </>
   );
 }
@@ -600,55 +689,67 @@ function LogsTab() {
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
 
   return (
-    <Card className="border-latte/40 dark:border-coffee/40 bg-card/80 backdrop-blur-sm shadow-lg">
-      <CardHeader>
-        <CardTitle className="text-lg">ประวัติการแลกโค้ด</CardTitle>
-        <p className="text-sm text-muted-foreground">ทั้งหมด {total} รายการ</p>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="relative w-full max-w-xs">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="ค้นหา Discord ID / Code" className="pl-9" />
-        </div>
-        <div className="rounded-lg border overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Discord ID</TableHead>
-                <TableHead>Code</TableHead>
-                <TableHead>Reward</TableHead>
-                <TableHead>เวลาแลก</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow><TableCell colSpan={4} className="text-center text-sm text-muted-foreground">กำลังโหลด...</TableCell></TableRow>
-              ) : filtered.length === 0 ? (
-                <TableRow><TableCell colSpan={4} className="text-center text-sm text-muted-foreground">ไม่พบข้อมูล</TableCell></TableRow>
-              ) : filtered.map(l => (
-                <TableRow key={l.id}>
-                  <TableCell className="font-mono text-xs">{l.discord_id ?? '-'}</TableCell>
-                  <TableCell className="font-medium">{l.code ?? '-'}</TableCell>
-                  <TableCell className="text-sm">{formatRewardDetails(l.reward_details)}</TableCell>
-                  <TableCell className="text-sm">{formatThaiDate(l.redeemed_at)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-        {totalPages > 1 && (
-          <div className="flex items-center justify-center gap-2">
-            <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(p => p - 1)}>
-              <ChevronLeft className="w-4 h-4" />
-            </Button>
-            <span className="text-sm text-muted-foreground">{page + 1} / {totalPages}</span>
-            <Button variant="outline" size="sm" disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}>
-              <ChevronRight className="w-4 h-4" />
-            </Button>
-          </div>
+    <AdminPageSection
+      icon={History}
+      title="ประวัติการแลกโค้ด"
+      badge={<AdminStatusBadge variant="neutral" size="sm">ทั้งหมด {total} รายการ</AdminStatusBadge>}
+    >
+      <div className="space-y-4">
+        <AdminFilterBar
+          title="ค้นหาประวัติการแลก"
+          hasActiveFilters={Boolean(search.trim())}
+          onReset={() => setSearch('')}
+        >
+          <AdminSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="ค้นหา Discord ID / Code"
+            className="w-full max-w-xs"
+          />
+        </AdminFilterBar>
+
+        {loading ? (
+          <AdminSkeletonTable rows={5} cols={4} />
+        ) : filtered.length === 0 ? (
+          <AdminEmptyState
+            icon={History}
+            title="ไม่พบข้อมูล"
+            description={search.trim() ? 'ลองปรับคำค้นหาใหม่' : 'ยังไม่มีประวัติการแลกโค้ด'}
+          />
+        ) : (
+          <AdminDataTable>
+            <AdminTable>
+              <AdminTableHeader>
+                <AdminTableRow>
+                  <AdminTableHead>Discord ID</AdminTableHead>
+                  <AdminTableHead>Code</AdminTableHead>
+                  <AdminTableHead>Reward</AdminTableHead>
+                  <AdminTableHead>เวลาแลก</AdminTableHead>
+                </AdminTableRow>
+              </AdminTableHeader>
+              <AdminTableBody>
+                {filtered.map(l => (
+                  <AdminTableRow key={l.id}>
+                    <AdminTableCell className="font-mono text-xs">{l.discord_id ?? '-'}</AdminTableCell>
+                    <AdminTableCell className="font-medium text-[var(--admin-text-heading)]">{l.code ?? '-'}</AdminTableCell>
+                    <AdminTableCell className="text-sm">{formatRewardDetails(l.reward_details)}</AdminTableCell>
+                    <AdminTableCell className="text-sm text-[var(--admin-text-muted)]">{formatThaiDate(l.redeemed_at)}</AdminTableCell>
+                  </AdminTableRow>
+                ))}
+              </AdminTableBody>
+            </AdminTable>
+          </AdminDataTable>
         )}
-      </CardContent>
-    </Card>
+
+        <AdminPagination
+          currentPage={page + 1}
+          totalPages={totalPages}
+          onPageChange={(p) => setPage(p - 1)}
+          totalItems={total}
+          itemLabel="รายการ"
+        />
+      </div>
+    </AdminPageSection>
   );
 }
 
@@ -751,117 +852,143 @@ function UserPointsTab() {
 
   return (
     <>
-      <Card className="border-latte/40 dark:border-coffee/40 bg-card/80 backdrop-blur-sm shadow-lg">
-        <CardHeader>
-          <CardTitle className="text-lg">แต้มผู้ใช้ทั้งหมด</CardTitle>
-          <p className="text-sm text-muted-foreground">ทั้งหมด {total} คน (รวมแต้มติดลบและ 0)</p>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="relative w-full max-w-xs">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} placeholder="ค้นหา Discord ID" className="pl-9" />
-          </div>
-          <div className="rounded-lg border overflow-hidden">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Discord ID</TableHead>
-                  <TableHead>Points</TableHead>
-                  <TableHead>Max Cap</TableHead>
-                  <TableHead>Progress</TableHead>
-                  <TableHead>อัปเดตล่าสุด</TableHead>
-                  <TableHead className="text-right">จัดการ</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
-                  <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground">กำลังโหลด...</TableCell></TableRow>
-                ) : filtered.length === 0 ? (
-                  <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground">ไม่พบข้อมูล</TableCell></TableRow>
-                ) : filtered.map(u => {
-                  const percent = u.max_cap > 0 ? Math.max(0, Math.min(100, (u.points / u.max_cap) * 100)) : 0;
-                  const isNegative = u.points < 0;
-                  return (
-                    <TableRow key={u.discord_id}>
-                      <TableCell className="font-mono text-xs">{u.discord_id}</TableCell>
-                      <TableCell className={cn('font-bold', isNegative ? 'text-destructive' : 'text-foreground')}>
-                        {u.points.toLocaleString()}
-                      </TableCell>
-                      <TableCell>{u.max_cap.toLocaleString()}</TableCell>
-                      <TableCell className="w-32">
-                        <Progress value={percent} className="h-2" />
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {formatThaiDate(u.updated_at)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button variant="ghost" size="icon" onClick={() => openEdit(u)} title="แก้ไขแต้ม">
-                          <Pencil className="w-4 h-4" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2">
-              <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(p => p - 1)}>
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <span className="text-sm text-muted-foreground">{page + 1} / {totalPages}</span>
-              <Button variant="outline" size="sm" disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}>
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-            </div>
+      <AdminPageSection
+        icon={Users}
+        title="แต้มผู้ใช้ทั้งหมด"
+        description="รวมแต้มติดลบและ 0"
+        badge={<AdminStatusBadge variant="neutral" size="sm">ทั้งหมด {total} คน</AdminStatusBadge>}
+      >
+        <div className="space-y-4">
+          <AdminFilterBar
+            title="ค้นหาผู้ใช้"
+            hasActiveFilters={Boolean(search.trim())}
+            onReset={() => { setSearch(''); setPage(0); }}
+          >
+            <AdminSearch
+              value={search}
+              onChange={(v) => { setSearch(v); setPage(0); }}
+              placeholder="ค้นหา Discord ID"
+              className="w-full max-w-xs"
+            />
+          </AdminFilterBar>
+
+          {loading ? (
+            <AdminSkeletonTable rows={5} cols={6} />
+          ) : filtered.length === 0 ? (
+            <AdminEmptyState
+              icon={Users}
+              title="ไม่พบข้อมูล"
+              description={search.trim() ? 'ลองปรับคำค้นหาใหม่' : 'ยังไม่มีข้อมูลแต้มผู้ใช้'}
+            />
+          ) : (
+            <AdminDataTable>
+              <AdminTable>
+                <AdminTableHeader>
+                  <AdminTableRow>
+                    <AdminTableHead>Discord ID</AdminTableHead>
+                    <AdminTableHead>Points</AdminTableHead>
+                    <AdminTableHead>Max Cap</AdminTableHead>
+                    <AdminTableHead>Progress</AdminTableHead>
+                    <AdminTableHead>อัปเดตล่าสุด</AdminTableHead>
+                    <AdminTableHead className="text-right">จัดการ</AdminTableHead>
+                  </AdminTableRow>
+                </AdminTableHeader>
+                <AdminTableBody>
+                  {filtered.map(u => {
+                    const percent = u.max_cap > 0 ? Math.max(0, Math.min(100, (u.points / u.max_cap) * 100)) : 0;
+                    const isNegative = u.points < 0;
+                    return (
+                      <AdminTableRow key={u.discord_id}>
+                        <AdminTableCell className="font-mono text-xs">{u.discord_id}</AdminTableCell>
+                        <AdminTableCell className={cn('font-bold', isNegative ? 'text-[var(--admin-status-danger)]' : 'text-[var(--admin-text-heading)]')}>
+                          {u.points.toLocaleString()}
+                        </AdminTableCell>
+                        <AdminTableCell>{u.max_cap.toLocaleString()}</AdminTableCell>
+                        <AdminTableCell className="w-32">
+                          <Progress value={percent} className="h-2" />
+                        </AdminTableCell>
+                        <AdminTableCell className="text-sm text-[var(--admin-text-muted)]">
+                          {formatThaiDate(u.updated_at)}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-accent-amber)]"
+                            onClick={() => openEdit(u)}
+                            title="แก้ไขแต้ม"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </Button>
+                        </AdminTableCell>
+                      </AdminTableRow>
+                    );
+                  })}
+                </AdminTableBody>
+              </AdminTable>
+            </AdminDataTable>
           )}
-        </CardContent>
-      </Card>
+
+          <AdminPagination
+            currentPage={page + 1}
+            totalPages={totalPages}
+            onPageChange={(p) => setPage(p - 1)}
+            totalItems={total}
+            itemLabel="คน"
+          />
+        </div>
+      </AdminPageSection>
 
       {/* Edit Points Dialog */}
       <Dialog open={!!editUser} onOpenChange={open => { if (!open) setEditUser(null); }}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
           <DialogHeader>
-            <DialogTitle>แก้ไขแต้ม</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-[var(--admin-text-heading)]">แก้ไขแต้ม</DialogTitle>
+            <DialogDescription className="text-[var(--admin-text-muted)]">
               <span className="font-mono text-xs">{editUser?.discord_id}</span> — แต้มปัจจุบัน:{' '}
-              <span className={cn('font-bold', (editUser?.points ?? 0) < 0 ? 'text-destructive' : '')}>{editUser?.points?.toLocaleString()}</span>
+              <span className={cn('font-bold', (editUser?.points ?? 0) < 0 ? 'text-[var(--admin-status-danger)]' : 'text-[var(--admin-text-heading)]')}>{editUser?.points?.toLocaleString()}</span>
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="flex gap-2">
-              <Button variant={editAction === 'add' ? 'default' : 'outline'} className="flex-1 gap-1" onClick={() => setEditAction('add')}>
+              <Button variant={editAction === 'add' ? 'default' : 'outline'} className="flex-1 h-9 rounded-[var(--admin-radius-control)] gap-1" onClick={() => setEditAction('add')}>
                 <PlusCircle className="w-4 h-4" /> เพิ่ม
               </Button>
-              <Button variant={editAction === 'sub' ? 'default' : 'outline'} className="flex-1 gap-1" onClick={() => setEditAction('sub')}>
+              <Button variant={editAction === 'sub' ? 'default' : 'outline'} className="flex-1 h-9 rounded-[var(--admin-radius-control)] gap-1" onClick={() => setEditAction('sub')}>
                 <MinusCircle className="w-4 h-4" /> ลด
               </Button>
-              <Button variant={editAction === 'set' ? 'destructive' : 'outline'} className="flex-1 gap-1" onClick={() => setEditAction('set')}>
+              <Button variant={editAction === 'set' ? 'destructive' : 'outline'} className="flex-1 h-9 rounded-[var(--admin-radius-control)] gap-1" onClick={() => setEditAction('set')}>
                 <RotateCcw className="w-4 h-4" /> รีเซ็ต (0)
               </Button>
             </div>
             {editAction !== 'set' && (
               <div className="space-y-2">
-                <Label>จำนวน</Label>
-                <Input type="number" min="1" value={editAmount} onChange={e => setEditAmount(e.target.value)} placeholder="กรอกจำนวนแต้ม" />
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">จำนวน</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={editAmount}
+                  onChange={e => setEditAmount(e.target.value)}
+                  placeholder="กรอกจำนวนแต้ม"
+                  className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                />
               </div>
             )}
             {editUser && editAction !== 'set' && editAmount && Number(editAmount) > 0 && (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-[var(--admin-text-muted)]">
                 ผลลัพธ์: {editUser.points.toLocaleString()} {editAction === 'add' ? '+' : '−'} {Number(editAmount).toLocaleString()} ={' '}
-                <span className="font-bold">
+                <span className="font-bold text-[var(--admin-text-heading)]">
                   {(editAction === 'add' ? editUser.points + Number(editAmount) : editUser.points - Number(editAmount)).toLocaleString()}
                 </span>
               </p>
             )}
             {editAction === 'set' && (
-              <p className="text-sm text-destructive font-medium">แต้มจะถูกรีเซ็ตเป็น 0</p>
+              <p className="text-sm text-[var(--admin-status-danger)] font-medium">แต้มจะถูกรีเซ็ตเป็น 0</p>
             )}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditUser(null)}>ยกเลิก</Button>
-            <Button onClick={handleEditSubmit} disabled={editSaving}>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setEditUser(null)} className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]">ยกเลิก</Button>
+            <Button onClick={handleEditSubmit} disabled={editSaving} className="h-9 rounded-[var(--admin-radius-control)]">
               {editSaving && <Loader2 className="w-4 h-4 animate-spin mr-1" />}
               ยืนยัน
             </Button>
@@ -888,13 +1015,13 @@ function getStatusLabel(s: StatusFilter) {
   return map[s] ?? 'ไม่ทราบ';
 }
 
-function getStatusBadgeStyles(s: StatusFilter) {
+function getStatusBadgeVariant(s: StatusFilter): 'success' | 'neutral' | 'warning' | 'danger' {
   switch (s) {
-    case 'enabled': return { variant: 'default' as const, className: 'bg-success text-success-foreground' };
-    case 'disabled': return { variant: 'secondary' as const, className: 'text-muted-foreground' };
-    case 'not_started': return { variant: 'outline' as const, className: 'border-amber-500 text-amber-600' };
-    case 'expired': return { variant: 'destructive' as const, className: '' };
-    default: return { variant: 'secondary' as const, className: '' };
+    case 'enabled': return 'success';
+    case 'disabled': return 'neutral';
+    case 'not_started': return 'warning';
+    case 'expired': return 'danger';
+    default: return 'neutral';
   }
 }
 

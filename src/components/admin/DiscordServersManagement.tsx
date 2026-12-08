@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -8,6 +7,14 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
+import {
+  AdminToolbar,
+  AdminSearch,
+  AdminStatusBadge,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminSkeletonCards,
+} from '@/components/admin/ui';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
@@ -380,7 +387,15 @@ export function DiscordServersManagement() {
           .maybeSingle();
 
         if (profile?.id) {
-          if (status === 'rejected') {
+          if (status === 'approved') {
+            await supabase.from('web_notifications').insert({
+              user_id: profile.id,
+              title: `เซิร์ฟเวอร์ "${server.name}" ได้รับการอนุมัติแล้ว! 🎉`,
+              message:
+                'เซิร์ฟเวอร์ของคุณแสดงบนหน้า Bear Café Discovery แล้ว เปิดหน้าเว็บใหม่เพื่อดูคำแนะนำการใช้งานและกดดันเซิร์ฟเวอร์ทุก 7 วัน',
+              type: 'success',
+            });
+          } else if (status === 'rejected') {
             await supabase.from('web_notifications').insert({
               user_id: profile.id,
               title: `เซิร์ฟเวอร์ "${server.name}" ไม่ผ่านการอนุมัติ ✖`,
@@ -388,6 +403,24 @@ export function DiscordServersManagement() {
               type: 'error'
             });
           }
+        }
+      }
+
+      // Queue Kuma Bot DM notification when server is approved
+      if (status === 'approved' && server.owner_id) {
+        try {
+          await (supabase.from('kuma_discovery_events' as any).insert({
+            event_type: 'server_approved',
+            server_id: server.id,
+            guild_id: server.discord_id || null,
+            target_discord_id: server.owner_id,
+            payload: {
+              server_name: server.name,
+              custom_slug: (server as any).custom_slug || null,
+            },
+          } as any)) as any;
+        } catch (evtErr) {
+          console.warn('Failed to queue server_approved event for Kuma:', evtErr);
         }
       }
 
@@ -678,42 +711,51 @@ export function DiscordServersManagement() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <h2 className="text-lg font-semibold">จัดการเซิร์ฟเวอร์</h2>
-        <div className="flex gap-2 flex-wrap">
-          <Button size="sm" variant="outline" onClick={() => setIsScanOpen(true)} className="gap-1 text-primary border-primary/40 hover:bg-primary/10">
-            <Search className="h-4 w-4" /> ตรวจเช็กลิงก์ทั้งหมด
-          </Button>
-          <Button size="sm" variant="outline" onClick={fetchData} disabled={loading} className="gap-1">
-            <Loader2 className={cn('h-4 w-4', loading && 'animate-spin')} /> รีเฟรช
-          </Button>
-          <Button size="sm" variant="outline" onClick={openCarousel} className="gap-1">
-            <LayoutList className="h-4 w-4" /> จัดการ Carousel
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setIsCatDialogOpen(true)} className="gap-1">
-            <FolderOpen className="h-4 w-4" /> หมวดหมู่
-          </Button>
-        </div>
+      <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 sm:p-6 shadow-sm">
+        <AdminToolbar
+          left={
+            <div>
+              <h2 className="text-lg font-bold text-[var(--admin-text-primary)]">จัดการเซิร์ฟเวอร์</h2>
+              <p className="text-xs text-[var(--admin-text-muted)]">ตรวจสอบ อนุมัติ จัดการ Carousel และสแกนลิงก์เชิญ Discord</p>
+            </div>
+          }
+          actions={
+            <div className="flex gap-2 flex-wrap">
+              <Button size="sm" variant="outline" onClick={() => setIsScanOpen(true)} className="h-9 gap-1.5 rounded-[var(--admin-radius-control)] text-[var(--admin-accent-primary)] border-[var(--admin-border-default)] hover:bg-[var(--admin-accent-soft)]">
+                <Search className="h-4 w-4" /> ตรวจเช็กลิงก์ทั้งหมด
+              </Button>
+              <Button size="sm" variant="outline" onClick={fetchData} disabled={loading} className="h-9 gap-1.5 rounded-[var(--admin-radius-control)]">
+                <Loader2 className={cn('h-4 w-4', loading && 'animate-spin')} /> รีเฟรช
+              </Button>
+              <Button size="sm" variant="outline" onClick={openCarousel} className="h-9 gap-1.5 rounded-[var(--admin-radius-control)]">
+                <LayoutList className="h-4 w-4" /> จัดการ Carousel
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setIsCatDialogOpen(true)} className="h-9 gap-1.5 rounded-[var(--admin-radius-control)]">
+                <FolderOpen className="h-4 w-4" /> หมวดหมู่
+              </Button>
+            </div>
+          }
+        />
       </div>
 
       {/* ── Status Tabs & Search Filters ── */}
       <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
         {/* Tabs */}
-        <div className="flex gap-1 p-1 bg-muted/40 rounded-xl w-fit flex-wrap">
+        <div className="flex gap-1 p-1 bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-default)] rounded-[var(--admin-radius-control)] w-fit flex-wrap">
           {([
-            { key: 'pending', label: 'รอตรวจสอบ', count: pendingServers.length, icon: Clock, color: 'text-amber-500' },
-            { key: 'approved', label: 'อนุมัติแล้ว', count: approvedServers.length, icon: CheckCircle2, color: 'text-green-500' },
-            { key: 'rejected', label: 'ปฏิเสธ', count: rejectedServers.length, icon: XCircle, color: 'text-red-500' },
-            { key: 'analytics', label: '📊 สถิติ Discovery', count: undefined, icon: Flame, color: 'text-primary' },
+            { key: 'pending', label: 'รอตรวจสอบ', count: pendingServers.length, icon: Clock, color: 'text-[var(--admin-status-warning-text)]' },
+            { key: 'approved', label: 'อนุมัติแล้ว', count: approvedServers.length, icon: CheckCircle2, color: 'text-[var(--admin-status-success-text)]' },
+            { key: 'rejected', label: 'ปฏิเสธ', count: rejectedServers.length, icon: XCircle, color: 'text-[var(--admin-status-danger-text)]' },
+            { key: 'analytics', label: '📊 สถิติ Discovery', count: undefined, icon: Flame, color: 'text-[var(--admin-accent-primary)]' },
           ] as const).map(({ key, label, count, icon: Icon, color }) => (
             <button
               key={key}
               onClick={() => setActiveTab(key as any)}
               className={cn(
-                'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all',
+                'flex items-center gap-1.5 px-3 py-1.5 rounded-[calc(var(--admin-radius-control)-4px)] text-sm font-medium transition-all cursor-pointer',
                 activeTab === key
-                  ? 'bg-background shadow-sm text-foreground font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'bg-[var(--admin-surface-card)] shadow-sm text-[var(--admin-text-primary)] font-semibold'
+                  : 'text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]'
               )}
             >
               <Icon className={cn('h-3.5 w-3.5', activeTab === key ? color : '')} />
@@ -722,10 +764,10 @@ export function DiscordServersManagement() {
                 <span className={cn(
                   'text-xs px-1.5 py-0.5 rounded-full font-semibold',
                   activeTab === key
-                    ? key === 'pending' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400'
-                      : key === 'approved' ? 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400'
-                      : 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400'
-                    : 'bg-muted text-muted-foreground'
+                    ? key === 'pending' ? 'bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)]'
+                      : key === 'approved' ? 'bg-[var(--admin-status-success-bg)] text-[var(--admin-status-success-text)]'
+                      : 'bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger-text)]'
+                    : 'bg-[var(--admin-surface-card)] text-[var(--admin-text-muted)]'
                 )}>
                   {count}
                 </span>
@@ -737,22 +779,12 @@ export function DiscordServersManagement() {
         {/* Search & Category Filter Controls (Hide on Analytics tab) */}
         {activeTab !== 'analytics' && (
           <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-            <div className="relative flex-1 min-w-[240px]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
+            <div className="flex-1 min-w-[240px]">
+              <AdminSearch
                 placeholder="ค้นหาชื่อ, Guild ID, Owner, Owner ID..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 pr-8 rounded-xl h-9 text-xs"
+                onChange={setSearchQuery}
               />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
             </div>
 
             <div className="w-full sm:w-52">
@@ -772,7 +804,7 @@ export function DiscordServersManagement() {
                   setSearchQuery('');
                   setSelectedCategory('all');
                 }}
-                className="h-9 px-2 text-xs text-muted-foreground hover:text-foreground shrink-0"
+                className="h-9 px-2.5 text-xs text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)] shrink-0 rounded-[var(--admin-radius-control)]"
               >
                 ล้างตัวกรอง
               </Button>
@@ -787,90 +819,93 @@ export function DiscordServersManagement() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {loading ? (
-          <div className="col-span-full flex justify-center py-20">
-            <Loader2 className="w-10 h-10 animate-spin text-primary" />
+          <div className="col-span-full">
+            <AdminSkeletonCards count={6} />
           </div>
         ) : filteredServers.length === 0 ? (
-          <div className="col-span-full text-center py-16 text-muted-foreground space-y-2">
-            <p className="text-base font-medium">
-              {searchQuery || selectedCategory !== 'all'
-                ? 'ไม่พบเซิร์ฟเวอร์ที่ตรงกับคำค้นหาหรือตัวกรอง'
-                : activeTab === 'pending' ? 'ไม่มีเซิร์ฟเวอร์รอตรวจสอบ' : activeTab === 'approved' ? 'ยังไม่มีเซิร์ฟเวอร์ที่อนุมัติ' : 'ไม่มีเซิร์ฟเวอร์ที่ถูกปฏิเสธ'}
-            </p>
-            {(searchQuery || selectedCategory !== 'all') && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => { setSearchQuery(''); setSelectedCategory('all'); }}
-                className="text-xs rounded-xl"
-              >
-                ล้างคำค้นหา
-              </Button>
-            )}
+          <div className="col-span-full">
+            <AdminEmptyState
+              icon={LayoutList}
+              title={
+                searchQuery || selectedCategory !== 'all'
+                  ? 'ไม่พบเซิร์ฟเวอร์ที่ตรงกับคำค้นหาหรือตัวกรอง'
+                  : activeTab === 'pending' ? 'ไม่มีเซิร์ฟเวอร์รอตรวจสอบ' : activeTab === 'approved' ? 'ยังไม่มีเซิร์ฟเวอร์ที่อนุมัติ' : 'ไม่มีเซิร์ฟเวอร์ที่ถูกปฏิเสธ'
+              }
+              action={(searchQuery || selectedCategory !== 'all') ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => { setSearchQuery(''); setSelectedCategory('all'); }}
+                  className="h-9 rounded-[var(--admin-radius-control)]"
+                >
+                  ล้างคำค้นหา
+                </Button>
+              ) : undefined}
+            />
           </div>
         ) : (
           filteredServers.map((server) => (
-            <Card
+            <div
               key={server.id}
               className={cn(
-                'overflow-hidden border-2 border-latte/20 dark:border-coffee/20',
-                server.invite_status === 'expired' && 'border-red-500/40 dark:border-red-800/50',
+                'overflow-hidden rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] shadow-xs',
+                server.invite_status === 'expired' && 'border-[var(--admin-status-danger-border)]',
                 isRainbow(server.highlight_color) && 'rainbow-border-glow'
               )}
               style={highlightStyle(server.highlight_color)}
             >
               <SafeAdminServerBanner url={server.banner_url} alt={server.name} />
 
-              <CardContent className="p-4 -mt-10">
+              <div className="p-4 -mt-10">
                 <div className="flex justify-between items-end mb-3">
-                  <div className="w-16 h-16 rounded-2xl overflow-hidden border-4 border-white dark:border-coffee shadow-lg bg-white">
+                  <div className="w-16 h-16 rounded-[var(--admin-radius-card)] overflow-hidden border-4 border-[var(--admin-surface-card)] shadow-lg bg-[var(--admin-surface-card)]">
                     <SafeAdminServerIcon url={server.icon_url} name={server.name} />
                   </div>
                   <div className="flex flex-wrap gap-1 justify-end">
                     {server.invite_status === 'expired' && (
-                      <Badge variant="destructive" className="text-[10px] gap-0.5">
-                        <AlertTriangle className="h-2.5 w-2.5" />ลิงก์พัง
-                      </Badge>
+                      <AdminStatusBadge variant="danger" icon={<AlertTriangle className="w-3.5 h-3.5" />}>
+                        ลิงก์พัง
+                      </AdminStatusBadge>
                     )}
                     {server.invite_status === 'valid' && (
-                      <Badge className="bg-emerald-600/90 text-white text-[10px] gap-0.5">
-                        <Check className="h-2.5 w-2.5" />ลิงก์ปกติ
-                      </Badge>
+                      <AdminStatusBadge variant="success" icon={<Check className="w-3.5 h-3.5" />}>
+                        ลิงก์ปกติ
+                      </AdminStatusBadge>
                     )}
-                    {server.is_featured && <Badge className="bg-yellow-400 text-yellow-900 text-[10px]"><Star className="h-2.5 w-2.5 mr-0.5" />Featured</Badge>}
-                    {server.is_verified && <Badge className="bg-blue-500 text-white text-[10px]"><ShieldCheck className="h-2.5 w-2.5 mr-0.5" />Verified</Badge>}
-                    {server.is_partner && <Badge className="bg-purple-500 text-white text-[10px]"><Handshake className="h-2.5 w-2.5 mr-0.5" />Partner</Badge>}
+                    {server.is_featured && <Badge className="bg-yellow-400 text-yellow-900 text-xs rounded-[var(--admin-radius-badge)]"><Star className="h-3 w-3 mr-0.5" />Featured</Badge>}
+                    {server.is_verified && <Badge className="bg-blue-500 text-white text-xs rounded-[var(--admin-radius-badge)]"><ShieldCheck className="h-3 w-3 mr-0.5" />Verified</Badge>}
+                    {server.is_partner && <Badge className="bg-purple-500 text-white text-xs rounded-[var(--admin-radius-badge)]"><Handshake className="h-3 w-3 mr-0.5" />Partner</Badge>}
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
                   <h3
                     className={cn(
-                      "font-bold text-base truncate",
+                      "font-bold text-base truncate text-[var(--admin-text-primary)]",
                       getNameHighlightClass(server.highlight_color)
                     )}
                     style={getNameHighlightStyle(server.highlight_color)}
                   >
                     {server.name}
                   </h3>
-                  <p className="text-xs text-muted-foreground line-clamp-2 min-h-[2rem]">
+                  <p className="text-xs text-[var(--admin-text-muted)] line-clamp-2 min-h-[2rem]">
                     {server.description || 'ไม่มีคำอธิบาย'}
                   </p>
                   {server.category_id && (
-                    <Badge variant="outline" className="text-[10px]">{getCategoryName(server.category_id)}</Badge>
+                    <Badge variant="outline" className="text-xs rounded-[var(--admin-radius-badge)]">{getCategoryName(server.category_id)}</Badge>
                   )}
 
                   {/* Server & Owner Details */}
-                  <div className="text-xs text-muted-foreground space-y-0.5 pt-1">
+                  <div className="text-xs text-[var(--admin-text-muted)] space-y-0.5 pt-1">
                     <div>
-                      เจ้าของ: <span className="font-medium text-foreground">{getOwnerName(server.owner_id)}</span>
+                      เจ้าของ: <span className="font-medium text-[var(--admin-text-primary)]">{getOwnerName(server.owner_id)}</span>
                     </div>
-                    <div className="flex flex-wrap gap-x-3 text-[10px] font-mono text-muted-foreground/80">
-                      <span>Guild ID: <span className="text-foreground">{server.discord_id || '-'}</span></span>
-                      <span>Owner ID: <span className="text-foreground">{server.owner_id || '-'}</span></span>
+                    <div className="flex flex-wrap gap-x-3 text-xs font-mono text-[var(--admin-text-muted)]">
+                      <span>Guild ID: <span className="text-[var(--admin-text-primary)]">{server.discord_id || '-'}</span></span>
+                      <span>Owner ID: <span className="text-[var(--admin-text-primary)]">{server.owner_id || '-'}</span></span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-muted-foreground py-1.5 border-y border-latte/10 dark:border-coffee/10">
+                  <div className="flex items-center gap-3 text-xs text-[var(--admin-text-muted)] py-1.5 border-y border-[var(--admin-border-subtle)]">
                     <span className="flex items-center gap-1"><Users className="w-3 h-3" />{(server.member_count || 0).toLocaleString()}</span>
                     <span className="flex items-center gap-1"><MousePointerClick className="w-3 h-3" />{(server.click_count || 0).toLocaleString()}</span>
                     {server.highlight_color && (
@@ -886,18 +921,18 @@ export function DiscordServersManagement() {
                       <>
                         <Button
                           size="sm"
-                          className="flex-1 bg-success hover:bg-success/90 text-success-foreground text-xs h-7"
+                          className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 rounded-[var(--admin-radius-control)]"
                           onClick={() => setConfirmTarget({ server, status: 'approved' })}
                         >
-                          <Check className="w-3 h-3 mr-1" />อนุมัติ
+                          <Check className="w-3.5 h-3.5 mr-1" />อนุมัติ
                         </Button>
                         <Button
                           size="sm"
                           variant="destructive"
-                          className="flex-1 text-xs h-7"
+                          className="flex-1 text-xs h-8 rounded-[var(--admin-radius-control)]"
                           onClick={() => { setRejectReason(''); setConfirmTarget({ server, status: 'rejected' }); }}
                         >
-                          <X className="w-3 h-3 mr-1" />ปฏิเสธ
+                          <X className="w-3.5 h-3.5 mr-1" />ปฏิเสธ
                         </Button>
                       </>
                     )}
@@ -906,20 +941,20 @@ export function DiscordServersManagement() {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="flex-1 text-xs h-7 text-warning border-warning/30 hover:bg-warning/10"
+                        className="flex-1 text-xs h-8 rounded-[var(--admin-radius-control)] text-[var(--admin-status-warning-text)] border-[var(--admin-status-warning-border)] hover:bg-[var(--admin-status-warning-bg)]"
                         onClick={() => { setRejectReason(''); setConfirmTarget({ server, status: 'rejected' }); }}
                       >
-                        <XCircle className="w-3 h-3 mr-1" />ถอนการอนุมัติ
+                        <XCircle className="w-3.5 h-3.5 mr-1" />ถอนการอนุมัติ
                       </Button>
                     )}
                     {/* Rejected: allow re-approving */}
                     {server.status === 'rejected' && (
                       <Button
                         size="sm"
-                        className="flex-1 bg-success hover:bg-success/90 text-success-foreground text-xs h-7"
+                        className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 rounded-[var(--admin-radius-control)]"
                         onClick={() => setConfirmTarget({ server, status: 'approved' })}
                       >
-                        <Check className="w-3 h-3 mr-1" />อนุมัติใหม่
+                        <Check className="w-3.5 h-3.5 mr-1" />อนุมัติใหม่
                       </Button>
                     )}
                     <DropdownMenu
@@ -950,8 +985,8 @@ export function DiscordServersManagement() {
                     />
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           ))
         )}
       </div>
@@ -1100,60 +1135,17 @@ export function DiscordServersManagement() {
         </DialogContent>
       </Dialog>
 
-      {/* ── Confirm Status Dialog ── */}
-      <Dialog open={!!confirmTarget} onOpenChange={(o) => !o && setConfirmTarget(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className={cn(
-              'flex items-center gap-2',
-              confirmTarget?.status === 'approved' ? 'text-success' : 'text-destructive'
-            )}>
-              {confirmTarget?.status === 'approved'
-                ? <><CheckCircle2 className="h-5 w-5" /> ยืนยันการอนุมัติ</>
-                : <><XCircle className="h-5 w-5" /> ยืนยันการปฏิเสธ</>
-              }
-            </DialogTitle>
-            <DialogDescription className="pt-1">
-              {confirmTarget?.status === 'approved'
-                ? <>อนุมัติเซิร์ฟเวอร์ <strong className="text-foreground">{confirmTarget?.server.name}</strong> ให้แสดงในหน้าสาธารณะ?</>
-                : <>ปฏิเสธเซิร์ฟเวอร์ <strong className="text-foreground">{confirmTarget?.server.name}</strong>? เซิร์ฟเวอร์จะไม่แสดงในหน้าสาธารณะ</>
-              }
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setConfirmTarget(null)} disabled={confirmLoading}>
-              ยกเลิก
-            </Button>
-            <Button
-              onClick={handleConfirmStatus}
-              disabled={confirmLoading}
-              className={confirmTarget?.status === 'approved' ? 'bg-success hover:bg-success/90 text-success-foreground' : ''}
-              variant={confirmTarget?.status === 'rejected' ? 'destructive' : 'default'}
-            >
-              {confirmLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {confirmTarget?.status === 'approved' ? 'อนุมัติ' : 'ปฏิเสธ'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              <Trash2 className="h-5 w-5" /> ยืนยันการลบ
-            </DialogTitle>
-            <DialogDescription>
-              คุณต้องการลบเซิร์ฟเวอร์ <strong>{deleteTarget?.name}</strong> ใช่หรือไม่? การลบไม่สามารถย้อนกลับได้
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={isDeleting}>ยกเลิก</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={isDeleting}>
-              {isDeleting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />} ยืนยันการลบ
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AdminConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="ยืนยันการลบ"
+        description={`คุณต้องการลบเซิร์ฟเวอร์ "${deleteTarget?.name ?? ''}" ใช่หรือไม่? การลบไม่สามารถย้อนกลับได้`}
+        confirmLabel="ยืนยันการลบ"
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        loading={isDeleting}
+        onConfirm={handleDelete}
+      />
 
       {/* ── Carousel Manager Dialog ── */}
       <Dialog open={isCarouselOpen} onOpenChange={(o) => !o && setIsCarouselOpen(false)}>
@@ -1266,7 +1258,7 @@ export function DiscordServersManagement() {
                           <Trophy className="w-3.5 h-3.5 text-yellow-500" />
                           <span>อันดับที่จะได้ขึ้น Carousel ({topList.length}/{limitCount} เซิร์ฟเวอร์)</span>
                         </p>
-                        <Badge variant="outline" className="text-[10px] bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/30">
+                        <Badge variant="outline" className="text-xs bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/30">
                           Active ใน {windowDays} วัน
                         </Badge>
                       </div>
@@ -1316,18 +1308,18 @@ export function DiscordServersManagement() {
                                   {s.is_verified && <ShieldCheck className="w-3.5 h-3.5 text-blue-500 shrink-0" />}
                                   {s.is_partner && <Handshake className="w-3.5 h-3.5 text-purple-500 shrink-0" />}
                                 </div>
-                                <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5 flex-wrap">
-                                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-semibold border shadow-xs', s.trending_badge?.color)}>
+                                <div className="flex items-center gap-2 text-xs text-[var(--admin-text-muted)] mt-0.5 flex-wrap">
+                                  <span className={cn('px-1.5 py-0.5 rounded text-xs font-semibold border shadow-xs', s.trending_badge?.color)}>
                                     {s.trending_badge?.text || `🔥 ดัน ${s.bump_count || 1} ครั้ง`}
                                   </span>
                                   <span>•</span>
                                   <span>ดัน {getTimeSince(s.bumped_at)}</span>
                                   <span>•</span>
-                                  <span className="text-green-600 dark:text-green-400">เหลือ {getRemainingTime(s.bumped_at, windowDays)}</span>
+                                  <span className="text-[var(--admin-status-success-text)]">เหลือ {getRemainingTime(s.bumped_at, windowDays)}</span>
                                 </div>
                               </div>
 
-                              <Badge className="bg-green-500 text-white text-[10px] shrink-0">
+                              <Badge className="bg-emerald-600 text-white text-xs shrink-0 rounded-[var(--admin-radius-badge)]">
                                 แสดงบน Carousel
                               </Badge>
                             </div>
@@ -1348,7 +1340,7 @@ export function DiscordServersManagement() {
                               <span className="font-mono text-muted-foreground w-6 text-center shrink-0">#{limitCount + idx + 1}</span>
                               <span className="flex-1 font-medium truncate">{s.name}</span>
                               <span className="text-muted-foreground shrink-0">ดัน {s.bump_count || 1} ครั้ง</span>
-                              <Badge variant="outline" className="text-[10px] text-muted-foreground shrink-0">รออันดับ</Badge>
+                              <Badge variant="outline" className="text-xs text-muted-foreground shrink-0">รออันดับ</Badge>
                             </div>
                           ))}
                         </div>
@@ -1365,7 +1357,7 @@ export function DiscordServersManagement() {
                           {inactiveList.slice(0, 10).map((s) => (
                             <div key={s.id} className="flex items-center justify-between p-1.5 rounded-md text-xs text-muted-foreground hover:bg-muted/20">
                               <span className="truncate flex-1">{s.name}</span>
-                              <span className="text-[10px] shrink-0 text-red-500/70">
+                              <span className="text-xs shrink-0 text-red-500/70">
                                 {s.bumped_at ? `ดันล่าสุด ${getTimeSince(s.bumped_at)}` : 'ยังไม่เคยดัน'}
                               </span>
                             </div>
@@ -1409,9 +1401,9 @@ export function DiscordServersManagement() {
                         )}
                         <span className="flex-1 text-sm font-medium truncate">{s.name}</span>
                         <div className="flex gap-1 shrink-0">
-                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => moveCarouselItem(i, -1)} disabled={i === 0}>▲</Button>
-                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => moveCarouselItem(i, 1)} disabled={i === carouselOrder.length - 1}>▼</Button>
-                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-destructive hover:bg-destructive/10" onClick={() => removeFromCarousel(s.id)}>
+                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0 rounded-[var(--admin-radius-control)]" onClick={() => moveCarouselItem(i, -1)} disabled={i === 0}>▲</Button>
+                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0 rounded-[var(--admin-radius-control)]" onClick={() => moveCarouselItem(i, 1)} disabled={i === carouselOrder.length - 1}>▼</Button>
+                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0 rounded-[var(--admin-radius-control)] text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)]" onClick={() => removeFromCarousel(s.id)}>
                             <X className="h-3.5 w-3.5" />
                           </Button>
                         </div>
@@ -1504,7 +1496,7 @@ export function DiscordServersManagement() {
 
       {/* ── Batch Scan Invites Dialog ── */}
       <Dialog open={isScanOpen} onOpenChange={(open) => { if (!isScanning) setIsScanOpen(open); }}>
-        <DialogContent className="max-w-lg rounded-2xl">
+        <DialogContent className="max-w-lg rounded-[var(--admin-radius-modal)]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Search className="h-5 w-5 text-primary" />
@@ -1565,7 +1557,7 @@ export function DiscordServersManagement() {
                       {scanSummary.expiredList.map((exp) => (
                         <div key={exp.id} className="flex items-center justify-between text-xs p-2 rounded-lg bg-destructive/5 border border-destructive/20">
                           <span className="font-medium truncate max-w-[200px]">{exp.name}</span>
-                          <Badge variant="destructive" className="text-[10px] shrink-0">ลิงก์หมดอายุ</Badge>
+                          <Badge variant="destructive" className="text-xs shrink-0">ลิงก์หมดอายุ</Badge>
                         </div>
                       ))}
                     </div>
@@ -1607,7 +1599,7 @@ export function DiscordServersManagement() {
 
       {/* ── Confirm Status Dialog (Approve / Reject with Reason) ── */}
       <Dialog open={!!confirmTarget} onOpenChange={(open) => { if (!open && !confirmLoading) { setConfirmTarget(null); setRejectReason(''); } }}>
-        <DialogContent className="max-w-md rounded-2xl bg-card border-latte/40 dark:border-[#2A221E]">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-section)] border-[var(--admin-border-default)]">
           <DialogHeader>
             <DialogTitle className={cn(
               "flex items-center gap-2 text-base font-bold",

@@ -5,7 +5,6 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   Dialog,
   DialogContent,
@@ -25,7 +24,23 @@ import {
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { getEdgeFunctionErrorMessage } from '@/lib/edge-error';
 import { cn, formatNumber } from '@/lib/utils';
+import {
+  AdminPageSection,
+  AdminToolbar,
+  AdminSearch,
+  AdminDataTable,
+  AdminTable,
+  AdminTableHeader,
+  AdminTableBody,
+  AdminTableRow,
+  AdminTableHead,
+  AdminTableCell,
+  AdminStatusBadge,
+  AdminConfirmDialog,
+  AdminEmptyState,
+} from '@/components/admin/ui';
 import {
   Target,
   Plus,
@@ -1487,10 +1502,10 @@ export function DailyQuestsManagement() {
 
       setSendDialogOpen(false);
       await fetchSetForDate(selectedDate);
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         title: 'เกิดข้อผิดพลาดในการส่งประกาศ',
-        description: err.message || 'ไม่สามารถส่งข้อความได้',
+        description: await getEdgeFunctionErrorMessage(err, 'ไม่สามารถส่งข้อความได้'),
         variant: 'destructive',
       });
     } finally {
@@ -1501,61 +1516,57 @@ export function DailyQuestsManagement() {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-amber-500/10 via-rose-500/10 to-orange-500/10 p-6 rounded-2xl border border-amber-500/20">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-amber-500 text-white rounded-xl shadow-md">
-              <Target className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                ระบบเควสประจำวัน (Daily Quests)
-                <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/30 text-xs font-semibold">
-                  Beta Testing
-                </Badge>
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                จัดการคลังเควส ภารกิจประจำวัน และสถิติความสำเร็จของผู้ใช้
-              </p>
-            </div>
-          </div>
-        </div>
+      <div className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] p-5 sm:p-6 shadow-sm">
+        <AdminToolbar
+          title={
+            <span className="flex items-center gap-2.5 flex-wrap">
+              <span className="p-2 bg-[var(--admin-accent-primary)] text-white rounded-[var(--admin-radius-control)] shadow-sm">
+                <Target className="w-5 h-5" />
+              </span>
+              <span>ระบบเควสประจำวัน (Daily Quests)</span>
+              <AdminStatusBadge variant="warning">Beta Testing</AdminStatusBadge>
+            </span>
+          }
+          actions={
+            <div className="flex items-center gap-3 flex-wrap">
+              <div className="bg-[var(--admin-surface-card)] px-4 py-2 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] shadow-xs flex items-center gap-3">
+                <div className="w-8 h-8 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-info-bg)] text-[var(--admin-status-info-text)] flex items-center justify-center font-bold text-sm">
+                  {templates.length}
+                </div>
+                <div>
+                  <p className="text-xs text-[var(--admin-text-muted)] font-medium">คลังเควสทั้งหมด</p>
+                  <p className="text-sm font-semibold text-[var(--admin-text-primary)]">{templates.filter((t) => t.active).length} เปิดใช้งาน</p>
+                </div>
+              </div>
 
-        {/* Quick Stats Badges */}
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="bg-card px-4 py-2.5 rounded-xl border shadow-sm flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-sm">
-              {templates.length}
+              <div className="bg-[var(--admin-surface-card)] px-4 py-2 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] shadow-xs flex items-center gap-3">
+                <div className="w-8 h-8 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger-text)] flex items-center justify-center font-bold text-sm">
+                  🍓
+                </div>
+                <div>
+                  <p className="text-xs text-[var(--admin-text-muted)] font-medium">โบนัสรายวัน</p>
+                  <p className="text-sm font-semibold text-[var(--admin-text-primary)]">+50 แต้ม (ครบ 3 เควส)</p>
+                </div>
+              </div>
             </div>
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">คลังเควสทั้งหมด</p>
-              <p className="text-sm font-semibold">{templates.filter((t) => t.active).length} เปิดใช้งาน</p>
-            </div>
-          </div>
-
-          <div className="bg-card px-4 py-2.5 rounded-xl border shadow-sm flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold text-sm">
-              🍓
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">โบนัสรายวัน</p>
-              <p className="text-sm font-semibold">+50 แต้ม (ครบ 3 เควส)</p>
-            </div>
-          </div>
-        </div>
+          }
+        />
+        <p className="text-xs text-[var(--admin-text-muted)] mt-1.5">
+          จัดการคลังเควส ภารกิจประจำวัน และสถิติความสำเร็จของผู้ใช้
+        </p>
       </div>
 
       {/* Master Quest System Status Control Banner */}
       <div className={cn(
-        "p-4 rounded-2xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm",
+        "p-4 rounded-[var(--admin-radius-section)] border transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm",
         isQuestSystemActive
-          ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-950 dark:text-emerald-200"
-          : "bg-rose-500/10 border-rose-500/30 text-rose-950 dark:text-rose-200"
+          ? "bg-[var(--admin-status-success-bg)] border-[var(--admin-status-success-border)] text-[var(--admin-text-primary)]"
+          : "bg-[var(--admin-status-danger-bg)] border-[var(--admin-status-danger-border)] text-[var(--admin-text-primary)]"
       )}>
         <div className="flex items-start gap-3">
           <div className={cn(
-            "w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm",
-            isQuestSystemActive ? "bg-emerald-500 text-white" : "bg-rose-500 text-white"
+            "w-10 h-10 rounded-[var(--admin-radius-control)] flex items-center justify-center shrink-0 shadow-sm text-white",
+            isQuestSystemActive ? "bg-[var(--admin-status-success-text)]" : "bg-[var(--admin-status-danger-text)]"
           )}>
             {isQuestSystemActive ? <Sparkles className="w-5 h-5" /> : <Power className="w-5 h-5" />}
           </div>
@@ -1564,16 +1575,11 @@ export function DailyQuestsManagement() {
               <span className="font-bold text-sm">
                 {isQuestSystemActive ? 'ระบบเควสเปิดทำงานตามปกติ (Active)' : 'พักระบบเควสชั่วคราว (Paused)'}
               </span>
-              <Badge variant="outline" className={cn(
-                "text-[10px] font-semibold px-2 py-0.5",
-                isQuestSystemActive
-                  ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40"
-                  : "bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40"
-              )}>
+              <AdminStatusBadge variant={isQuestSystemActive ? 'success' : 'danger'}>
                 {isQuestSystemActive ? '🟢 Live on Discord' : '⏸️ บอทพักการนับ ส่ง และเก็บ'}
-              </Badge>
+              </AdminStatusBadge>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-[var(--admin-text-muted)]">
               {isQuestSystemActive
                 ? 'บอทเปิดรับความคืบหน้าเควสแบบเรียลไทม์ ส่งการ์ดตามรอบ และแจกรางวัลเมื่อสำเร็จ'
                 : `บอทหยุดนับเควส งดส่งการ์ดประกาศ และระงับการแจ้งเตือนทั้งหมด ("${questPausedMessage}")`}
@@ -1590,13 +1596,13 @@ export function DailyQuestsManagement() {
                 setPauseModalMsgInput(questPausedMessage);
                 setPauseConfigDialogOpen(true);
               }}
-              className="h-8 px-2.5 text-xs gap-1 border-rose-500/30 hover:bg-rose-500/10 text-rose-700 dark:text-rose-300"
+              className="h-8 px-2.5 text-xs gap-1 rounded-[var(--admin-radius-control)] border-[var(--admin-status-danger-border)] hover:bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger-text)]"
             >
               <Edit2 className="w-3.5 h-3.5" /> แก้ไขข้อความแจ้งเตือน
             </Button>
           )}
 
-          <div className="flex items-center gap-2.5 bg-background/90 px-3 py-1.5 rounded-xl border shadow-xs">
+          <div className="flex items-center gap-2.5 bg-[var(--admin-surface-card)] px-3 py-1.5 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)] shadow-xs">
             <span className="text-xs font-semibold">
               {isQuestSystemActive ? 'เปิดใช้งาน' : 'พักระบบ'}
             </span>
@@ -1616,14 +1622,14 @@ export function DailyQuestsManagement() {
 
       {/* Main Tabs Navigation */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full space-y-6">
-        <TabsList className="grid grid-cols-3 max-w-md bg-muted/60 p-1 rounded-xl">
-          <TabsTrigger value="templates" className="rounded-lg gap-2 text-xs md:text-sm">
+        <TabsList className="grid grid-cols-3 max-w-md bg-[var(--admin-surface-subtle)] p-1 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)]">
+          <TabsTrigger value="templates" className="rounded-[var(--admin-radius-control)] gap-2 text-xs md:text-sm">
             <Target className="w-4 h-4 shrink-0" /> คลังเควส
           </TabsTrigger>
-          <TabsTrigger value="sets" className="rounded-lg gap-2 text-xs md:text-sm">
+          <TabsTrigger value="sets" className="rounded-[var(--admin-radius-control)] gap-2 text-xs md:text-sm">
             <Calendar className="w-4 h-4 shrink-0" /> เควสประจำวัน
           </TabsTrigger>
-          <TabsTrigger value="analytics" className="rounded-lg gap-2 text-xs md:text-sm">
+          <TabsTrigger value="analytics" className="rounded-[var(--admin-radius-control)] gap-2 text-xs md:text-sm">
             <Award className="w-4 h-4 shrink-0" /> สถิติ & บันทึก
           </TabsTrigger>
         </TabsList>
@@ -1632,13 +1638,13 @@ export function DailyQuestsManagement() {
             TAB 1: TEMPLATE CRUD
         ───────────────────────────────────────────────────────────── */}
         <TabsContent value="templates" className="space-y-4">
-          {/* Top Control Bar: Fast Category Chips + Quick Search + Action Buttons */}
-          <div className="bg-card p-3.5 rounded-2xl border shadow-sm space-y-3">
+          {/* Top Control Bar */}
+          <div className="bg-[var(--admin-surface-card)] p-4 rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] shadow-sm space-y-3">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              {/* One-Click Category Filter Pills (No Dropdown needed!) */}
+              {/* One-Click Category Filter Pills */}
               <div className="flex items-center gap-1.5 flex-wrap">
                 {[
-                  { id: 'all', label: 'ทั้งหมด', icon: Target, count: categoryCounts.all, color: 'text-foreground' },
+                  { id: 'all', label: 'ทั้งหมด', icon: Target, count: categoryCounts.all, color: 'text-[var(--admin-text-primary)]' },
                   { id: 'chat', label: 'แชท', icon: MessageSquare, count: categoryCounts.chat, color: 'text-blue-500' },
                   { id: 'voice', label: 'ห้องเสียง', icon: Mic, count: categoryCounts.voice, color: 'text-emerald-500' },
                   { id: 'community', label: 'ชุมชน', icon: Users, count: categoryCounts.community, color: 'text-purple-500' },
@@ -1652,17 +1658,17 @@ export function DailyQuestsManagement() {
                       type="button"
                       onClick={() => setCategoryFilter(item.id)}
                       className={cn(
-                        "h-8 px-2.5 rounded-xl border text-xs font-medium transition-all flex items-center gap-1.5",
+                        "h-8 px-2.5 rounded-[var(--admin-radius-control)] border text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
                         isActive
-                          ? "bg-amber-500/15 border-amber-500/50 text-foreground font-bold shadow-sm ring-1 ring-amber-500/40"
-                          : "bg-background/80 hover:bg-muted/70 text-muted-foreground border-border/70"
+                          ? "bg-[var(--admin-accent-primary)]/15 border-[var(--admin-accent-primary)] text-[var(--admin-text-primary)] font-bold shadow-sm"
+                          : "bg-[var(--admin-surface-subtle)] hover:bg-[var(--admin-surface-hover)] text-[var(--admin-text-muted)] border-[var(--admin-border-default)]"
                       )}
                     >
                       <Icon className={cn("w-3.5 h-3.5", item.color)} />
                       <span>{item.label}</span>
                       <span className={cn(
-                        "text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold",
-                        isActive ? "bg-amber-500 text-stone-950" : "bg-muted text-muted-foreground"
+                        "text-xs px-1.5 py-0.2 rounded-full font-mono font-bold",
+                        isActive ? "bg-[var(--admin-accent-primary)] text-white" : "bg-[var(--admin-surface-card)] text-[var(--admin-text-muted)]"
                       )}>
                         {item.count}
                       </span>
@@ -1673,40 +1679,29 @@ export function DailyQuestsManagement() {
 
               {/* Action Buttons: Refresh + Create */}
               <div className="flex items-center gap-2 shrink-0">
-                <Button onClick={fetchTemplates} variant="outline" size="sm" className="h-8 px-2.5 text-xs rounded-xl" disabled={loading}>
+                <Button onClick={fetchTemplates} variant="outline" size="sm" className="h-9 px-3 text-xs rounded-[var(--admin-radius-control)]" disabled={loading}>
                   <RefreshCw className={cn('w-3.5 h-3.5 mr-1.5', loading && 'animate-spin')} />
                   รีเฟรช
                 </Button>
-                <Button onClick={handleOpenCreate} size="sm" className="h-8 px-3 text-xs rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-medium shadow-sm">
+                <Button onClick={handleOpenCreate} size="sm" className="h-9 px-3.5 text-xs rounded-[var(--admin-radius-control)] font-medium shadow-sm">
                   <Plus className="w-3.5 h-3.5 mr-1.5" />
                   เพิ่มเควสใหม่
                 </Button>
               </div>
             </div>
 
-            {/* Sub-bar: Search Input with Quick Clear + Quick Status Chips */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-2 border-t border-border/50">
-              <div className="relative w-full sm:w-80">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-muted-foreground" />
-                <Input
-                  placeholder="ค้นหาชื่อ, คำอธิบาย หรือ Code..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 pr-8 h-8 text-xs rounded-xl"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-2 text-muted-foreground hover:text-foreground"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+            {/* Sub-bar: Search Input + Quick Status Chips */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-2.5 border-t border-[var(--admin-border-subtle)]">
+              <AdminSearch
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder="ค้นหาชื่อ, คำอธิบาย หรือ Code..."
+                className="w-full sm:w-80"
+              />
 
-              {/* Status Filter Pills (No dropdown!) */}
+              {/* Status Filter Pills */}
               <div className="flex items-center gap-1 w-full sm:w-auto justify-end text-xs">
-                <span className="text-[11px] text-muted-foreground mr-1">สถานะ:</span>
+                <span className="text-xs text-[var(--admin-text-muted)] mr-1">สถานะ:</span>
                 {[
                   { id: 'all', label: 'ทั้งหมด' },
                   { id: 'active', label: 'เปิดใช้' },
@@ -1717,10 +1712,10 @@ export function DailyQuestsManagement() {
                     type="button"
                     onClick={() => setStatusFilter(st.id)}
                     className={cn(
-                      "px-2.5 py-1 rounded-lg text-xs font-medium transition-all",
+                      "h-8 px-2.5 rounded-[var(--admin-radius-control)] text-xs font-medium transition-all cursor-pointer",
                       statusFilter === st.id
-                        ? "bg-foreground/10 text-foreground font-bold shadow-xs"
-                        : "text-muted-foreground hover:bg-muted/60"
+                        ? "bg-[var(--admin-surface-subtle)] text-[var(--admin-text-primary)] font-bold border border-[var(--admin-border-default)]"
+                        : "text-[var(--admin-text-muted)] hover:bg-[var(--admin-surface-hover)]"
                     )}
                   >
                     {st.label}
@@ -1730,24 +1725,21 @@ export function DailyQuestsManagement() {
             </div>
           </div>
 
-          {/* Master-Detail Split Grid (Zero Page Scroll) */}
+          {/* Master-Detail Split Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             {/* ──── LEFT PANEL (5 cols): Compact Quest List ──── */}
             <div className="lg:col-span-5 space-y-2">
-              <div className="flex items-center justify-between px-1 text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">
+              <div className="flex items-center justify-between px-1 text-xs text-[var(--admin-text-muted)]">
+                <span className="font-semibold text-[var(--admin-text-primary)]">
                   รายการเควส ({filteredTemplates.length})
                 </span>
-                <span className="text-[11px]">คลิกเพื่อดูและจัดการ</span>
+                <span className="text-xs">คลิกเพื่อดูและจัดการ</span>
               </div>
 
               {/* Scrollable Quest Cards Container */}
               <div className="space-y-2 max-h-[640px] overflow-y-auto pr-1 [scrollbar-width:thin]">
                 {filteredTemplates.length === 0 ? (
-                  <div className="p-8 text-center bg-card rounded-2xl border text-muted-foreground text-xs space-y-2">
-                    <Target className="w-8 h-8 mx-auto text-muted-foreground/40" />
-                    <p>ไม่พบเควสที่ตรงกับเงื่อนไขการค้นหา</p>
-                  </div>
+                  <AdminEmptyState icon={Target} title="ไม่พบเควสที่ตรงกับเงื่อนไขการค้นหา" />
                 ) : (
                   filteredTemplates.map((t) => {
                     const isSelected = activeSelectedTemplate?.id === t.id;
@@ -1761,26 +1753,26 @@ export function DailyQuestsManagement() {
                         key={t.id}
                         onClick={() => setSelectedTemplateId(t.id)}
                         className={cn(
-                          "p-3 rounded-2xl border text-left cursor-pointer transition-all space-y-2 relative group",
+                          "p-3 rounded-[var(--admin-radius-card)] border text-left cursor-pointer transition-all space-y-2 relative group",
                           isSelected
-                            ? "bg-amber-500/10 border-amber-500/60 shadow-sm ring-1 ring-amber-500/40"
-                            : "bg-card border-border/70 hover:border-amber-500/40 hover:bg-muted/30"
+                            ? "bg-[var(--admin-accent-primary)]/10 border-[var(--admin-accent-primary)] shadow-sm"
+                            : "bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] hover:border-[var(--admin-accent-primary)]/40 hover:bg-[var(--admin-surface-hover)]"
                         )}
                       >
                         {/* Header Row: Category Badge + Code + Quick Active Switch */}
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <Badge variant="outline" className={cn("text-[10px] font-semibold py-0 px-1.5 gap-1 shrink-0", cat.badgeColor)}>
-                              <CatIcon className="w-2.5 h-2.5" />
+                            <Badge variant="outline" className={cn("text-xs font-semibold py-0 px-2 gap-1 shrink-0", cat.badgeColor)}>
+                              <CatIcon className="w-3 h-3" />
                               {cat.label}
                             </Badge>
-                            <span className="text-[11px] font-mono text-muted-foreground truncate max-w-[120px]">
+                            <span className="text-xs font-mono text-[var(--admin-text-muted)] truncate max-w-[120px]">
                               {t.code}
                             </span>
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                            <span className={cn("w-2 h-2 rounded-full", t.active ? "bg-emerald-500" : "bg-muted-foreground/40")} />
+                            <span className={cn("w-2 h-2 rounded-full", t.active ? "bg-emerald-500" : "bg-[var(--admin-text-muted)]/40")} />
                             <Switch
                               checked={t.active}
                               onCheckedChange={() => handleToggleActive(t)}
@@ -1792,28 +1784,28 @@ export function DailyQuestsManagement() {
 
                         {/* Title & Description */}
                         <div>
-                          <h4 className="text-sm font-bold text-foreground line-clamp-1 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                          <h4 className="text-sm font-bold text-[var(--admin-text-primary)] line-clamp-1 group-hover:text-[var(--admin-accent-primary)] transition-colors">
                             {t.title}
                           </h4>
-                          <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                          <p className="text-xs text-[var(--admin-text-muted)] line-clamp-1 mt-0.5">
                             {t.description}
                           </p>
                         </div>
 
                         {/* Footer Badges: Target, Rewards, Trigger Info */}
-                        <div className="flex items-center justify-between text-[11px] pt-1 border-t border-border/50">
-                          <span className="text-muted-foreground font-medium">
-                            เป้าหมาย: <strong className="text-foreground">{t.target_count}</strong> {t.trigger_type === 'voice_duration' ? 'นาที' : 'ครั้ง'}
+                        <div className="flex items-center justify-between text-xs pt-1.5 border-t border-[var(--admin-border-subtle)]">
+                          <span className="text-[var(--admin-text-muted)] font-medium">
+                            เป้าหมาย: <strong className="text-[var(--admin-text-primary)]">{t.target_count}</strong> {t.trigger_type === 'voice_duration' ? 'นาที' : 'ครั้ง'}
                           </span>
 
                           <div className="flex items-center gap-1.5">
                             {rPts > 0 && (
-                              <Badge className="bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-[10px] py-0 px-1.5 font-bold">
+                              <Badge className="bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger-text)] border border-[var(--admin-status-danger-border)] text-xs py-0 px-1.5 font-bold">
                                 🍓 +{rPts}
                               </Badge>
                             )}
                             {rRole && (
-                              <Badge variant="outline" className="bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30 text-[10px] py-0 px-1.5 font-mono">
+                              <Badge variant="outline" className="bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30 text-xs py-0 px-1.5 font-mono">
                                 🎖️ ยศ
                               </Badge>
                             )}
@@ -1829,7 +1821,7 @@ export function DailyQuestsManagement() {
             {/* ──── RIGHT PANEL (7 cols): Master Detail & Live Action Hub ──── */}
             <div className="lg:col-span-7 sticky top-4">
               {activeSelectedTemplate ? (
-                <Card className="rounded-2xl border-2 border-border/80 shadow-md overflow-hidden bg-card">
+                <Card className="rounded-[var(--admin-radius-section)] border border-[var(--admin-border-default)] shadow-md overflow-hidden bg-[var(--admin-surface-card)]">
                   {/* Color Accent Bar */}
                   <div className={cn(
                     'h-1.5 w-full',
@@ -1847,7 +1839,7 @@ export function DailyQuestsManagement() {
                           {React.createElement((CATEGORY_MAP[activeSelectedTemplate.category] || CATEGORY_MAP.chat).icon, { className: 'w-3.5 h-3.5' })}
                           {(CATEGORY_MAP[activeSelectedTemplate.category] || CATEGORY_MAP.chat).label}
                         </Badge>
-                        <span className="text-xs font-mono text-muted-foreground">
+                        <span className="text-xs font-mono text-[var(--admin-text-muted)]">
                           {activeSelectedTemplate.code}
                         </span>
                       </div>
@@ -1858,16 +1850,16 @@ export function DailyQuestsManagement() {
                           variant="outline"
                           size="sm"
                           onClick={() => handleDuplicateTemplate(activeSelectedTemplate)}
-                          className="h-8 px-2.5 text-xs rounded-xl hover:bg-muted font-medium gap-1.5"
+                          className="h-8 px-2.5 text-xs rounded-[var(--admin-radius-control)] font-medium gap-1.5"
                           title="ทำซ้ำเควสนี้เพื่อสร้างเควสใหม่คล้ายกัน"
                         >
-                          <Copy className="w-3.5 h-3.5 text-blue-500" /> ทำซ้ำ
+                          <Copy className="w-3.5 h-3.5 text-[var(--admin-status-info-text)]" /> ทำซ้ำ
                         </Button>
 
                         <Button
                           size="sm"
                           onClick={() => handleOpenEdit(activeSelectedTemplate)}
-                          className="h-8 px-3 text-xs rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-medium shadow-sm gap-1.5"
+                          className="h-8 px-3 text-xs rounded-[var(--admin-radius-control)] font-medium shadow-sm gap-1.5"
                           title="แก้ไขรายละเอียดเควสนี้"
                         >
                           <Edit2 className="w-3.5 h-3.5" /> แก้ไขเควส
@@ -1880,7 +1872,7 @@ export function DailyQuestsManagement() {
                             setDeletingTemplate(activeSelectedTemplate);
                             setDeleteConfirmOpen(true);
                           }}
-                          className="h-8 w-8 text-destructive hover:bg-destructive/10 rounded-xl"
+                          className="h-8 w-8 text-[var(--admin-status-danger-text)] hover:bg-[var(--admin-status-danger-bg)] rounded-[var(--admin-radius-control)]"
                           title="ลบเควสนี้"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1890,10 +1882,10 @@ export function DailyQuestsManagement() {
 
                     {/* Quest Title & Full Description */}
                     <div>
-                      <h3 className="text-lg font-bold text-foreground">
+                      <h3 className="text-lg font-bold text-[var(--admin-text-primary)]">
                         {activeSelectedTemplate.title}
                       </h3>
-                      <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                      <p className="text-xs text-[var(--admin-text-muted)] mt-1 leading-relaxed">
                         {renderDescriptionWithMentions(activeSelectedTemplate.description)}
                       </p>
                     </div>
@@ -1901,25 +1893,25 @@ export function DailyQuestsManagement() {
 
                   <CardContent className="space-y-4 pt-1 pb-5">
                     {/* Live Discord Component V2 Preview Snippet */}
-                    <div className="p-3.5 bg-muted/40 dark:bg-[#161311] rounded-xl border border-border/80 space-y-2">
-                      <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
+                    <div className="p-3.5 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] space-y-2">
+                      <div className="flex items-center justify-between text-xs font-semibold text-[var(--admin-text-muted)]">
                         <span className="flex items-center gap-1.5">
                           <Eye className="w-3.5 h-3.5 text-indigo-500" />
                           พรีวิวการแสดงผลใน Discord (Component V2)
                         </span>
-                        <Badge variant="secondary" className="text-[10px] py-0 px-1.5">
+                        <Badge variant="secondary" className="text-xs py-0 px-2">
                           Live Preview
                         </Badge>
                       </div>
 
-                      <div className="p-3 bg-background/80 rounded-xl border border-border/60 space-y-1.5 font-sans">
-                        <div className="text-sm font-bold text-foreground">
+                      <div className="p-3 bg-[var(--admin-surface-card)] rounded-[var(--admin-radius-control)] border border-[var(--admin-border-subtle)] space-y-1.5 font-sans">
+                        <div className="text-sm font-bold text-[var(--admin-text-primary)]">
                           ## {activeSelectedTemplate.title}
                         </div>
-                        <div className="text-xs text-muted-foreground space-y-0.5">
-                          <div>- <strong className="font-mono text-foreground font-semibold">`วิธีทำเควส`</strong> : {activeSelectedTemplate.description}</div>
+                        <div className="text-xs text-[var(--admin-text-muted)] space-y-0.5">
+                          <div>- <strong className="font-mono text-[var(--admin-text-primary)] font-semibold">`วิธีทำเควส`</strong> : {activeSelectedTemplate.description}</div>
                           <div>
-                            - <strong className="font-mono text-foreground font-semibold">`รางวัล`</strong> :{' '}
+                            - <strong className="font-mono text-[var(--admin-text-primary)] font-semibold">`รางวัล`</strong> :{' '}
                             {(() => {
                               const pts = Number(activeSelectedTemplate.reward_points) || 0;
                               const roleId = activeSelectedTemplate.reward_role_id || activeSelectedTemplate.trigger_config?.reward_role_id;
@@ -1938,26 +1930,26 @@ export function DailyQuestsManagement() {
 
                     {/* Trigger & Condition Details Grid */}
                     <div className="grid grid-cols-2 gap-3 text-xs">
-                      <div className="p-3 bg-muted/30 rounded-xl border space-y-1">
-                        <span className="text-[11px] text-muted-foreground font-medium flex items-center gap-1">
-                          <Terminal className="w-3 h-3 text-blue-500" /> ทริกเกอร์ระบบ
+                      <div className="p-3 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-subtle)] space-y-1">
+                        <span className="text-xs text-[var(--admin-text-muted)] font-medium flex items-center gap-1">
+                          <Terminal className="w-3.5 h-3.5 text-blue-500" /> ทริกเกอร์ระบบ
                         </span>
-                        <div className="font-mono font-bold text-foreground">
+                        <div className="font-mono font-bold text-[var(--admin-text-primary)]">
                           {activeSelectedTemplate.trigger_type}
                         </div>
-                        <span className="text-[10px] text-muted-foreground">
+                        <span className="text-xs text-[var(--admin-text-muted)]">
                           เป้าหมาย: {activeSelectedTemplate.target_count} {activeSelectedTemplate.trigger_type === 'voice_duration' ? 'นาที' : 'ครั้ง'}
                         </span>
                       </div>
 
-                      <div className="p-3 bg-muted/30 rounded-xl border space-y-1">
-                        <span className="text-[11px] text-muted-foreground font-medium flex items-center gap-1">
-                          <Flame className="w-3 h-3 text-rose-500" /> รางวัลทั้งหมด
+                      <div className="p-3 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-subtle)] space-y-1">
+                        <span className="text-xs text-[var(--admin-text-muted)] font-medium flex items-center gap-1">
+                          <Flame className="w-3.5 h-3.5 text-rose-500" /> รางวัลทั้งหมด
                         </span>
-                        <div className="font-bold text-foreground">
+                        <div className="font-bold text-[var(--admin-text-primary)]">
                           {Number(activeSelectedTemplate.reward_points) > 0 ? `🍓 +${activeSelectedTemplate.reward_points} แต้ม` : '0 แต้ม'}
                         </div>
-                        <span className="text-[10px] text-muted-foreground">
+                        <span className="text-xs text-[var(--admin-text-muted)]">
                           {activeSelectedTemplate.reward_role_id || activeSelectedTemplate.trigger_config?.reward_role_id
                             ? `🎖️ มอบยศ (@${getRoleDisplayName(activeSelectedTemplate.reward_role_id || activeSelectedTemplate.trigger_config?.reward_role_id, activeSelectedTemplate.trigger_config?.reward_role_name)})`
                             : 'ไม่มีรางวัลยศ'}
@@ -1965,17 +1957,17 @@ export function DailyQuestsManagement() {
                       </div>
                     </div>
 
-                    {/* Special Scope/Locks (Voice Category / Channel / Keyword) */}
-                    <div className="p-3 bg-muted/30 rounded-xl border space-y-2 text-xs">
-                      <span className="text-[11px] font-semibold text-muted-foreground">ขอบเขต & เงื่อนไขพิเศษ:</span>
+                    {/* Special Scope/Locks */}
+                    <div className="p-3 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-subtle)] space-y-2 text-xs">
+                      <span className="text-xs font-semibold text-[var(--admin-text-muted)]">ขอบเขต & เงื่อนไขพิเศษ:</span>
                       
                       <div className="space-y-1.5">
                         {activeSelectedTemplate.trigger_config?.category_id && (
                           <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
-                            <span className="flex items-center gap-1 text-[11px]">
-                              <Folder className="w-3 h-3" /> จำกัดหมวดหมู่เสียง:
+                            <span className="flex items-center gap-1 text-xs">
+                              <Folder className="w-3.5 h-3.5" /> จำกัดหมวดหมู่เสียง:
                             </span>
-                            <span className="font-bold font-mono text-[11px]">
+                            <span className="font-bold font-mono text-xs">
                               {KNOWN_VOICE_CATEGORIES[activeSelectedTemplate.trigger_config.category_id] || activeSelectedTemplate.trigger_config.category_id}
                             </span>
                           </div>
@@ -1983,10 +1975,10 @@ export function DailyQuestsManagement() {
 
                         {activeSelectedTemplate.trigger_config?.channel_id && (
                           <div className="flex items-center justify-between text-sky-600 dark:text-sky-400">
-                            <span className="flex items-center gap-1 text-[11px]">
-                              <Hash className="w-3 h-3" /> จำกัดห้อง Discord:
+                            <span className="flex items-center gap-1 text-xs">
+                              <Hash className="w-3.5 h-3.5" /> จำกัดห้อง Discord:
                             </span>
-                            <span className="font-bold font-mono text-[11px]">
+                            <span className="font-bold font-mono text-xs">
                               {KNOWN_CHANNELS[activeSelectedTemplate.trigger_config.channel_id] || activeSelectedTemplate.trigger_config.channel_id}
                             </span>
                           </div>
@@ -1994,15 +1986,15 @@ export function DailyQuestsManagement() {
 
                         {activeSelectedTemplate.trigger_config?.command && (
                           <div className="flex items-center justify-between text-indigo-600 dark:text-indigo-400">
-                            <span className="text-[11px]">คำสั่งที่ต้องพิมพ์:</span>
-                            <span className="font-bold font-mono text-[11px]">/{activeSelectedTemplate.trigger_config.command}</span>
+                            <span className="text-xs">คำสั่งที่ต้องพิมพ์:</span>
+                            <span className="font-bold font-mono text-xs">/{activeSelectedTemplate.trigger_config.command}</span>
                           </div>
                         )}
 
                         {activeSelectedTemplate.trigger_config?.keywords && (
                           <div className="flex items-center justify-between text-amber-600 dark:text-amber-400">
-                            <span className="text-[11px]">คำคีย์เวิร์ด:</span>
-                            <span className="font-mono text-[11px]">
+                            <span className="text-xs">คำคีย์เวิร์ด:</span>
+                            <span className="font-mono text-xs">
                               {Array.isArray(activeSelectedTemplate.trigger_config.keywords)
                                 ? activeSelectedTemplate.trigger_config.keywords.join(', ')
                                 : activeSelectedTemplate.trigger_config.keywords}
@@ -2012,10 +2004,10 @@ export function DailyQuestsManagement() {
 
                         {activeSelectedTemplate.trigger_config?.tarot_type && (
                           <div className="flex items-center justify-between text-purple-600 dark:text-purple-400">
-                            <span className="text-[11px] flex items-center gap-1">
-                              <Sparkles className="w-3 h-3" /> คำสั่งดูดวง:
+                            <span className="text-xs flex items-center gap-1">
+                              <Sparkles className="w-3.5 h-3.5" /> คำสั่งดูดวง:
                             </span>
-                            <span className="font-bold font-mono text-[11px]">
+                            <span className="font-bold font-mono text-xs">
                               {activeSelectedTemplate.trigger_config.tarot_type === 'any'
                                 ? 'ทุกคำสั่งดูดวง'
                                 : (TAROT_COMMANDS.find(t => t.value === activeSelectedTemplate.trigger_config.tarot_type)?.label.split('(')[0] || activeSelectedTemplate.trigger_config.tarot_type)}
@@ -2025,10 +2017,10 @@ export function DailyQuestsManagement() {
 
                         {activeSelectedTemplate.trigger_config?.game_id && (
                           <div className="flex items-center justify-between text-amber-600 dark:text-amber-400">
-                            <span className="text-[11px] flex items-center gap-1">
-                              <Gamepad2 className="w-3 h-3" /> มินิเกม:
+                            <span className="text-xs flex items-center gap-1">
+                              <Gamepad2 className="w-3.5 h-3.5" /> มินิเกม:
                             </span>
-                            <span className="font-bold font-mono text-[11px]">
+                            <span className="font-bold font-mono text-xs">
                               {activeSelectedTemplate.trigger_config.game_id === 'any'
                                 ? 'ทุกมินิเกม'
                                 : (dynamicMinigameOptions.find(m => m.value === String(activeSelectedTemplate.trigger_config.game_id))?.label.split('—')[0] || `เกม ${activeSelectedTemplate.trigger_config.game_id}`)}
@@ -2042,7 +2034,7 @@ export function DailyQuestsManagement() {
                          !activeSelectedTemplate.trigger_config?.keywords &&
                          !activeSelectedTemplate.trigger_config?.tarot_type &&
                          !activeSelectedTemplate.trigger_config?.game_id && (
-                          <span className="text-muted-foreground text-[11px]">
+                          <span className="text-[var(--admin-text-muted)] text-xs">
                             ✓ ทำที่ห้องใดก็ได้ ไม่มีเงื่อนไขจำกัดเฉพาะห้อง
                           </span>
                         )}
@@ -2051,9 +2043,7 @@ export function DailyQuestsManagement() {
                   </CardContent>
                 </Card>
               ) : (
-                <div className="p-12 text-center bg-card rounded-2xl border text-muted-foreground text-xs">
-                  เลือกเควสจากรายการด้านซ้ายเพื่อดูรายละเอียด
-                </div>
+                <AdminEmptyState icon={Target} title="เลือกเควสจากรายการด้านซ้ายเพื่อดูรายละเอียด" />
               )}
             </div>
           </div>
@@ -2063,59 +2053,52 @@ export function DailyQuestsManagement() {
             TAB 2: DAILY SETS & SCHEDULE
         ───────────────────────────────────────────────────────────── */}
         <TabsContent value="sets" className="space-y-6">
-          <Card>
-            <CardHeader className="pb-4">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    <Calendar className="w-5 h-5 text-amber-500" />
-                    ชุดเควสประจำวัน (Daily Quest Sets)
-                  </CardTitle>
-                  <CardDescription>
-                    กำหนดหรือสุ่มเควสประจำวันสำหรับสมาชิก พร้อมตรวจสอบสถานะการประกาศในห้อง Discord
-                  </CardDescription>
-                </div>
-
-                {/* Date Controls */}
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant={selectedDate === getBangkokDateString() ? 'default' : 'outline'}
-                    onClick={() => setSelectedDate(getBangkokDateString())}
-                  >
-                    วันนี้
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={selectedDate === getBangkokDateString(1) ? 'default' : 'outline'}
-                    onClick={() => setSelectedDate(getBangkokDateString(1))}
-                  >
-                    พรุ่งนี้
-                  </Button>
-                  <Input
-                    type="date"
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className="w-38 h-9 text-xs"
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => fetchSetForDate(selectedDate)}
-                    disabled={actionLoading}
-                  >
-                    <RefreshCw className={cn('w-4 h-4', actionLoading && 'animate-spin')} />
-                  </Button>
-                </div>
+          <AdminPageSection
+            title="ชุดเควสประจำวัน (Daily Quest Sets)"
+            description="กำหนดหรือสุ่มเควสประจำวันสำหรับสมาชิก พร้อมตรวจสอบสถานะการประกาศในห้อง Discord"
+            icon={Calendar}
+            actions={
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button
+                  size="sm"
+                  variant={selectedDate === getBangkokDateString() ? 'default' : 'outline'}
+                  onClick={() => setSelectedDate(getBangkokDateString())}
+                  className="h-9 rounded-[var(--admin-radius-control)]"
+                >
+                  วันนี้
+                </Button>
+                <Button
+                  size="sm"
+                  variant={selectedDate === getBangkokDateString(1) ? 'default' : 'outline'}
+                  onClick={() => setSelectedDate(getBangkokDateString(1))}
+                  className="h-9 rounded-[var(--admin-radius-control)]"
+                >
+                  พรุ่งนี้
+                </Button>
+                <Input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="w-38 h-9 text-xs rounded-[var(--admin-radius-control)]"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => fetchSetForDate(selectedDate)}
+                  disabled={actionLoading}
+                  className="h-9 w-9 p-0 rounded-[var(--admin-radius-control)]"
+                >
+                  <RefreshCw className={cn('w-4 h-4', actionLoading && 'animate-spin')} />
+                </Button>
               </div>
-            </CardHeader>
-
-            <CardContent className="space-y-6">
+            }
+          >
+            <div className="space-y-6">
               {/* Daily Schedule Info Banner */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="p-4 bg-muted/40 rounded-xl border space-y-2">
+                <div className="p-4 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] space-y-2">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[var(--admin-text-muted)]">
                       <Clock className="w-4 h-4 text-amber-500" />
                       เวลารีเซ็ต & ประกาศเควส
                     </div>
@@ -2123,31 +2106,31 @@ export function DailyQuestsManagement() {
                       variant="ghost"
                       size="sm"
                       onClick={handleOpenScheduleDialog}
-                      className="h-6 px-2 text-[11px] text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 gap-1 font-medium"
+                      className="h-8 px-2 text-xs text-[var(--admin-accent-primary)] hover:bg-[var(--admin-surface-hover)] rounded-[var(--admin-radius-control)] gap-1 font-medium"
                       title="เพิ่มหรือปรับเวลาที่บอทจะโพสต์ประกาศเควสประจำวัน"
                     >
-                      <Edit2 className="w-3 h-3" /> ตั้งค่าเวลา
+                      <Edit2 className="w-3.5 h-3.5" /> ตั้งค่าเวลา
                     </Button>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                    <span className="text-xs text-muted-foreground font-medium">รีเซ็ต 00:00 น. | ประกาศ:</span>
+                    <span className="text-xs text-[var(--admin-text-muted)] font-medium">รีเซ็ต 00:00 น. | ประกาศ:</span>
                     {announcementTimes.map((t) => (
                       <Badge
                         key={t}
                         variant="secondary"
-                        className="font-mono text-xs bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 py-0 px-1.5 flex items-center gap-1"
+                        className="font-mono text-xs bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)] border-[var(--admin-status-warning-border)] py-0.5 px-2 flex items-center gap-1"
                       >
-                        <Bell className="w-2.5 h-2.5 text-amber-500" />
+                        <Bell className="w-3 h-3" />
                         {t} น.
                       </Badge>
                     ))}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">เวลาประเทศไทย (GMT+7) ส่งตามรอบทุกวัน</p>
+                  <p className="text-xs text-[var(--admin-text-muted)]">เวลาประเทศไทย (GMT+7) ส่งตามรอบทุกวัน</p>
                 </div>
 
-                <div className="p-4 bg-muted/40 rounded-xl border space-y-1">
+                <div className="p-4 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] space-y-1">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[var(--admin-text-muted)]">
                       <MessageSquare className="w-4 h-4 text-blue-500" />
                       ห้องประกาศภารกิจ
                     </div>
@@ -2155,75 +2138,73 @@ export function DailyQuestsManagement() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-6 px-2 text-[11px] text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 gap-1 font-medium"
+                        className="h-8 px-2 text-xs text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 rounded-[var(--admin-radius-control)] gap-1 font-medium"
                         onClick={() => setSendDialogOpen(true)}
                       >
-                        <Send className="w-3 h-3" /> ส่งทันที
+                        <Send className="w-3.5 h-3.5" /> ส่งทันที
                       </Button>
                     )}
                   </div>
                   <p className="text-sm font-medium font-mono">1529885509260673034</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-[var(--admin-text-muted)]">
                     {currentSet?.announcement_message_id ? (
-                      <span className="text-emerald-500 font-medium">✓ บอทประกาศแล้ว (Msg: {currentSet.announcement_message_id.slice(-6)})</span>
+                      <span className="text-[var(--admin-status-success-text)] font-medium">✓ บอทประกาศแล้ว (Msg: {currentSet.announcement_message_id.slice(-6)})</span>
                     ) : (
-                      <span className="text-amber-500 font-medium">รอการประกาศตามรอบ</span>
+                      <span className="text-[var(--admin-status-warning-text)] font-medium">รอการประกาศตามรอบ</span>
                     )}
                   </p>
                 </div>
 
-                <div className="p-4 bg-muted/40 rounded-xl border space-y-1">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                <div className="p-4 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[var(--admin-text-muted)]">
                     <Flame className="w-4 h-4 text-rose-500" />
                     โบนัสประจำวัน
                   </div>
-                  <p className="text-sm font-medium text-rose-600 dark:text-rose-400 font-bold">+50 แต้มสตรอว์เบอร์รี 🍓</p>
-                  <p className="text-xs text-muted-foreground">เมื่อทำครบทั้ง 3 ภารกิจในวันเดียวกัน</p>
+                  <p className="text-sm font-bold text-[var(--admin-status-danger-text)]">+50 แต้มสตรอว์เบอร์รี 🍓</p>
+                  <p className="text-xs text-[var(--admin-text-muted)]">เมื่อทำครบทั้ง 3 ภารกิจในวันเดียวกัน</p>
                 </div>
               </div>
 
               {/* Option A: Exhaustion Cycle Tracker Banner */}
-              <div className="p-4 bg-muted/30 rounded-2xl border border-border/80 space-y-3">
+              <div className="p-4 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)] flex items-center justify-center">
                       <RotateCcw className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      <h4 className="text-xs font-bold text-[var(--admin-text-primary)] flex items-center gap-1.5 flex-wrap">
                         รอบการสุ่มเควสประจำวัน (Exhaustion Cycle Tracker)
-                        <Badge variant="outline" className="text-[10px] font-normal border-amber-500/30 text-amber-600 dark:text-amber-400">
-                          Option A Active
-                        </Badge>
+                        <AdminStatusBadge variant="warning">Option A Active</AdminStatusBadge>
                       </h4>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-[var(--admin-text-muted)]">
                         ระบบหมุนเวียนเควสอัตโนมัติ ไม่ซ้ำเควสเดิมจนกว่าจะออกครบทุกเควสในหมวดหมู่
                       </p>
                     </div>
                   </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    ประวัติอ้างอิง: <span className="font-semibold text-foreground">{pastSets.length} วันที่ผ่านมา</span>
+                  <div className="text-xs text-[var(--admin-text-muted)]">
+                    ประวัติอ้างอิง: <span className="font-semibold text-[var(--admin-text-primary)]">{pastSets.length} วันที่ผ่านมา</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
                   {/* Chat Pool Cycle */}
-                  <div className="p-3 bg-background/80 rounded-xl border border-border/60 space-y-2">
+                  <div className="p-3 bg-[var(--admin-surface-card)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
                         <MessageSquare className="w-3.5 h-3.5" /> แชท (Chat)
                       </span>
-                      <Badge variant="secondary" className="text-[10px] py-0 px-1.5">
+                      <Badge variant="secondary" className="text-xs py-0 px-2">
                         รอบที่ {chatCycle.cycleCount}
                       </Badge>
                     </div>
                     <div className="flex items-baseline justify-between text-xs">
-                      <span className="text-muted-foreground text-[11px]">ออกแล้วรอบนี้:</span>
-                      <span className="font-bold text-foreground">
+                      <span className="text-[var(--admin-text-muted)]">ออกแล้วรอบนี้:</span>
+                      <span className="font-bold text-[var(--admin-text-primary)]">
                         {chatCycle.usedInCycle.length} / {chatCycle.totalPoolCount}
                       </span>
                     </div>
-                    <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+                    <div className="w-full bg-[var(--admin-surface-subtle)] rounded-full h-1.5 overflow-hidden">
                       <div
                         className="bg-blue-500 h-1.5 rounded-full transition-all"
                         style={{
@@ -2231,29 +2212,29 @@ export function DailyQuestsManagement() {
                         }}
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <div className="flex items-center justify-between text-xs text-[var(--admin-text-muted)]">
                       <span>เหลือยังไม่ออก: <strong className="text-blue-600 dark:text-blue-400">{chatCycle.remainingInCycle.length}</strong> เควส</span>
                       <span>{chatCycle.totalPoolCount ? Math.round((chatCycle.usedInCycle.length / chatCycle.totalPoolCount) * 100) : 0}%</span>
                     </div>
                   </div>
 
                   {/* Voice / Comm Pool Cycle */}
-                  <div className="p-3 bg-background/80 rounded-xl border border-border/60 space-y-2">
+                  <div className="p-3 bg-[var(--admin-surface-card)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                         <Mic className="w-3.5 h-3.5" /> เสียง & ชุมชน
                       </span>
-                      <Badge variant="secondary" className="text-[10px] py-0 px-1.5">
+                      <Badge variant="secondary" className="text-xs py-0 px-2">
                         รอบที่ {voiceCommCycle.cycleCount}
                       </Badge>
                     </div>
                     <div className="flex items-baseline justify-between text-xs">
-                      <span className="text-muted-foreground text-[11px]">ออกแล้วรอบนี้:</span>
-                      <span className="font-bold text-foreground">
+                      <span className="text-[var(--admin-text-muted)]">ออกแล้วรอบนี้:</span>
+                      <span className="font-bold text-[var(--admin-text-primary)]">
                         {voiceCommCycle.usedInCycle.length} / {voiceCommCycle.totalPoolCount}
                       </span>
                     </div>
-                    <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+                    <div className="w-full bg-[var(--admin-surface-subtle)] rounded-full h-1.5 overflow-hidden">
                       <div
                         className="bg-emerald-500 h-1.5 rounded-full transition-all"
                         style={{
@@ -2261,29 +2242,29 @@ export function DailyQuestsManagement() {
                         }}
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <div className="flex items-center justify-between text-xs text-[var(--admin-text-muted)]">
                       <span>เหลือยังไม่ออก: <strong className="text-emerald-600 dark:text-emerald-400">{voiceCommCycle.remainingInCycle.length}</strong> เควส</span>
                       <span>{voiceCommCycle.totalPoolCount ? Math.round((voiceCommCycle.usedInCycle.length / voiceCommCycle.totalPoolCount) * 100) : 0}%</span>
                     </div>
                   </div>
 
                   {/* IRL Pool Cycle */}
-                  <div className="p-3 bg-background/80 rounded-xl border border-border/60 space-y-2">
+                  <div className="p-3 bg-[var(--admin-surface-card)] rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
                         <Camera className="w-3.5 h-3.5" /> ชีวิตจริง (IRL)
                       </span>
-                      <Badge variant="secondary" className="text-[10px] py-0 px-1.5">
+                      <Badge variant="secondary" className="text-xs py-0 px-2">
                         รอบที่ {irlCycle.cycleCount}
                       </Badge>
                     </div>
                     <div className="flex items-baseline justify-between text-xs">
-                      <span className="text-muted-foreground text-[11px]">ออกแล้วรอบนี้:</span>
-                      <span className="font-bold text-foreground">
+                      <span className="text-[var(--admin-text-muted)]">ออกแล้วรอบนี้:</span>
+                      <span className="font-bold text-[var(--admin-text-primary)]">
                         {irlCycle.usedInCycle.length} / {irlCycle.totalPoolCount}
                       </span>
                     </div>
-                    <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+                    <div className="w-full bg-[var(--admin-surface-subtle)] rounded-full h-1.5 overflow-hidden">
                       <div
                         className="bg-amber-500 h-1.5 rounded-full transition-all"
                         style={{
@@ -2291,7 +2272,7 @@ export function DailyQuestsManagement() {
                         }}
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <div className="flex items-center justify-between text-xs text-[var(--admin-text-muted)]">
                       <span>เหลือยังไม่ออก: <strong className="text-amber-600 dark:text-amber-400">{irlCycle.remainingInCycle.length}</strong> เควส</span>
                       <span>{irlCycle.totalPoolCount ? Math.round((irlCycle.usedInCycle.length / irlCycle.totalPoolCount) * 100) : 0}%</span>
                     </div>
@@ -2301,21 +2282,21 @@ export function DailyQuestsManagement() {
 
               {/* Set Display or Empty State */}
               {!currentSet || currentSetTemplates.length === 0 ? (
-                <div className="text-center py-12 border border-dashed rounded-2xl space-y-4">
-                  <div className="w-12 h-12 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto">
+                <div className="text-center py-12 border border-dashed border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] space-y-4">
+                  <div className="w-12 h-12 rounded-full bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)] flex items-center justify-center mx-auto">
                     <HelpCircle className="w-6 h-6" />
                   </div>
                   <div className="space-y-1">
                     <h3 className="font-semibold text-lg">ยังไม่มีการกำหนดชุดเควสสำหรับวันที่ {selectedDate}</h3>
-                    <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+                    <p className="text-sm text-[var(--admin-text-muted)] max-w-sm mx-auto">
                       คุณสามารถสุ่มชุดเควสตามรอบ Exhaustion หรือเลือกเควสที่ต้องการด้วยตนเองได้ทันที
                     </p>
                   </div>
-                  <div className="flex items-center justify-center gap-3 pt-2">
+                  <div className="flex items-center justify-center gap-3 pt-2 flex-wrap">
                     <Button
                       onClick={handleRerollDailySet}
                       disabled={actionLoading}
-                      className="bg-amber-600 hover:bg-amber-700 text-white shadow"
+                      className="h-9 rounded-[var(--admin-radius-control)] shadow"
                     >
                       <Shuffle className="w-4 h-4 mr-2" />
                       สุ่มสร้างชุดเควสทันที
@@ -2324,9 +2305,9 @@ export function DailyQuestsManagement() {
                       onClick={handleOpenManualSetDialog}
                       disabled={actionLoading}
                       variant="outline"
-                      className="border-amber-500/40 hover:bg-amber-500/10 text-foreground"
+                      className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
                     >
-                      <ListChecks className="w-4 h-4 mr-2 text-amber-600 dark:text-amber-400" />
+                      <ListChecks className="w-4 h-4 mr-2 text-[var(--admin-accent-primary)]" />
                       เลือกเควสเอง
                     </Button>
                   </div>
@@ -2334,7 +2315,7 @@ export function DailyQuestsManagement() {
               ) : (
                 <div className="space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <h3 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground">
+                    <h3 className="text-sm font-semibold tracking-wide uppercase text-[var(--admin-text-muted)]">
                       เควสประจำวันที่ {selectedDate} (3 รายการ)
                     </h3>
                     <div className="flex items-center gap-2 flex-wrap">
@@ -2343,10 +2324,10 @@ export function DailyQuestsManagement() {
                         variant="outline"
                         size="sm"
                         disabled={actionLoading}
-                        className="border-dashed hover:bg-amber-500/10"
+                        className="h-9 rounded-[var(--admin-radius-control)] border-dashed"
                         title="สุ่มใหม่ทั้ง 3 ข้อ โดยดึงจากเควสที่ยังไม่ออกในรอบปัจจุบัน"
                       >
-                        <Shuffle className="w-4 h-4 mr-2 text-amber-600" />
+                        <Shuffle className="w-4 h-4 mr-2 text-[var(--admin-accent-primary)]" />
                         สุ่มใหม่ทั้ง 3 เควส
                       </Button>
 
@@ -2355,17 +2336,17 @@ export function DailyQuestsManagement() {
                         variant="outline"
                         size="sm"
                         disabled={actionLoading}
-                        className="border-amber-500/40 hover:bg-amber-500/10 text-foreground"
+                        className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
                         title="เลือกเควสทั้ง 3 หมวดหมู่ด้วยตนเอง"
                       >
-                        <ListChecks className="w-4 h-4 mr-2 text-amber-600 dark:text-amber-400" />
+                        <ListChecks className="w-4 h-4 mr-2 text-[var(--admin-accent-primary)]" />
                         เลือกเควสเอง
                       </Button>
 
                       <Button
                         onClick={() => setSendDialogOpen(true)}
                         size="sm"
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium shadow-sm gap-1.5"
+                        className="h-9 rounded-[var(--admin-radius-control)] bg-indigo-600 hover:bg-indigo-700 text-white font-medium shadow-sm gap-1.5"
                       >
                         <Send className="w-4 h-4" />
                         {currentSet?.announcement_message_id ? 'ส่งประกาศอีกครั้ง' : 'ส่ง Component หน้าเควส'}
@@ -2380,17 +2361,17 @@ export function DailyQuestsManagement() {
                       const swapGroup = quest.category === 'chat' ? 'chat' : (quest.category === 'irl' ? 'irl' : 'voice_comm');
 
                       return (
-                        <Card key={quest.id} className="relative overflow-hidden border-2 border-border/80 hover:border-amber-500/40 transition-all shadow-sm">
+                        <Card key={quest.id} className="relative overflow-hidden rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:border-[var(--admin-accent-primary)]/50 transition-all shadow-sm">
                           <div className={cn('h-1.5 w-full', cat.color.replace('text-', 'bg-'))} />
                           <CardHeader className="pb-2">
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between gap-1 flex-wrap">
                               <Badge variant="outline" className={cn('text-xs font-semibold py-0.5', cat.badgeColor)}>
                                 <CatIcon className="w-3 h-3 mr-1" />
                                 ภารกิจที่ {idx + 1} ({cat.label})
                               </Badge>
                               <div className="flex items-center gap-1">
                                 {Number(quest.reward_points) > 0 && (
-                                  <Badge className="bg-rose-500/10 text-rose-600 dark:text-rose-400 border-none font-bold text-xs">
+                                  <Badge className="bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger-text)] border-none font-bold text-xs">
                                     🍓 +{quest.reward_points}
                                   </Badge>
                                 )}
@@ -2410,33 +2391,33 @@ export function DailyQuestsManagement() {
                             </CardDescription>
                           </CardHeader>
                           <CardContent className="pt-2 pb-4 space-y-3">
-                            <div className="p-2.5 bg-muted/50 rounded-lg text-xs space-y-1">
-                              <div className="flex justify-between text-muted-foreground">
+                            <div className="p-2.5 bg-[var(--admin-surface-subtle)] rounded-[var(--admin-radius-control)] text-xs space-y-1">
+                              <div className="flex justify-between text-[var(--admin-text-muted)]">
                                 <span>เป้าหมาย:</span>
-                                <span className="font-semibold text-foreground">
+                                <span className="font-semibold text-[var(--admin-text-primary)]">
                                   {quest.target_count} ครั้ง/นาที
                                 </span>
                               </div>
-                              <div className="flex justify-between text-muted-foreground">
+                              <div className="flex justify-between text-[var(--admin-text-muted)]">
                                 <span>ทริกเกอร์:</span>
-                                <span className="font-mono text-[11px] text-foreground truncate max-w-[140px]">
+                                <span className="font-mono text-xs text-[var(--admin-text-primary)] truncate max-w-[140px]">
                                   {quest.trigger_type}
                                 </span>
                               </div>
                               {quest.trigger_config?.category_id && (
-                                <div className="flex justify-between text-muted-foreground pt-0.5">
+                                <div className="flex justify-between text-[var(--admin-text-muted)] pt-0.5">
                                   <span>หมวดเสียง:</span>
-                                  <span className="font-medium text-[11px] text-emerald-600 dark:text-emerald-400 truncate max-w-[140px] flex items-center gap-1">
-                                    <Folder className="w-2.5 h-2.5 shrink-0" />
+                                  <span className="font-medium text-xs text-emerald-600 dark:text-emerald-400 truncate max-w-[140px] flex items-center gap-1">
+                                    <Folder className="w-3 h-3 shrink-0" />
                                     {KNOWN_VOICE_CATEGORIES[quest.trigger_config.category_id] || quest.trigger_config.category_id.slice(-6)}
                                   </span>
                                 </div>
                               )}
                               {quest.trigger_config?.channel_id && (
-                                <div className="flex justify-between text-muted-foreground pt-0.5">
+                                <div className="flex justify-between text-[var(--admin-text-muted)] pt-0.5">
                                   <span>ห้อง:</span>
-                                  <span className="font-medium text-[11px] text-sky-600 dark:text-sky-400 truncate max-w-[140px] flex items-center gap-1">
-                                    <Hash className="w-2.5 h-2.5 shrink-0" />
+                                  <span className="font-medium text-xs text-sky-600 dark:text-sky-400 truncate max-w-[140px] flex items-center gap-1">
+                                    <Hash className="w-3 h-3 shrink-0" />
                                     {KNOWN_CHANNELS[quest.trigger_config.channel_id] || quest.trigger_config.channel_id.slice(-6)}
                                   </span>
                                 </div>
@@ -2448,11 +2429,11 @@ export function DailyQuestsManagement() {
                                 onClick={() => handleSwapQuestInSet(swapGroup)}
                                 variant="outline"
                                 size="sm"
-                                className="text-xs hover:bg-muted"
+                                className="h-8 rounded-[var(--admin-radius-control)] text-xs"
                                 disabled={actionLoading}
                                 title="สุ่มเควสอื่นในหมวดหมู่นี้ตามรอบ Exhaustion"
                               >
-                                <Shuffle className="w-3 h-3 mr-1.5 text-muted-foreground" />
+                                <Shuffle className="w-3.5 h-3.5 mr-1.5 text-[var(--admin-text-muted)]" />
                                 สลับสุ่ม
                               </Button>
 
@@ -2460,11 +2441,11 @@ export function DailyQuestsManagement() {
                                 onClick={() => handleOpenSingleSwapDialog(swapGroup)}
                                 variant="outline"
                                 size="sm"
-                                className="text-xs hover:bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-400"
+                                className="h-8 rounded-[var(--admin-radius-control)] text-xs border-[var(--admin-border-default)] text-[var(--admin-accent-primary)]"
                                 disabled={actionLoading}
                                 title="เปิดรายการเพื่อเลือกเควสที่ต้องการโดยตรง"
                               >
-                                <ListChecks className="w-3 h-3 mr-1.5 text-amber-600 dark:text-amber-400" />
+                                <ListChecks className="w-3.5 h-3.5 mr-1.5" />
                                 เลือกเควส...
                               </Button>
                             </div>
@@ -2475,8 +2456,8 @@ export function DailyQuestsManagement() {
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </AdminPageSection>
         </TabsContent>
 
         {/* ─────────────────────────────────────────────────────────────
@@ -2485,128 +2466,121 @@ export function DailyQuestsManagement() {
         <TabsContent value="analytics" className="space-y-6">
           {/* Summary Metric Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="p-4 flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-blue-500/10 text-blue-600">
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-4 flex items-center gap-4">
+              <div className="p-3 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-info-bg)] text-[var(--admin-status-info-text)]">
                 <Eye className="w-6 h-6" />
               </div>
               <div>
-                <p className="text-xs text-muted-foreground font-medium">กดตรวจความคืบหน้า</p>
+                <p className="text-xs text-[var(--admin-text-muted)] font-medium">กดตรวจความคืบหน้า</p>
                 <p className="text-2xl font-bold">{formatNumber(analyticsStats.totalProgressChecks)}</p>
-                <p className="text-[11px] text-muted-foreground">จากปุ่ม "ดูความคืบหน้า"</p>
+                <p className="text-xs text-[var(--admin-text-muted)]">จากปุ่ม "ดูความคืบหน้า"</p>
               </div>
-            </Card>
+            </div>
 
-            <Card className="p-4 flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-600">
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-4 flex items-center gap-4">
+              <div className="p-3 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-success-bg)] text-[var(--admin-status-success-text)]">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div>
-                <p className="text-xs text-muted-foreground font-medium">เควสที่ทำสำเร็จทั้งหมด</p>
+                <p className="text-xs text-[var(--admin-text-muted)] font-medium">เควสที่ทำสำเร็จทั้งหมด</p>
                 <p className="text-2xl font-bold">{formatNumber(analyticsStats.totalCompletions)}</p>
-                <p className="text-[11px] text-emerald-600 font-medium">สำเร็จตามเงื่อนไข</p>
+                <p className="text-xs text-[var(--admin-status-success-text)] font-medium">สำเร็จตามเงื่อนไข</p>
               </div>
-            </Card>
+            </div>
 
-            <Card className="p-4 flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-amber-500/10 text-amber-600">
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-4 flex items-center gap-4">
+              <div className="p-3 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)]">
                 <Award className="w-6 h-6" />
               </div>
               <div>
-                <p className="text-xs text-muted-foreground font-medium">รับโบนัสครบ 3 เควส</p>
+                <p className="text-xs text-[var(--admin-text-muted)] font-medium">รับโบนัสครบ 3 เควส</p>
                 <p className="text-2xl font-bold">{formatNumber(analyticsStats.totalBonuses)}</p>
-                <p className="text-[11px] text-amber-600 font-medium">+50 แต้มโบนัส</p>
+                <p className="text-xs text-[var(--admin-status-warning-text)] font-medium">+50 แต้มโบนัส</p>
               </div>
-            </Card>
+            </div>
 
-            <Card className="p-4 flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-rose-500/10 text-rose-600">
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-4 flex items-center gap-4">
+              <div className="p-3 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger-text)]">
                 <Sparkles className="w-6 h-6" />
               </div>
               <div>
-                <p className="text-xs text-muted-foreground font-medium">แจกแต้มสะสมโดยรวม</p>
-                <p className="text-2xl font-bold text-rose-600">🍓 {formatNumber(analyticsStats.pointsDistributed)}</p>
-                <p className="text-[11px] text-muted-foreground">แต้มสตรอว์เบอร์รีทั้งหมด</p>
+                <p className="text-xs text-[var(--admin-text-muted)] font-medium">แจกแต้มสะสมโดยรวม</p>
+                <p className="text-2xl font-bold text-[var(--admin-status-danger-text)]">🍓 {formatNumber(analyticsStats.pointsDistributed)}</p>
+                <p className="text-xs text-[var(--admin-text-muted)]">แต้มสตรอว์เบอร์รีทั้งหมด</p>
               </div>
-            </Card>
+            </div>
           </div>
 
           {/* Recent Completions Table */}
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-                    ประวัติการทำภารกิจสำเร็จล่าสุด
-                  </CardTitle>
-                  <CardDescription>
-                    รายการสมาชิกที่ทำเควสสำเร็จและได้รับแต้มสตรอว์เบอร์รี
-                  </CardDescription>
-                </div>
-                <Button onClick={fetchAnalytics} variant="outline" size="sm">
-                  <RefreshCw className="w-4 h-4 mr-1.5" /> รีเฟรช
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/30">
-                    <TableHead>ผู้ใช้ (Discord ID)</TableHead>
-                    <TableHead>วันที่ภารกิจ</TableHead>
-                    <TableHead>เควสที่ทำสำเร็จ</TableHead>
-                    <TableHead className="text-center">ความคืบหน้า</TableHead>
-                    <TableHead className="text-center">แต้มที่ได้รับ</TableHead>
-                    <TableHead className="text-right">เวลาที่สำเร็จ</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+          <AdminPageSection
+            title="ประวัติการทำภารกิจสำเร็จล่าสุด"
+            description="รายการสมาชิกที่ทำเควสสำเร็จและได้รับแต้มสตรอว์เบอร์รี"
+            icon={CheckCircle2}
+            actions={
+              <Button onClick={fetchAnalytics} variant="outline" size="sm" className="h-9 rounded-[var(--admin-radius-control)]">
+                <RefreshCw className="w-4 h-4 mr-1.5" /> รีเฟรช
+              </Button>
+            }
+          >
+            <AdminDataTable>
+              <AdminTable>
+                <AdminTableHeader>
+                  <AdminTableRow>
+                    <AdminTableHead>ผู้ใช้ (Discord ID)</AdminTableHead>
+                    <AdminTableHead>วันที่ภารกิจ</AdminTableHead>
+                    <AdminTableHead>เควสที่ทำสำเร็จ</AdminTableHead>
+                    <AdminTableHead className="text-center">ความคืบหน้า</AdminTableHead>
+                    <AdminTableHead className="text-center">แต้มที่ได้รับ</AdminTableHead>
+                    <AdminTableHead className="text-right">เวลาที่สำเร็จ</AdminTableHead>
+                  </AdminTableRow>
+                </AdminTableHeader>
+                <AdminTableBody>
                   {recentCompletions.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+                    <AdminTableRow>
+                      <AdminTableCell colSpan={6} className="h-24 text-center text-[var(--admin-text-muted)]">
                         ยังไม่มีประวัติการทำเควสสำเร็จในระบบ
-                      </TableCell>
-                    </TableRow>
+                      </AdminTableCell>
+                    </AdminTableRow>
                   ) : (
                     recentCompletions.map((item) => {
                       const quest = templates.find((t) => t.id === item.quest_id);
                       return (
-                        <TableRow key={item.id}>
-                          <TableCell className="font-mono text-xs font-semibold">
+                        <AdminTableRow key={item.id}>
+                          <AdminTableCell className="font-mono text-xs font-semibold">
                             {item.user_id}
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground">
+                          </AdminTableCell>
+                          <AdminTableCell className="text-xs text-[var(--admin-text-muted)]">
                             {item.quest_date}
-                          </TableCell>
-                          <TableCell>
-                            <span className="font-medium text-sm text-foreground">
+                          </AdminTableCell>
+                          <AdminTableCell>
+                            <span className="font-medium text-sm text-[var(--admin-text-primary)]">
                               {quest?.title || item.quest_id}
                             </span>
                             {quest && (
-                              <Badge variant="outline" className="ml-2 text-[10px] py-0">
+                              <Badge variant="outline" className="ml-2 text-xs py-0">
                                 {quest.category.toUpperCase()}
                               </Badge>
                             )}
-                          </TableCell>
-                          <TableCell className="text-center text-xs font-mono">
-                            <span className="text-emerald-600 font-bold">{item.current_progress}</span> / {item.target_count}
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <Badge className="bg-rose-500/10 text-rose-600 border border-rose-500/20 text-xs">
+                          </AdminTableCell>
+                          <AdminTableCell className="text-center text-xs font-mono">
+                            <span className="text-[var(--admin-status-success-text)] font-bold">{item.current_progress}</span> / {item.target_count}
+                          </AdminTableCell>
+                          <AdminTableCell className="text-center">
+                            <Badge className="bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger-text)] border border-[var(--admin-status-danger-border)] text-xs">
                               🍓 +{quest?.reward_points || 5}
                             </Badge>
-                          </TableCell>
-                          <TableCell className="text-right text-xs text-muted-foreground">
+                          </AdminTableCell>
+                          <AdminTableCell className="text-right text-xs text-[var(--admin-text-muted)]">
                             {item.completed_at ? new Date(item.completed_at).toLocaleString('th-TH') : '-'}
-                          </TableCell>
-                        </TableRow>
+                          </AdminTableCell>
+                        </AdminTableRow>
                       );
                     })
                   )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+                </AdminTableBody>
+              </AdminTable>
+            </AdminDataTable>
+          </AdminPageSection>
         </TabsContent>
       </Tabs>
 
@@ -2614,7 +2588,7 @@ export function DailyQuestsManagement() {
           CREATE / EDIT TEMPLATE DIALOG
       ───────────────────────────────────────────────────────────── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto p-0 gap-0 rounded-2xl">
+        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto p-0 gap-0 rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-primary)]">
           {/* Header */}
           <div className="p-5 pb-3 border-b border-border/60 bg-muted/20">
             <div className="flex items-center justify-between">
@@ -2741,7 +2715,7 @@ export function DailyQuestsManagement() {
                       <Zap className="w-3.5 h-3.5 text-amber-500" />
                       รูปแบบกิจกรรมที่ต้องทำ
                     </label>
-                    <span className="text-[10px] text-muted-foreground">ระบบบอทตรวจจับอัตโนมัติ</span>
+                    <span className="text-xs text-muted-foreground">ระบบบอทตรวจจับอัตโนมัติ</span>
                   </div>
 
                   <Select
@@ -2756,7 +2730,7 @@ export function DailyQuestsManagement() {
                         <SelectItem key={tr.value} value={tr.value} className="text-xs py-1.5">
                           <div>
                             <div className="font-semibold text-foreground">{tr.label}</div>
-                            <div className="text-[10px] text-muted-foreground">{tr.desc}</div>
+                            <div className="text-xs text-muted-foreground">{tr.desc}</div>
                           </div>
                         </SelectItem>
                       ))}
@@ -2966,7 +2940,7 @@ export function DailyQuestsManagement() {
                     <Flame className="w-3.5 h-3.5 text-rose-500" />
                     การกำหนดรางวัลภารกิจ
                   </label>
-                  <span className="text-[10px] text-muted-foreground">เลือกแต้ม, ยศ หรือทั้งสอง</span>
+                  <span className="text-xs text-muted-foreground">เลือกแต้ม, ยศ หรือทั้งสอง</span>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
@@ -3031,7 +3005,7 @@ export function DailyQuestsManagement() {
                         <Users className="w-3.5 h-3.5 text-purple-500" /> รหัสยศ Discord (Role ID)
                       </span>
                       {formRewardRoleId && (
-                        <span className="text-[10px] font-mono text-purple-600 dark:text-purple-400 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/20">
+                        <span className="text-xs font-mono text-purple-600 dark:text-purple-400 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/20">
                           @{getRoleDisplayName(formRewardRoleId, editingTemplate?.trigger_config?.reward_role_name)}
                         </span>
                       )}
@@ -3042,7 +3016,7 @@ export function DailyQuestsManagement() {
                       placeholder="เช่น 1144700895020462200"
                       className="text-xs font-mono"
                     />
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       💡 เมื่อทำเควสนี้สำเร็จ บอทจะมอบยศนี้ให้สมาชิกใน Discord ทันที (จะแสดงเป็น `@rolename` ในประกาศเควส)
                     </p>
                   </div>
@@ -3056,7 +3030,7 @@ export function DailyQuestsManagement() {
                     <Hash className="w-3.5 h-3.5 text-sky-500" />
                     จำกัดห้อง Discord
                   </label>
-                  <span className="text-[10px] text-muted-foreground">เว้นว่าง = ทำห้องไหนก็ได้</span>
+                  <span className="text-xs text-muted-foreground">เว้นว่าง = ทำห้องไหนก็ได้</span>
                 </div>
 
                 <Select
@@ -3119,7 +3093,7 @@ export function DailyQuestsManagement() {
               <div className="flex items-center justify-between p-3.5 bg-muted/30 rounded-xl border border-border/80">
                 <div>
                   <div className="text-xs font-semibold text-foreground">เปิดใช้งานเควสนี้</div>
-                  <div className="text-[11px] text-muted-foreground">พร้อมนำไปสุ่มในรอบเควสประจำวัน</div>
+                  <div className="text-xs text-muted-foreground">พร้อมนำไปสุ่มในรอบเควสประจำวัน</div>
                 </div>
                 <Switch checked={formActive} onCheckedChange={setFormActive} />
               </div>
@@ -3149,7 +3123,7 @@ export function DailyQuestsManagement() {
                         disabled={!!editingTemplate}
                         className="text-xs font-mono h-8"
                       />
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {editingTemplate ? 'รหัสเควสไม่สามารถเปลี่ยนได้เมื่อสร้างแล้ว' : 'ระบบสร้างให้อัตโนมัติ สามารถแก้เป็นรหัสที่ต้องการได้'}
                       </span>
                     </div>
@@ -3219,33 +3193,27 @@ export function DailyQuestsManagement() {
       {/* ─────────────────────────────────────────────────────────────
           DELETE CONFIRM DIALOG
       ───────────────────────────────────────────────────────────── */}
-      <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              <Trash2 className="w-5 h-5" />
-              ยืนยันการลบเควส
-            </DialogTitle>
-            <DialogDescription>
-              คุณแน่ใจหรือไม่ว่าต้องการลบเควส <code className="font-mono font-semibold">{deletingTemplate?.code}</code>? การดำเนินการนี้ไม่สามารถย้อนกลับได้
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setDeleteConfirmOpen(false)} disabled={actionLoading}>
-              ยกเลิก
-            </Button>
-            <Button variant="destructive" onClick={handleDeleteTemplate} disabled={actionLoading}>
-              {actionLoading ? 'กำลังลบ...' : 'ยืนยันลบ'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AdminConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        title="ยืนยันการลบเควส"
+        description={
+          <span>
+            คุณแน่ใจหรือไม่ว่าต้องการลบเควส <code className="font-mono font-semibold">{deletingTemplate?.code}</code>? การดำเนินการนี้ไม่สามารถย้อนกลับได้
+          </span>
+        }
+        confirmLabel={actionLoading ? 'กำลังลบ...' : 'ยืนยันลบ'}
+        cancelLabel="ยกเลิก"
+        variant="destructive"
+        loading={actionLoading}
+        onConfirm={handleDeleteTemplate}
+      />
 
       {/* ─────────────────────────────────────────────────────────────
           SEND ANNOUNCEMENT COMPONENT DIALOG
       ───────────────────────────────────────────────────────────── */}
       <Dialog open={sendDialogOpen} onOpenChange={setSendDialogOpen}>
-        <DialogContent className="max-w-xl">
+        <DialogContent className="max-w-xl rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-primary)]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
               <Send className="w-5 h-5" />
@@ -3287,14 +3255,14 @@ export function DailyQuestsManagement() {
                     className="p-2.5 bg-muted/40 rounded-lg border text-xs flex items-center justify-between"
                   >
                     <div className="flex items-center gap-2 truncate">
-                      <Badge variant="secondary" className="text-[10px] font-bold">
+                      <Badge variant="secondary" className="text-xs font-bold">
                         ข้อ {idx + 1}
                       </Badge>
                       <span className="font-medium text-foreground truncate">
                         {q.title}
                       </span>
                     </div>
-                    <Badge className="bg-rose-500/10 text-rose-600 border border-rose-500/20 text-[11px] shrink-0">
+                    <Badge className="bg-rose-500/10 text-rose-600 border border-rose-500/20 text-xs shrink-0">
                       🍓 +{q.reward_points}
                     </Badge>
                   </div>
@@ -3338,7 +3306,7 @@ export function DailyQuestsManagement() {
               </div>
 
               {showRawJson && announcementJson && (
-                <pre className="p-3 bg-slate-950 text-slate-100 rounded-lg text-[11px] font-mono overflow-x-auto max-h-48 leading-relaxed">
+                <pre className="p-3 bg-slate-950 text-slate-100 rounded-lg text-xs font-mono overflow-x-auto max-h-48 leading-relaxed">
                   {JSON.stringify(announcementJson, null, 2)}
                 </pre>
               )}
@@ -3378,7 +3346,7 @@ export function DailyQuestsManagement() {
           MANUAL SET SELECTOR DIALOG (Option A: 3-Category Picker)
       ───────────────────────────────────────────────────────────── */}
       <Dialog open={manualSetDialogOpen} onOpenChange={setManualSetDialogOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-primary)]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-lg">
               <ListChecks className="w-5 h-5 text-amber-500" />
@@ -3398,7 +3366,7 @@ export function DailyQuestsManagement() {
                   <MessageSquare className="w-3.5 h-3.5" />
                   1. หมวดแชท ({activeChatPool.length})
                 </span>
-                <Badge variant="outline" className="text-[10px]">
+                <Badge variant="outline" className="text-xs">
                   เหลือ {chatCycle.remainingInCycle.length} เควส
                 </Badge>
               </div>
@@ -3423,19 +3391,19 @@ export function DailyQuestsManagement() {
                         <span className="text-xs font-bold line-clamp-1 text-foreground">{t.title}</span>
                         {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" />}
                       </div>
-                      <p className="text-[11px] text-muted-foreground line-clamp-2">{t.description}</p>
-                      <div className="flex items-center justify-between pt-1 text-[10px]">
+                      <p className="text-xs text-muted-foreground line-clamp-2">{t.description}</p>
+                      <div className="flex items-center justify-between pt-1 text-xs">
                         <span className="font-mono text-muted-foreground">{t.trigger_type} ({t.target_count})</span>
                         <div className="flex items-center gap-1">
-                          <Badge className="text-[9px] py-0 px-1 bg-rose-500/10 text-rose-600 border border-rose-500/20">
+                          <Badge className="text-xs py-0 px-1 bg-rose-500/10 text-rose-600 border border-rose-500/20">
                             🍓 +{t.reward_points}
                           </Badge>
                           {isUsedInCycle ? (
-                            <Badge variant="outline" className="text-[9px] py-0 px-1 text-muted-foreground bg-muted">
+                            <Badge variant="outline" className="text-xs py-0 px-1 text-muted-foreground bg-muted">
                               ออกแล้วรอบนี้
                             </Badge>
                           ) : (
-                            <Badge className="text-[9px] py-0 px-1 bg-blue-500/10 text-blue-600 border border-blue-500/20">
+                            <Badge className="text-xs py-0 px-1 bg-blue-500/10 text-blue-600 border border-blue-500/20">
                               ✨ ยังไม่ออก
                             </Badge>
                           )}
@@ -3454,7 +3422,7 @@ export function DailyQuestsManagement() {
                   <Mic className="w-3.5 h-3.5" />
                   2. ห้องเสียง/ชุมชน ({activeVoiceCommPool.length})
                 </span>
-                <Badge variant="outline" className="text-[10px]">
+                <Badge variant="outline" className="text-xs">
                   เหลือ {voiceCommCycle.remainingInCycle.length} เควส
                 </Badge>
               </div>
@@ -3479,19 +3447,19 @@ export function DailyQuestsManagement() {
                         <span className="text-xs font-bold line-clamp-1 text-foreground">{t.title}</span>
                         {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />}
                       </div>
-                      <p className="text-[11px] text-muted-foreground line-clamp-2">{t.description}</p>
-                      <div className="flex items-center justify-between pt-1 text-[10px]">
+                      <p className="text-xs text-muted-foreground line-clamp-2">{t.description}</p>
+                      <div className="flex items-center justify-between pt-1 text-xs">
                         <span className="font-mono text-muted-foreground">{t.trigger_type} ({t.target_count})</span>
                         <div className="flex items-center gap-1">
-                          <Badge className="text-[9px] py-0 px-1 bg-rose-500/10 text-rose-600 border border-rose-500/20">
+                          <Badge className="text-xs py-0 px-1 bg-rose-500/10 text-rose-600 border border-rose-500/20">
                             🍓 +{t.reward_points}
                           </Badge>
                           {isUsedInCycle ? (
-                            <Badge variant="outline" className="text-[9px] py-0 px-1 text-muted-foreground bg-muted">
+                            <Badge variant="outline" className="text-xs py-0 px-1 text-muted-foreground bg-muted">
                               ออกแล้วรอบนี้
                             </Badge>
                           ) : (
-                            <Badge className="text-[9px] py-0 px-1 bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+                            <Badge className="text-xs py-0 px-1 bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
                               ✨ ยังไม่ออก
                             </Badge>
                           )}
@@ -3510,7 +3478,7 @@ export function DailyQuestsManagement() {
                   <Camera className="w-3.5 h-3.5" />
                   3. ชีวิตจริง IRL ({activeIrlPool.length})
                 </span>
-                <Badge variant="outline" className="text-[10px]">
+                <Badge variant="outline" className="text-xs">
                   เหลือ {irlCycle.remainingInCycle.length} เควส
                 </Badge>
               </div>
@@ -3535,19 +3503,19 @@ export function DailyQuestsManagement() {
                         <span className="text-xs font-bold line-clamp-1 text-foreground">{t.title}</span>
                         {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />}
                       </div>
-                      <p className="text-[11px] text-muted-foreground line-clamp-2">{t.description}</p>
-                      <div className="flex items-center justify-between pt-1 text-[10px]">
+                      <p className="text-xs text-muted-foreground line-clamp-2">{t.description}</p>
+                      <div className="flex items-center justify-between pt-1 text-xs">
                         <span className="font-mono text-muted-foreground">{t.trigger_type} ({t.target_count})</span>
                         <div className="flex items-center gap-1">
-                          <Badge className="text-[9px] py-0 px-1 bg-rose-500/10 text-rose-600 border border-rose-500/20">
+                          <Badge className="text-xs py-0 px-1 bg-rose-500/10 text-rose-600 border border-rose-500/20">
                             🍓 +{t.reward_points}
                           </Badge>
                           {isUsedInCycle ? (
-                            <Badge variant="outline" className="text-[9px] py-0 px-1 text-muted-foreground bg-muted">
+                            <Badge variant="outline" className="text-xs py-0 px-1 text-muted-foreground bg-muted">
                               ออกแล้วรอบนี้
                             </Badge>
                           ) : (
-                            <Badge className="text-[9px] py-0 px-1 bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                            <Badge className="text-xs py-0 px-1 bg-amber-500/10 text-amber-600 border border-amber-500/20">
                               ✨ ยังไม่ออก
                             </Badge>
                           )}
@@ -3563,13 +3531,13 @@ export function DailyQuestsManagement() {
           <DialogFooter className="gap-2 sm:gap-0 mt-3 pt-3 border-t">
             <div className="flex items-center gap-2 text-xs text-muted-foreground mr-auto flex-wrap">
               <span>สถานะเลือก:</span>
-              <Badge variant={manualChatId ? 'default' : 'outline'} className="text-[10px]">
+              <Badge variant={manualChatId ? 'default' : 'outline'} className="text-xs">
                 {manualChatId ? '✓ แชท' : 'รอเลือกแชท'}
               </Badge>
-              <Badge variant={manualVoiceCommId ? 'default' : 'outline'} className="text-[10px]">
+              <Badge variant={manualVoiceCommId ? 'default' : 'outline'} className="text-xs">
                 {manualVoiceCommId ? '✓ เสียง/ชุมชน' : 'รอเลือกเสียง'}
               </Badge>
-              <Badge variant={manualIrlId ? 'default' : 'outline'} className="text-[10px]">
+              <Badge variant={manualIrlId ? 'default' : 'outline'} className="text-xs">
                 {manualIrlId ? '✓ IRL' : 'รอเลือก IRL'}
               </Badge>
             </div>
@@ -3596,7 +3564,7 @@ export function DailyQuestsManagement() {
           SINGLE QUEST REPLACEMENT DIALOG (Per-Category Picker)
       ───────────────────────────────────────────────────────────── */}
       <Dialog open={singleSwapDialogOpen} onOpenChange={setSingleSwapDialogOpen}>
-        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-primary)]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <ListChecks className="w-5 h-5 text-amber-500" />
@@ -3630,26 +3598,26 @@ export function DailyQuestsManagement() {
                     <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
                       {t.title}
                       {isCurrentInSet && (
-                        <Badge variant="outline" className="text-[9px] py-0 px-1 border-border text-muted-foreground">
+                        <Badge variant="outline" className="text-xs py-0 px-1 border-border text-muted-foreground">
                           กำลังใช้อยู่
                         </Badge>
                       )}
                     </span>
                     {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">{t.description}</p>
-                  <div className="flex items-center justify-between pt-1 text-[10px]">
+                  <p className="text-xs text-muted-foreground">{t.description}</p>
+                  <div className="flex items-center justify-between pt-1 text-xs">
                     <span className="font-mono text-muted-foreground">{t.trigger_type} ({t.target_count})</span>
                     <div className="flex items-center gap-1.5">
-                      <Badge className="bg-rose-500/10 text-rose-600 border border-rose-500/20 text-[9px] py-0 px-1">
+                      <Badge className="bg-rose-500/10 text-rose-600 border border-rose-500/20 text-xs py-0 px-1">
                         🍓 +{t.reward_points}
                       </Badge>
                       {isUsedInCycle ? (
-                        <Badge variant="outline" className="text-[9px] py-0 px-1 text-muted-foreground bg-muted">
+                        <Badge variant="outline" className="text-xs py-0 px-1 text-muted-foreground bg-muted">
                           ออกแล้วรอบนี้
                         </Badge>
                       ) : (
-                        <Badge className="text-[9px] py-0 px-1 bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                        <Badge className="text-xs py-0 px-1 bg-amber-500/10 text-amber-600 border border-amber-500/20">
                           ✨ ยังไม่ออก
                         </Badge>
                       )}
@@ -3682,7 +3650,7 @@ export function DailyQuestsManagement() {
 
       {/* Dialog: แก้ไขข้อความแจ้งเตือนเมื่อปิดเควส */}
       <Dialog open={pauseConfigDialogOpen} onOpenChange={setPauseConfigDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md rounded-[var(--admin-radius-modal)] bg-[var(--admin-surface-card)] border-[var(--admin-border-default)] text-[var(--admin-text-primary)]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Edit2 className="w-5 h-5 text-amber-500" />
@@ -3741,7 +3709,7 @@ export function DailyQuestsManagement() {
                   <Bell className="w-3.5 h-3.5 text-amber-500" />
                   รอบเวลาประกาศ ({scheduleModalTimes.length} เวลา)
                 </label>
-                <span className="text-[11px] text-muted-foreground">เวลาประเทศไทย (GMT+7)</span>
+                <span className="text-xs text-muted-foreground">เวลาประเทศไทย (GMT+7)</span>
               </div>
 
               <div className="p-3 bg-muted/40 rounded-xl border border-border/80 flex flex-wrap gap-2 min-h-[52px] items-center">
@@ -3768,7 +3736,7 @@ export function DailyQuestsManagement() {
 
             {/* Quick Add Presets */}
             <div className="space-y-1.5">
-              <span className="text-[11px] font-medium text-muted-foreground">กดเพิ่มเวลาด่วน:</span>
+              <span className="text-xs font-medium text-muted-foreground">กดเพิ่มเวลาด่วน:</span>
               <div className="flex flex-wrap gap-1.5">
                 {[
                   { time: '08:00', label: '08:00 (เช้า)' },
@@ -3785,7 +3753,7 @@ export function DailyQuestsManagement() {
                       disabled={isAlreadyAdded}
                       onClick={() => handleAddScheduleTime(item.time)}
                       className={cn(
-                        "px-2 py-1 text-[11px] rounded-lg border transition-all flex items-center gap-1 font-mono",
+                        "px-2 py-1 text-xs rounded-lg border transition-all flex items-center gap-1 font-mono",
                         isAlreadyAdded
                           ? "bg-muted text-muted-foreground/50 border-border/40 cursor-not-allowed"
                           : "bg-background hover:bg-amber-500/10 text-foreground hover:border-amber-500/40"

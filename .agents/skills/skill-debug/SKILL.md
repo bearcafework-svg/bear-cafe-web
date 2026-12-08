@@ -42,6 +42,14 @@ description: วินิจฉัยและแก้ไขปัญหาบ�
         1. **Global Body Bubbling Interceptor:** ใน `src/lib/touch-scroll-lock-fix.ts` ลงทะเบียน `document.body.addEventListener('touchmove', ..., { passive: false })` โดยตรงในระดับ Global ซึ่งจะทำงานก่อน `document` ในลำดับ Bubbling phase เสมอ และเรียก `e.stopPropagation()` ทันทีที่ Target อยู่ภายใน `[data-radix-popper-content-wrapper]`, `[data-radix-select-viewport]`, `[role="listbox"]`, `[role="menu"]`, `[role="dialog"]`
         2. **Override Pointer Events:** ใส่ `pointer-events: auto !important` ใน `index.css` ให้กับ `[data-radix-popper-content-wrapper]` และลูกๆ ทุกตัว เพื่อไม่ให้ติดผลข้างเคียงจาก `pointer-events: none` ของ Dialog
         3. **Viewport Height & Momentum:** ปลด `h-[var(--radix-select-trigger-height)]` ออกจาก `SelectContent` และแทนที่ด้วย `min-h-0 w-full max-h-[var(--radix-select-content-available-height,22rem)] overflow-y-auto touch-pan-y overscroll-contain [-webkit-overflow-scrolling:touch]`
+   - **React State TDZ (Temporal Dead Zone):**
+     - **อาการ:** หน้าเว็บจอดำทันทีพร้อม error `Uncaught ReferenceError: Cannot access 'X' before initialization`
+     - **ต้นตอ:** การประกาศ `useCallback` หรือ `useMemo` ไว้ก่อนบรรทัด `const [X, setX] = useState(...)` ที่ถูกอ้างอิงใน Dependency Array
+     - **การป้องกัน:** ต้องเรียงลำดับการประกาศ Hooks: นำกลุ่ม `useState` และ Ref ทั้งหมดไว้บนสุด ก่อนกลุ่ม Handler Callbacks และ Effects เสมอ
+   - **Radix UI Dialog Focus Trap vs Clipboard Fallback:**
+     - **อาการ:** กดยืนยันว่าคัดลอกสำเร็จ แต่ไม่มีข้อความติดคลิปบอร์ดจริง
+     - **ต้นตอ:** การใช้ `document.body.appendChild(textArea)` เพื่อทำ fallback copy จะถูก Radix Focus Trap ดึงโฟกัสกลับ ทำให้ `textArea.select()` หลุด
+     - **การป้องกัน:** ต้อง append element ชั่วคราวไว้ใต้ปุ่มหรือ element ที่อยู่ *ภายใน* Modal นั้นๆ (`btn.appendChild(textArea)`) แล้วจึงสั่ง copy
    - Infinite re-render loop (จาก `useEffect` ที่ dependency array ไม่ถูกต้อง)
    - State mismatch / Stale closure
    - Hydration หรือ Component mounting issue
@@ -51,6 +59,10 @@ description: วินิจฉัยและแก้ไขปัญหาบ�
      - **อาการ:** ผู้ใช้กดเพิ่ม/แก้ไข/ลบข้อมูลแล้ว Supabase ฟ้อง error ว่าละเมิด RLS
      - **ต้นตอ:** ตารางใน Supabase เปิด RLS ไว้ แต่มีเพียง Policy `FOR SELECT` หรือไม่มี Policy สำหรับ `FOR ALL` / `FOR INSERT` / `FOR UPDATE` / `FOR DELETE` ทำให้ PostgREST ปฏิเสธการเขียนข้อมูล
      - **วิธีแก้:** เพิ่ม Migration ใส่ Policy `FOR ALL TO authenticated` ให้กับผู้ใช้ที่มีสิทธิ์ โดยครอบคลุมทั้ง Owner, Admin, และผู้ได้รับสิทธิ์หน้า (`public.is_owner() OR public.has_page_access('...') OR EXISTS (SELECT 1 FROM profiles WHERE role IN ('owner', 'admin'))`)
+   - **PostgREST 500 Internal Server Error (Missing Column Trap):**
+     - **อาการ:** `Failed to load resource: 500 (Internal Server Error)` เมื่อเปิดดูหน้าหรือ Modal
+     - **ต้นตอ:** การใช้ `.select('*')` บนตารางที่โค้ดคาดหวังคอลัมน์ใหม่ แต่ยังไม่มีการรัน Migration บน Supabase จริง
+     - **การป้องกัน:** ทำ Graceful Fallback เสมอ: ระบุชื่อคอลัมน์ที่ต้องการ หากเกิด Error ให้ query ซ้ำด้วยคอลัมน์เดิมที่การันตีว่ามีอยู่จริง หรือพิจารณาเก็บข้อมูลเสริมลงในฟิลด์ JSONB ที่มีอยู่แล้ว (`server_profile`)
    - Error `PGRSTxxx` (PostgREST syntax หรือเรียกชื่อคอลัมน์ผิด)
    - Edge Function `500 Internal Server Error` หรือปัญหา CORS Headers
 3. **Cross-System Mismatch:**

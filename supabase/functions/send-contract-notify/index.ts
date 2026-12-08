@@ -72,40 +72,42 @@ Deno.serve(async (req): Promise<Response> => {
       ...detailLines,
     ].join("\n");
 
+    const bannerUrl = (Deno.env.get("CONTRACT_NOTIFY_BANNER_URL") ?? "").trim();
+    const containerComponents: Record<string, unknown>[] = [];
+    if (bannerUrl) {
+      containerComponents.push(
+        {
+          type: 12, // Media Gallery
+          items: [{ media: { url: bannerUrl } }],
+        },
+        { type: 14, spacing: 2 }, // Separator
+      );
+    }
+    containerComponents.push(
+      {
+        type: 10, // Text Display
+        content: textContent,
+      },
+      { type: 14, spacing: 2 }, // Separator
+      {
+        type: 1, // Action Row
+        components: [
+          {
+            type: 2,  // Button
+            style: 5, // Link — ห้ามมี custom_id
+            label: "คลิกเพื่อติดต่อต่อสัญญา",
+            url: "https://discord.com/channels/1144251788493602848/1524124116053917747",
+          },
+        ],
+      },
+    );
+
     const payload: Record<string, unknown> = {
       flags: 32768,
       components: [
         {
           type: 17, // Container
-          components: [
-            {
-              type: 12, // Media Gallery
-              items: [
-                {
-                  media: {
-                    url: "https://cdn.discordapp.com/attachments/1524704267015819274/1532076197175890202/NewsBoard_-_bearcafe_18.png?ex=6a6b88a6&is=6a6a3726&hm=ef43133d686f69bf503f1714d46b357579a945a28a9011e6827cc491f9ecf503&",
-                  },
-                },
-              ],
-            },
-            { type: 14, spacing: 2 }, // Separator
-            {
-              type: 10, // Text Display
-              content: textContent,
-            },
-            { type: 14, spacing: 2 }, // Separator
-            {
-              type: 1, // Action Row
-              components: [
-                {
-                  type: 2,  // Button
-                  style: 5, // Link — ห้ามมี custom_id
-                  label: "คลิกเพื่อติดต่อต่อสัญญา",
-                  url: "https://discord.com/channels/1144251788493602848/1524124116053917747",
-                },
-              ],
-            },
-          ],
+          components: containerComponents,
         },
       ],
     };

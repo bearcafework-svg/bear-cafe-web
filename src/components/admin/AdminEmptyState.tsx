@@ -1,14 +1,18 @@
-import { LucideIcon } from 'lucide-react';
+import React from 'react';
 import { cn } from '@/lib/utils';
 
 interface AdminEmptyStateProps {
-  icon?: LucideIcon;
+  icon?: React.ElementType;
   title: string;
   description?: string;
   action?: React.ReactNode;
   className?: string;
 }
 
+/**
+ * Standardized Admin empty state.
+ * Uses Bear Café warm tokens, 24px (w-6 h-6) icon, 14px title, 12px description.
+ */
 export function AdminEmptyState({
   icon: Icon,
   title,
@@ -17,17 +21,26 @@ export function AdminEmptyState({
   className,
 }: AdminEmptyStateProps) {
   return (
-    <div className={cn('flex flex-col items-center justify-center py-14 px-6 text-center select-none', className)}>
+    <div
+      className={cn(
+        'flex flex-col items-center justify-center py-12 px-6 text-center select-none',
+        className,
+      )}
+    >
       {Icon && (
-        <div className="w-14 h-14 rounded-2xl bg-amber-500/10 dark:bg-amber-950/25 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4 ring-1 ring-amber-500/20 shadow-xs">
-          <Icon className="w-7 h-7" strokeWidth={1.75} />
+        <div className="w-12 h-12 rounded-[var(--admin-radius-card)] bg-[var(--admin-accent-amber-soft)] border border-[var(--admin-status-warning-border)] text-[var(--admin-accent-amber)] flex items-center justify-center mb-3.5">
+          <Icon className="w-6 h-6" strokeWidth={1.75} />
         </div>
       )}
-      <p className="text-sm font-semibold text-foreground/90 leading-snug">{title}</p>
+      <p className="text-sm font-semibold text-[var(--admin-text-body)] leading-snug">
+        {title}
+      </p>
       {description && (
-        <p className="text-xs text-muted-foreground mt-1.5 max-w-[280px] leading-relaxed">{description}</p>
+        <p className="text-xs text-[var(--admin-text-muted)] mt-1.5 max-w-xs leading-relaxed">
+          {description}
+        </p>
       )}
-      {action && <div className="mt-5">{action}</div>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }

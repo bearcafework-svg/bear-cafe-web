@@ -54,16 +54,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     // Determine target Guild ID from body, query param, or default
     let targetGuildId = defaultGuildId;
-    let customBotToken: string | null = null;
 
     if (req.method === "POST") {
       try {
         const body = await req.json();
         if (body?.guild_id && typeof body.guild_id === "string" && body.guild_id.trim()) {
           targetGuildId = body.guild_id.trim();
-        }
-        if (body?.bot_token && typeof body.bot_token === "string" && body.bot_token.trim()) {
-          customBotToken = body.bot_token.trim();
         }
       } catch {
         // No JSON body provided or parse error, keep targetGuildId
@@ -74,18 +70,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if (qGuildId && qGuildId.trim()) {
         targetGuildId = qGuildId.trim();
       }
-      const qToken = url.searchParams.get("bot_token");
-      if (qToken && qToken.trim()) {
-        customBotToken = qToken.trim();
-      }
     }
 
-    // Determine the active bot token:
+    // Determine the active bot token from server-side secrets only:
     // For HealJai (1536199707922141254), prioritize DISCORD_HEALJAI_TOKEN
     const isHealJai = targetGuildId === "1536199707922141254";
     const activeToken = isHealJai
-      ? (Deno.env.get("DISCORD_HEALJAI_TOKEN") || Deno.env.get("SECONDARY_BOT_TOKEN") || customBotToken || botToken)
-      : (customBotToken || botToken);
+      ? (Deno.env.get("DISCORD_HEALJAI_TOKEN") || Deno.env.get("SECONDARY_BOT_TOKEN") || botToken)
+      : botToken;
 
     if (!activeToken) {
       console.error("[sync-discord-channels] Missing Discord bot token for guild", targetGuildId);

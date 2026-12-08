@@ -2,9 +2,6 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
-} from '@/components/ui/dialog';
-import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -21,6 +18,7 @@ import {
   AdminTableHead,
   AdminTableCell,
   AdminStatusBadge,
+  AdminConfirmDialog,
   AdminEmptyState,
   AdminSkeletonTable,
 } from '@/components/admin/ui';
@@ -30,9 +28,7 @@ import { useAuth } from '@/lib/auth-context';
 import {
   Clock,
   CheckCircle2,
-  AlertTriangle,
   RefreshCw,
-  Search,
   Copy,
   Check,
   Gift,
@@ -69,25 +65,21 @@ interface AdminProfile {
   avatar_url?: string;
 }
 
-const TIER_BADGES: Record<'god' | 'epic' | 'rare' | 'common', { label: string; badgeClass: string; icon: React.ReactNode }> = {
+const TIER_BADGES: Record<'god' | 'epic' | 'rare' | 'common', { label: string; icon: React.ReactNode }> = {
   god: {
     label: 'God 🌟',
-    badgeClass: 'bg-amber-500/20 text-amber-500 border-amber-500/40',
     icon: <Crown className="h-3 w-3 inline mr-1 text-amber-500" />
   },
   epic: {
     label: 'Epic 🔮',
-    badgeClass: 'bg-purple-500/20 text-purple-400 border-purple-500/40',
     icon: <Award className="h-3 w-3 inline mr-1 text-purple-400" />
   },
   rare: {
     label: 'Rare 💎',
-    badgeClass: 'bg-sky-500/20 text-sky-400 border-sky-500/40',
     icon: <Sparkles className="h-3 w-3 inline mr-1 text-sky-400" />
   },
   common: {
     label: 'Common 🍃',
-    badgeClass: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40',
     icon: <Flame className="h-3 w-3 inline mr-1 text-emerald-400" />
   }
 };
@@ -379,7 +371,7 @@ export function GiftClaimsManagement() {
           </AdminFilterBar>
 
           {isLoading ? (
-            <AdminSkeletonTable rows={5} cols={7} />
+            <AdminSkeletonTable rows={5} columns={7} />
           ) : filteredRolls.length === 0 ? (
             <AdminEmptyState
               icon={Gift}
@@ -417,7 +409,9 @@ export function GiftClaimsManagement() {
                     const tierBadge = TIER_BADGES[roll.tier] || TIER_BADGES.common;
                     const createdDate = new Date(roll.created_at);
                     const expiresDate = roll.expires_at ? new Date(roll.expires_at) : null;
-                    const isExpired = expiresDate && expiresDate.getTime() < Date.now();
+                    const diffMs = expiresDate ? expiresDate.getTime() - Date.now() : null;
+                    const isExpired = diffMs !== null && diffMs <= 0;
+                    const daysLeft = diffMs !== null && diffMs > 0 ? Math.ceil(diffMs / (1000 * 60 * 60 * 24)) : 0;
                     const adminProfile = roll.claimed_by_admin_id ? adminProfiles[roll.claimed_by_admin_id] : null;
                     const tierVariant =
                       roll.tier === 'god' ? 'warning' :
@@ -475,10 +469,14 @@ export function GiftClaimsManagement() {
                           {expiresDate ? (
                             <div className={cn(isExpired && !roll.is_claimed ? 'text-[var(--admin-status-danger)] font-medium' : 'text-[var(--admin-text-muted)]')}>
                               <div>{expiresDate.toLocaleDateString('th-TH')}</div>
-                              {isExpired && !roll.is_claimed ? (
-                                <span className="text-xs font-bold">⚠️ หมดเขตแล้ว</span>
+                              {isExpired ? (
+                                <span className={cn('text-xs', !roll.is_claimed && 'font-bold')}>
+                                  {!roll.is_claimed ? '⚠️ หมดอายุแล้ว' : 'หมดอายุแล้ว'}
+                                </span>
                               ) : (
-                                <span className="text-xs">มีเวลา 1 เดือน</span>
+                                <span className={cn('text-xs', !roll.is_claimed && daysLeft <= 3 && 'text-[var(--admin-status-warning)] font-semibold')}>
+                                  เหลือ {daysLeft} วัน
+                                </span>
                               )}
                             </div>
                           ) : (
@@ -552,59 +550,45 @@ export function GiftClaimsManagement() {
       </AdminPageSection>
 
       {/* ── Dialog: Confirm Claim ─────────────────────────────────────────── */}
-      <Dialog open={!!confirmingRoll} onOpenChange={(open) => !open && setConfirmingRoll(null)}>
-        <DialogContent className="sm:max-w-[420px] rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-[var(--admin-status-success)]">
-              <CheckCircle2 className="h-5 w-5" />
-              ยืนยันการส่งมอบของขวัญ
-            </DialogTitle>
-            <DialogDescription className="text-[var(--admin-text-muted)]">
+      <AdminConfirmDialog
+        open={!!confirmingRoll}
+        onOpenChange={(open) => !open && setConfirmingRoll(null)}
+        title="ยืนยันการส่งมอบของขวัญ"
+        description={
+          <span className="block space-y-3">
+            <span className="block">
               คุณต้องการยืนยันว่าได้ส่งมอบของขวัญชิ้นนี้ให้แก่สมาชิกเรียบร้อยแล้วใช่หรือไม่?
-            </DialogDescription>
-          </DialogHeader>
-
-          {confirmingRoll && (
-            <div className="p-3.5 bg-[var(--admin-surface-card)] rounded-[var(--admin-radius-card)] space-y-2 text-sm border border-[var(--admin-border-default)] my-2">
-              <div className="flex justify-between">
-                <span className="text-[var(--admin-text-muted)]">สมาชิก:</span>
-                <span className="font-mono font-bold text-[var(--admin-text-heading)]">{confirmingRoll.discord_id}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--admin-text-muted)]">ของรางวัล:</span>
-                <span className="font-semibold text-[var(--admin-text-heading)]">{confirmingRoll.reward_name}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-[var(--admin-text-muted)]">ระดับ:</span>
-                <AdminStatusBadge
-                  variant={confirmingRoll.tier === 'god' ? 'warning' : confirmingRoll.tier === 'common' ? 'success' : 'info'}
-                  size="sm"
-                >
-                  {confirmingRoll.tier.toUpperCase()}
-                </AdminStatusBadge>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter className="gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setConfirmingRoll(null)}
-              disabled={isClaiming}
-              className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]"
-            >
-              ยกเลิก
-            </Button>
-            <Button
-              className="h-9 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-success)] hover:opacity-90 text-white"
-              onClick={handleConfirmClaim}
-              disabled={isClaiming}
-            >
-              {isClaiming ? 'กำลังบันทึก...' : 'ยืนยันการส่งมอบ'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </span>
+            {confirmingRoll && (
+              <span className="block p-3.5 bg-[var(--admin-surface-card)] rounded-[var(--admin-radius-card)] space-y-2 text-sm border border-[var(--admin-border-default)]">
+                <span className="flex justify-between gap-2">
+                  <span className="text-[var(--admin-text-muted)]">สมาชิก:</span>
+                  <span className="font-mono font-bold text-[var(--admin-text-heading)]">{confirmingRoll.discord_id}</span>
+                </span>
+                <span className="flex justify-between gap-2">
+                  <span className="text-[var(--admin-text-muted)]">ของรางวัล:</span>
+                  <span className="font-semibold text-[var(--admin-text-heading)] text-right">{confirmingRoll.reward_name}</span>
+                </span>
+                <span className="flex justify-between items-center gap-2">
+                  <span className="text-[var(--admin-text-muted)]">ระดับ:</span>
+                  <AdminStatusBadge
+                    variant={confirmingRoll.tier === 'god' ? 'warning' : confirmingRoll.tier === 'common' ? 'success' : 'info'}
+                    size="sm"
+                  >
+                    {confirmingRoll.tier.toUpperCase()}
+                  </AdminStatusBadge>
+                </span>
+              </span>
+            )}
+          </span>
+        }
+        confirmLabel={isClaiming ? 'กำลังบันทึก...' : 'ยืนยันการส่งมอบ'}
+        cancelLabel="ยกเลิก"
+        variant="default"
+        icon={<CheckCircle2 className="h-5 w-5 text-[var(--admin-status-success)]" />}
+        onConfirm={handleConfirmClaim}
+        loading={isClaiming}
+      />
     </div>
   );
 }
