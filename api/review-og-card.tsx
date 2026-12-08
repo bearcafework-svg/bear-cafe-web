@@ -2,10 +2,6 @@ import React from 'react';
 import { ImageResponse } from '@vercel/og';
 import { fetchReviewServerMeta } from './_lib/review-data.js';
 
-export const config = {
-  runtime: 'edge',
-};
-
 function resolveAccent(highlightColor: string | null): string {
   if (!highlightColor) return '#C88A4B';
   return /^#[0-9a-f]{6}$/i.test(highlightColor.trim())
@@ -13,7 +9,7 @@ function resolveAccent(highlightColor: string | null): string {
     : '#C88A4B';
 }
 
-export default async function handler(req: Request): Promise<Response> {
+export async function GET(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const reviewParam = url.searchParams.get('review') ?? '';
   const server = reviewParam
