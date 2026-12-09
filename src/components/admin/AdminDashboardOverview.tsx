@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { useAdminNotification } from '@/components/admin/AdminNotificationToast';
 import { fetchWithOfflineCache } from '@/lib/offline-cache';
 import { fetchSiteTrafficSummary, type SiteTrafficSummary } from '@/lib/site-analytics';
+import { useAuth } from '@/lib/auth-context';
 import {
   AdminPageSection,
   AdminStatusBadge,
@@ -65,6 +66,10 @@ const GROUP_LABELS: Record<string, string> = {
 
 export function AdminDashboardOverview({ onNavigate, visibleItems, username }: AdminDashboardOverviewProps) {
   const { notify } = useAdminNotification();
+  const { user } = useAuth();
+  const canViewTraffic = Boolean(
+    user?.is_owner || user?.is_admin || user?.allowed_pages?.includes('overview')
+  );
   const [stats, setStats] = useState({
     totalUsers: 0,
     activeReports: 0,
@@ -110,12 +115,17 @@ export function AdminDashboardOverview({ onNavigate, visibleItems, username }: A
         setCachedTime(new Date(result.cachedAt).toLocaleTimeString('th-TH'));
       }
 
-      try {
-        const trafficData = await fetchSiteTrafficSummary(30);
-        setTraffic(trafficData);
-        setTrafficUnavailable(false);
-      } catch (trafficErr) {
-        console.debug('Site traffic summary unavailable:', trafficErr);
+      if (canViewTraffic) {
+        try {
+          const trafficData = await fetchSiteTrafficSummary(30);
+          setTraffic(trafficData);
+          setTrafficUnavailable(false);
+        } catch (trafficErr) {
+          console.debug('Site traffic summary unavailable:', trafficErr);
+          setTrafficUnavailable(true);
+        }
+      } else {
+        setTraffic(null);
         setTrafficUnavailable(true);
       }
     } catch (err) {

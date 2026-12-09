@@ -486,30 +486,15 @@ export function ServerReviewsDialog({
 
       if (upsertErr) throw upsertErr;
 
-      // Notify server owner via web_notifications (non-blocking)
+      // Notify server owner via SECURITY DEFINER RPC (keeps web_notifications RLS locked)
       if (server?.owner_id && server.owner_id !== user?.discord_id) {
         try {
-          const { data: ownerProfile } = await supabase
-            .from('profiles')
-            .select('id')
-            .eq('discord_id', server.owner_id)
-            .maybeSingle();
-
-          if (ownerProfile?.id) {
-            const reviewerName =
-              user?.username || user?.discord_username || 'สมาชิกในคอมมูนิตี้';
-            const snippet = trimmedComment
-              ? `\n"${trimmedComment.length > 100 ? `${trimmedComment.slice(0, 97)}...` : trimmedComment}"`
-              : '';
-            await supabase.from('web_notifications').insert({
-              user_id: ownerProfile.id,
-              title: myReview
-                ? `มีผู้แก้ไขรีวิวสำหรับ "${server.name}" ⭐`
-                : `มีรีวิวใหม่สำหรับ "${server.name}" ⭐`,
-              message: `${reviewerName} ให้คะแนน ${selectedStar}/5 ดาว${snippet}`,
-              type: 'info',
-            });
-          }
+          await (supabase.rpc('notify_server_owner_review' as any, {
+            _server_id: server.id,
+            _rating: selectedStar,
+            _comment: trimmedComment || null,
+            _is_edit: Boolean(myReview),
+          }) as any);
         } catch (notifErr) {
           console.warn('Failed to send review notification:', notifErr);
         }
