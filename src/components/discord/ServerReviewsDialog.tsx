@@ -237,22 +237,65 @@ export function ServerReviewsDialog({
   const userId = user?.discord_id || null;
   const isOwner = Boolean(userId && server?.owner_id && userId === server.owner_id);
 
-  // Fetch reviews for this server
+  // Fetch reviews for this server (uses public-safe RPC so guests also see reviewer names & avatars)
   const fetchReviews = useCallback(async () => {
     if (!server?.id) return;
     setLoading(true);
     try {
-      // First try fetching with comment column once, cache result to avoid repeated 400s
-      let ratingRows: any[] = [];
-      if (serverRatingsSupportsComment !== false) {
-        const { data, error: ratingErr } = await (supabase
-          .from('server_ratings' as any)
-          .select('id, server_id, user_id, rating, comment, created_at, updated_at')
-          .eq('server_id', server.id)
-          .order('updated_at', { ascending: false })) as any;
+      let formatted: ServerReviewItem[] | null = null;
 
-        if (ratingErr) {
-          serverRatingsSupportsComment = false;
+      // 1. Primary path: single SECURITY DEFINER RPC (works for both anon & authenticated)
+      const { data: rpcRows, error: rpcErr } = await (supabase.rpc(
+        'get_server_reviews' as any,
+        { _server_id: server.id }
+      ) as any);
+
+      if (!rpcErr && Array.isArray(rpcRows)) {
+        serverRatingsSupportsComment = true;
+        formatted = rpcRows.map((r: any) => ({
+          id: r.id,
+          server_id: r.server_id,
+          user_id: r.user_id,
+          rating: r.rating,
+          comment: r.comment || null,
+          created_at: r.created_at,
+          updated_at: r.updated_at,
+          user_profile:
+            r.username || r.discord_username || r.avatar_url
+              ? {
+                  username: r.username || null,
+                  discord_username: r.discord_username || null,
+                  avatar_url: r.avatar_url || null,
+                }
+              : null,
+        }));
+      }
+
+      // 2. Fallback path: direct table queries if RPC is not deployed yet
+      if (!formatted) {
+        let ratingRows: any[] = [];
+        if (serverRatingsSupportsComment !== false) {
+          const { data, error: ratingErr } = await (supabase
+            .from('server_ratings' as any)
+            .select('id, server_id, user_id, rating, comment, created_at, updated_at')
+            .eq('server_id', server.id)
+            .order('updated_at', { ascending: false })) as any;
+
+          if (ratingErr) {
+            serverRatingsSupportsComment = false;
+            const { data: fallbackData, error: fallbackErr } = await (supabase
+              .from('server_ratings' as any)
+              .select('id, server_id, user_id, rating, created_at, updated_at')
+              .eq('server_id', server.id)
+              .order('updated_at', { ascending: false })) as any;
+
+            if (fallbackErr) throw fallbackErr;
+            ratingRows = fallbackData || [];
+          } else {
+            serverRatingsSupportsComment = true;
+            ratingRows = data || [];
+          }
+        } else {
           const { data: fallbackData, error: fallbackErr } = await (supabase
             .from('server_ratings' as any)
             .select('id, server_id, user_id, rating, created_at, updated_at')
@@ -261,52 +304,38 @@ export function ServerReviewsDialog({
 
           if (fallbackErr) throw fallbackErr;
           ratingRows = fallbackData || [];
-        } else {
-          serverRatingsSupportsComment = true;
-          ratingRows = data || [];
         }
-      } else {
-        const { data: fallbackData, error: fallbackErr } = await (supabase
-          .from('server_ratings' as any)
-          .select('id, server_id, user_id, rating, created_at, updated_at')
-          .eq('server_id', server.id)
-          .order('updated_at', { ascending: false })) as any;
 
-        if (fallbackErr) throw fallbackErr;
-        ratingRows = fallbackData || [];
-      }
+        const rawReviews: any[] = ratingRows;
+        const userIds = Array.from(new Set(rawReviews.map((r) => r.user_id).filter(Boolean)));
+        const profileMap = new Map<string, any>();
 
-      const rawReviews: any[] = ratingRows;
+        if (userIds.length > 0) {
+          try {
+            const { data: profilesData } = await (supabase
+              .from('profiles' as any)
+              .select('discord_id, username, discord_username, avatar_url')
+              .in('discord_id', userIds)) as any;
 
-      // Fetch profiles for the raters to get username and avatar
-      const userIds = Array.from(new Set(rawReviews.map((r) => r.user_id).filter(Boolean)));
-      const profileMap = new Map<string, any>();
-
-      if (userIds.length > 0) {
-        try {
-          const { data: profilesData } = await (supabase
-            .from('profiles' as any)
-            .select('discord_id, username, discord_username, avatar_url')
-            .in('discord_id', userIds)) as any;
-
-          (profilesData || []).forEach((p: any) => {
-            profileMap.set(p.discord_id, p);
-          });
-        } catch (pErr) {
-          console.warn('Could not fetch profiles for raters:', pErr);
+            (profilesData || []).forEach((p: any) => {
+              profileMap.set(p.discord_id, p);
+            });
+          } catch (pErr) {
+            console.warn('Could not fetch profiles for raters:', pErr);
+          }
         }
-      }
 
-      const formatted: ServerReviewItem[] = rawReviews.map((r) => ({
-        id: r.id,
-        server_id: r.server_id,
-        user_id: r.user_id,
-        rating: r.rating,
-        comment: r.comment || null,
-        created_at: r.created_at,
-        updated_at: r.updated_at,
-        user_profile: profileMap.get(r.user_id) || null,
-      }));
+        formatted = rawReviews.map((r) => ({
+          id: r.id,
+          server_id: r.server_id,
+          user_id: r.user_id,
+          rating: r.rating,
+          comment: r.comment || null,
+          created_at: r.created_at,
+          updated_at: r.updated_at,
+          user_profile: profileMap.get(r.user_id) || null,
+        }));
+      }
 
       setReviews(formatted);
 

@@ -184,6 +184,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     console.log('[Auth] Profile loaded:', profile.username, 'Allowed pages:', Array.from(allPages));
 
+    // Fallback 2: Atomic SECURITY DEFINER RPC (handles auth.uid() vs profiles.id or RLS discrepancies)
+    if (allPages.size === 0) {
+      try {
+        const { data: rpcPages, error: rpcError } = await (supabase.rpc('get_my_allowed_pages' as any) as any);
+        if (!rpcError && Array.isArray(rpcPages)) {
+          rpcPages.forEach((p: string) => {
+            if (typeof p === 'string' && p) allPages.add(p);
+          });
+        }
+      } catch (e) {
+        console.warn('[Auth] get_my_allowed_pages fallback error:', e);
+      }
+    }
+
     return {
       id: profile.id,
       username: profile.username,
@@ -301,21 +315,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } : null);
       });
 
-    // Instant Realtime sync when permissions are granted/revoked in /admin/permissions
-    targetUserIds.forEach((uid) => {
-      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'user_custom_permissions', filter: `user_id=eq.${uid}` }, async () => {
-        console.log('[Auth] user_custom_permissions change detected via Realtime. Re-fetching profile...');
-        if (currentOpVersion !== authOpVersionRef.current || !session?.user) return;
-        try {
-          const updatedProfile = await fetchUserProfile(session.user);
-          if (updatedProfile && currentOpVersion === authOpVersionRef.current) {
-            setUser(updatedProfile);
-          }
-        } catch (e) {
-          console.warn('[Auth] Failed to reload profile on permission change:', e);
+    // Instant Realtime sync when permissions are granted/revoked OR edited in /admin/manage-staff
+    const reloadPermissions = async (source: string) => {
+      console.log(`[Auth] ${source} change detected via Realtime. Re-fetching profile...`);
+      if (currentOpVersion !== authOpVersionRef.current || !session?.user) return;
+      try {
+        const updatedProfile = await fetchUserProfile(session.user);
+        if (updatedProfile && currentOpVersion === authOpVersionRef.current) {
+          setUser(updatedProfile);
         }
-      });
+      } catch (e) {
+        console.warn('[Auth] Failed to reload profile on permission change:', e);
+      }
+    };
+
+    targetUserIds.forEach((uid) => {
+      channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'user_custom_permissions', filter: `user_id=eq.${uid}` },
+        () => reloadPermissions('user_custom_permissions')
+      );
     });
+
+    channel.on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'custom_permissions' },
+      () => reloadPermissions('custom_permissions')
+    );
 
     channel.subscribe((status) => { console.log('[Auth] Realtime subscription status:', status); });
 
@@ -346,9 +372,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setSession(currentSession);
             setUser(prevUser => {
               if (currentOpVersion !== authOpVersionRef.current) return prevUser;
-              const isFallbackOrMissing = !prevUser || (prevUser.allowed_pages.length === 0 && !prevUser.is_owner && !prevUser.is_admin);
-              if (isFallbackOrMissing) {
-                console.log('[Auth] Tab visible and user has fallback/missing perms. Re-fetching profile...');
+              const shouldRefreshPerms = !prevUser || !prevUser.is_owner;
+              if (shouldRefreshPerms) {
+                console.log('[Auth] Tab visible — refreshing profile & permissions...');
                 loadUserProfile(currentSession.user, true, false, currentOpVersion);
               }
               return prevUser;

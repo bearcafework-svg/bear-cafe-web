@@ -219,21 +219,35 @@ function AdminPageContent() {
   // Admin role allowed pages from site_settings
   const [adminRolePages, setAdminRolePages] = useState<string[]>([]);
   const [isStaff, setIsStaff] = useState(false);
+  const [isStaffLoading, setIsStaffLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setIsStaffLoading(false);
+      return;
+    }
     const discordId = user.discord_id;
-    if (!discordId) return;
+    if (!discordId) {
+      setIsStaffLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setIsStaffLoading(true);
     supabase
       .from('staff_members' as any)
       .select('id, status')
       .eq('discord_id', discordId)
       .maybeSingle()
       .then(({ data }) => {
-        if (data && data.status !== 'Resigned') {
-          setIsStaff(true);
+        if (!cancelled) {
+          setIsStaff(Boolean(data && data.status !== 'Resigned'));
+          setIsStaffLoading(false);
         }
+      })
+      .catch(() => {
+        if (!cancelled) setIsStaffLoading(false);
       });
+    return () => { cancelled = true; };
   }, [user]);
 
   const isMaintenanceModeObj = useMaintenanceMode();
@@ -272,11 +286,11 @@ function AdminPageContent() {
   }, [user?.is_admin, user?.is_owner]);
 
   useEffect(() => {
-    if (user && !hasAdminAccess) {
+    if (user && !isStaffLoading && !hasAdminAccess) {
       toast({ title: 'ไม่มีสิทธิ์เข้าถึง', description: 'คุณไม่มีสิทธิ์เข้าถึงหน้านี้', variant: 'destructive' });
       navigate('/');
     }
-  }, [user, hasAdminAccess, navigate, toast]);
+  }, [user, isStaffLoading, hasAdminAccess, navigate, toast]);
 
   // Check permission for a specific page ID (100% compatible with custom permissions)
   const canAccessPage = useCallback((pageId: string) => {

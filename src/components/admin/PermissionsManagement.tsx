@@ -104,6 +104,13 @@ export function PermissionsManagement() {
   // New Search & Assign Member Modal
   const [assignMemberModalOpen, setAssignMemberModalOpen] = useState(false);
   const [memberSearchTerm, setMemberSearchTerm] = useState('');
+  const [remoteSearchedProfiles, setRemoteSearchedProfiles] = useState<Array<{
+    id: string;
+    username: string;
+    avatar_url: string | null;
+    discord_username: string | null;
+    discord_id: string | null;
+  }> | null>(null);
   const [copiedUserId, setCopiedUserId] = useState<string | null>(null);
 
   const fetchPermissions = useCallback(async () => {
@@ -132,25 +139,46 @@ export function PermissionsManagement() {
 
   const fetchAssignedUsers = useCallback(async () => {
     try {
-      const [{ data: assignments, error: aErr }, { data: profiles, error: pErr }] = await Promise.all([
-        supabase.from('user_custom_permissions').select('user_id, permission_id'),
-        supabase.from('profiles').select('id, username, avatar_url, discord_username, discord_id').order('username'),
-      ]);
+      const { data: assignments, error: aErr } = await supabase
+        .from('user_custom_permissions')
+        .select('user_id, permission_id');
       if (aErr) throw aErr;
-      if (pErr) throw pErr;
 
-      if (profiles) {
-        setAllProfiles(profiles as any);
-      }
+      const assignedIds = Array.from(new Set((assignments || []).map(a => a.user_id)));
+
+      // Fetch assigned users' profiles explicitly (never truncated by 1,000-row cap) + recent profiles
+      const [assignedProfilesRes, initialProfilesRes] = await Promise.all([
+        assignedIds.length > 0
+          ? supabase
+              .from('profiles')
+              .select('id, username, avatar_url, discord_username, discord_id')
+              .in('id', assignedIds)
+          : Promise.resolve({ data: [], error: null }),
+        supabase
+          .from('profiles')
+          .select('id, username, avatar_url, discord_username, discord_id')
+          .order('username')
+          .limit(200),
+      ]);
+
+      if (assignedProfilesRes.error) throw assignedProfilesRes.error;
+      if (initialProfilesRes.error) throw initialProfilesRes.error;
+
+      const mergedMap = new Map<string, any>();
+      (assignedProfilesRes.data || []).forEach(p => mergedMap.set(p.id, p));
+      (initialProfilesRes.data || []).forEach(p => {
+        if (!mergedMap.has(p.id)) mergedMap.set(p.id, p);
+      });
+      const mergedProfiles = Array.from(mergedMap.values());
+      setAllProfiles(mergedProfiles as any);
 
       if (!assignments || assignments.length === 0) {
         setAssignedUsers([]);
         return;
       }
 
-      const profileMap = new Map((profiles || []).map(p => [p.id, p]));
       setAssignedUsers(assignments.map(a => {
-        const p = profileMap.get(a.user_id);
+        const p = mergedMap.get(a.user_id);
         return {
           user_id: a.user_id,
           username: p?.username || a.user_id,
@@ -164,6 +192,55 @@ export function PermissionsManagement() {
   }, []);
 
   useEffect(() => { fetchAssignedUsers(); }, [fetchAssignedUsers]);
+
+  // Server-side debounced profile search so members beyond the 1,000-row limit are always findable
+  useEffect(() => {
+    const rawQuery = (assignDialogOpen ? userSearch : memberSearchTerm).trim();
+    if (!rawQuery) {
+      setRemoteSearchedProfiles(null);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const escaped = rawQuery.replace(/[%_,]/g, '');
+        if (!escaped) return;
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('id, username, avatar_url, discord_username, discord_id')
+          .or(`username.ilike.%${escaped}%,discord_username.ilike.%${escaped}%,discord_id.ilike.%${escaped}%`)
+          .limit(30);
+        if (!error && data) {
+          setRemoteSearchedProfiles(data as any);
+          // Also merge into allUsers when assignDialogOpen is active
+          if (assignDialogOpen) {
+            setAllUsers(prev => {
+              const existingIds = new Set(prev.map(u => u.id));
+              const additions: UserWithPermissions[] = (data as any[])
+                .filter(p => !existingIds.has(p.id))
+                .map(p => ({
+                  id: p.id,
+                  username: p.username,
+                  avatar_url: p.avatar_url,
+                  discord_id: p.discord_id || '',
+                  permissions: assignedUsers
+                    .filter(a => a.user_id === p.id)
+                    .map(a => ({
+                      permission_id: a.permission_id,
+                      permission_name: permissions.find(pm => pm.id === a.permission_id)?.name || '',
+                    })),
+                }));
+              return additions.length > 0 ? [...prev, ...additions] : prev;
+            });
+          }
+        }
+      } catch (e) {
+        console.warn('[Permissions] Server-side profile search error:', e);
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [userSearch, memberSearchTerm, assignDialogOpen, assignedUsers, permissions]);
 
   function openUserQuickPermDialog(u: { id: string; username: string }, currentPermIds: string[]) {
     setUserQuickDialogUser(u);
@@ -456,7 +533,7 @@ export function PermissionsManagement() {
     });
   }, [allProfiles, assignedUsers, permissions]);
 
-  // Filtered members for Assign Member Modal
+  // Filtered members for Assign Member Modal (uses server-side search results when searching)
   const searchedMembersForAssignment = useMemo(() => {
     const q = memberSearchTerm.toLowerCase().trim();
     if (!q) {
@@ -465,14 +542,17 @@ export function PermissionsManagement() {
       const withoutPerms = allProfiles.filter(p => !activeIds.has(p.id)).slice(0, 15 - Math.min(15, withPerms.length));
       return [...withPerms, ...withoutPerms];
     }
-    return allProfiles
+    const pool = remoteSearchedProfiles
+      ? Array.from(new Map([...remoteSearchedProfiles, ...allProfiles].map(p => [p.id, p])).values())
+      : allProfiles;
+    return pool
       .filter(p =>
         (p.username ?? '').toLowerCase().includes(q) ||
         (p.discord_id ?? '').includes(q) ||
         ((p as any).discord_username ?? '').toLowerCase().includes(q)
       )
       .slice(0, 25);
-  }, [allProfiles, assignedUsers, memberSearchTerm]);
+  }, [allProfiles, remoteSearchedProfiles, assignedUsers, memberSearchTerm]);
 
   return (
     <div className="space-y-6">
