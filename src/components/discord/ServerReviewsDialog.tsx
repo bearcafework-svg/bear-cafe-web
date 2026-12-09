@@ -413,6 +413,38 @@ export function ServerReviewsDialog({
         .from('server_ratings' as any)
         .upsert(payload, { onConflict: 'server_id,user_id' })) as any;
 
+      // If failed because UNIQUE (server_id, user_id) constraint is missing in DB (42P10),
+      // fall back to explicit update (if user already reviewed) or insert
+      if (
+        upsertErr &&
+        (upsertErr.code === '42P10' || upsertErr.message?.includes('ON CONFLICT'))
+      ) {
+        const { data: existingRow } = await (supabase
+          .from('server_ratings' as any)
+          .select('id')
+          .eq('server_id', server!.id)
+          .eq('user_id', userId)
+          .maybeSingle()) as any;
+
+        if (existingRow?.id) {
+          const updateFields: any = {
+            rating: selectedStar,
+            updated_at: payload.updated_at,
+            comment: trimmedComment || null,
+          };
+          const { error: updErr } = await (supabase
+            .from('server_ratings' as any)
+            .update(updateFields)
+            .eq('id', existingRow.id)) as any;
+          upsertErr = updErr;
+        } else {
+          const { error: insErr } = await (supabase
+            .from('server_ratings' as any)
+            .insert(payload)) as any;
+          upsertErr = insErr;
+        }
+      }
+
       // If failed because comment column is missing in DB schema, retry without comment column
       if (upsertErr && (upsertErr.message?.includes('comment') || upsertErr.code === '42703')) {
         console.warn('Upsert failed with comment column, falling back without comment:', upsertErr.message);
