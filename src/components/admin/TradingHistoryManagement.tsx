@@ -944,33 +944,6 @@ export function TradingHistoryManagement() {
       const { error: itemsError } = await (supabase as any).from('purchase_items').insert(itemsPayload);
       if (itemsError) throw itemsError;
 
-      // 4. Discord notification via secure Supabase Edge Function (Never expose webhooks to client)
-      if (webhookEnabled) {
-        const unixTime = Math.floor(Date.now() / 1000);
-        const discordTimestamp = `<t:${unixTime}:F> (<t:${unixTime}:R>)`;
-        const buyerId = user?.discord_id ?? 'Unknown';
-        const productList = allSelectedItems.map(i => i.is_promotion ? `${i.display_name} (โปรโมชัน ฿${i.price_paid})` : `${i.display_name} (฿${i.price_paid})`).join(', ');
-        const billType = newBill.billType;
-        let thumbnailUrl = '';
-        if (billType === 'ธนาคารทั่วไป') thumbnailUrl = 'https://cdn.discordapp.com/attachments/1144675871798591569/1410542166232531024/bank.png';
-        else if (billType === 'ทรูมันนี่') thumbnailUrl = 'https://cdn.discordapp.com/attachments/1144675871798591569/1410542166664806510/truemoney.png';
-
-        const giftLine = recipientIdToInsert ? `\n- __\`ผู้รับ (ของขวัญ)\`__: <@${recipientIdToInsert}> - \`${recipientIdToInsert}\`` : '';
-        const description = `## <:Service:1395695113258274887>︲__\` มีการส่งบิลใหม่! \`__\n<:line:1144701793989840997>\n- __\`ผู้ดำเนินการ\`__: <@${buyerId}>\n- __\`ผู้ซื้อ\`__: <@${newBill.memberId}> - \`${newBill.memberId}\`${giftLine}\n- __\`เวลา\`__: ${discordTimestamp}\n- __\`ยอดรวม\`__: ${computedTotalAmount} บาท\n- __\`ประเภทบิล\`__: ${billType}\n- __\`สินค้า\`__: ${productList}`.trim();
-
-        supabase.functions.invoke('send-broadcast-test', {
-          body: {
-            channel_id: '1524124428454203553',
-            payload: {
-              content: `<@${buyerId}> <@${newBill.memberId}>${recipientIdToInsert ? ` <@${recipientIdToInsert}>` : ''}`,
-              embeds: [{ description, color: 0xffdf8f, thumbnail: thumbnailUrl ? { url: thumbnailUrl } : undefined, image: imageUrls[0] ? { url: imageUrls[0] } : undefined }],
-            },
-          },
-        }).catch((err) => {
-          console.warn('[TradingHistory] Notification error:', err);
-        });
-      }
-
       toast({ title: 'สร้างบิลสำเร็จ', className: 'bg-success text-success-foreground' });
       setIsAddDialogOpen(false);
       setNewBill({ purchaseType: 'self', memberId: '', recipientId: '', transactionDate: '', billType: 'ธนาคารทั่วไป' });
