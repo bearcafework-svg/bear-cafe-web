@@ -128,7 +128,7 @@ interface SummaryRpcPayload {
   };
 }
 
-type QuickFilter = 'all' | 'premium' | 'expiring' | 'active_games' | 'no_games';
+type QuickFilter = 'all' | 'premium' | 'expiring' | 'active_games' | 'no_games' | 'left';
 type SortKey = 'newest' | 'members' | 'players' | 'expiring';
 
 const PAGE_SIZE = 20;
@@ -150,6 +150,10 @@ const GAME_NAMES: Record<number, { name: string; icon: string; short: string }> 
   15: { name: 'ทายธงประเทศ', icon: '🚩', short: 'ทายธง' },
   16: { name: 'นับจำนวนอีโมจิ', icon: '🔢', short: 'นับอีโมจิ' },
 };
+
+function isTenantActive(tenant: TenantConfig): boolean {
+  return tenant.status !== 'left';
+}
 
 function isTenantPremiumActive(tenant: TenantConfig): boolean {
   if (tenant.plan !== 'premium') return false;
@@ -368,14 +372,21 @@ export function KumaTenantsManagement() {
     return map;
   }, [tenants]);
 
-  // ── Aggregated KPIs & Counts ───────────────────────────────────────────────
+  // ── Aggregated KPIs & Counts (Active guilds only; left guilds counted separately) ──
   const stats = useMemo(() => {
     let totalMembers = 0;
     let premiumActive = 0;
     let expiringSoonCount = 0;
     let withGamesCount = 0;
+    let activeCount = 0;
+    let leftCount = 0;
 
     for (const t of tenants) {
+      if (!isTenantActive(t)) {
+        leftCount += 1;
+        continue;
+      }
+      activeCount += 1;
       totalMembers += Number(t.member_count) || 0;
       const prem = isTenantPremiumActive(t);
       if (prem) {
@@ -387,11 +398,12 @@ export function KumaTenantsManagement() {
       if ((gStat?.channel_count || 0) > 0) withGamesCount += 1;
     }
 
-    const total = tenants.length;
+    const total = activeCount;
     const adoptionRate = total > 0 ? Math.round((withGamesCount / total) * 100) : 0;
 
     return {
       total,
+      leftCount,
       totalMembers,
       premiumActive,
       expiringSoonCount,
@@ -409,6 +421,13 @@ export function KumaTenantsManagement() {
     const q = searchQuery.trim().toLowerCase();
 
     const matched = tenants.filter((t) => {
+      const isActive = isTenantActive(t);
+      if (quickFilter === 'left') {
+        if (isActive) return false;
+      } else {
+        if (!isActive) return false;
+      }
+
       const isPrem = isTenantPremiumActive(t);
       const rem = getRemainingDays(t.expires_at);
       const gStat = guildStatsMap.get(t.guild_id);
@@ -737,6 +756,7 @@ export function KumaTenantsManagement() {
     },
     { key: 'active_games', label: '🎮 เปิดเกมแล้ว', count: stats.withGamesCount },
     { key: 'no_games', label: '💤 ยังไม่เปิดเกม', count: stats.noGamesCount },
+    ...(stats.leftCount > 0 ? [{ key: 'left' as QuickFilter, label: '🚪 บอทออกแล้ว', count: stats.leftCount }] : []),
   ];
 
   return (
@@ -795,15 +815,22 @@ export function KumaTenantsManagement() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-[var(--admin-radius-card)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-default)] p-4 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-xs text-[var(--admin-text-muted)] font-medium">เซิร์ฟเวอร์ทั้งหมด</div>
+            <div className="text-xs text-[var(--admin-text-muted)] font-medium">เซิร์ฟเวอร์ที่บอทอยู่จริง</div>
             <div className="text-2xl font-bold tracking-tight text-[var(--admin-text-primary)] mt-0.5">
               {stats.total.toLocaleString()}
             </div>
-            {(stats.joins7d > 0 || stats.leaves7d > 0) && (
-              <div className="text-xs text-[var(--admin-text-muted)] mt-0.5 flex items-center gap-2">
-                <span className="text-[var(--admin-status-success-text)]">+{stats.joins7d}</span>
-                <span className="text-[var(--admin-status-danger-text)]">-{stats.leaves7d}</span>
-                <span>(7 วัน)</span>
+            {(stats.joins7d > 0 || stats.leaves7d > 0 || stats.leftCount > 0) && (
+              <div className="text-xs text-[var(--admin-text-muted)] mt-0.5 flex items-center gap-2 flex-wrap">
+                {(stats.joins7d > 0 || stats.leaves7d > 0) && (
+                  <>
+                    <span className="text-[var(--admin-status-success-text)]">+{stats.joins7d}</span>
+                    <span className="text-[var(--admin-status-danger-text)]">-{stats.leaves7d}</span>
+                    <span>(7 วัน)</span>
+                  </>
+                )}
+                {stats.leftCount > 0 && (
+                  <span className="opacity-80">· ออกแล้ว {stats.leftCount.toLocaleString()}</span>
+                )}
               </div>
             )}
           </div>
@@ -1039,6 +1066,9 @@ export function KumaTenantsManagement() {
                                     >
                                       {tenant.guild_name || 'ไม่ทราบชื่อ'}
                                     </span>
+                                  )}
+                                  {!isTenantActive(tenant) && (
+                                    <AdminStatusBadge variant="danger">บอทออกแล้ว</AdminStatusBadge>
                                   )}
                                 </div>
                                 <div className="flex items-center gap-1 text-xs text-[var(--admin-text-muted)] mt-0.5">
