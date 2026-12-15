@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Session, User as SupabaseUser } from '@supabase/supabase-js';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 interface User {
   id: string;
@@ -27,6 +27,10 @@ interface AuthContextType {
   logout: () => void;
   refreshUser: () => Promise<void>;
   checkBearMembership: () => Promise<boolean>;
+  isLoginModalOpen: boolean;
+  loginModalError: string | null;
+  openLoginModal: (options?: { error?: string | null }) => void;
+  closeLoginModal: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -70,11 +74,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRedirecting, setIsRedirecting] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [loginModalError, setLoginModalError] = useState<string | null>(null);
 
   // Operation version counter to ensure LOGOUT MUST WIN and stale promises are ignored
   const authOpVersionRef = useRef<number>(1);
   // Track loaded user ID to prevent duplicate initialization fetches
   const loadedUserIdRef = useRef<string | null>(null);
+  // Keep latest user & session user in refs to avoid stale closures and unnecessary Realtime re-subscriptions
+  const userRef = useRef<User | null>(null);
+  const sessionUserRef = useRef<SupabaseUser | null>(null);
+  const lastProfileFetchAtRef = useRef<number>(0);
+  // Circuit-breaker if get_my_allowed_pages RPC is missing (404 / PGRST202)
+  const rpcAllowedPagesUnavailableRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  useEffect(() => {
+    sessionUserRef.current = session?.user ?? null;
+  }, [session?.user]);
 
   const buildFallbackUser = useCallback((sessionUser: SupabaseUser): User => {
     const metadata = sessionUser.user_metadata || {};
@@ -182,13 +202,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    console.log('[Auth] Profile loaded:', profile.username, 'Allowed pages:', Array.from(allPages));
-
     // Fallback 2: Atomic SECURITY DEFINER RPC (handles auth.uid() vs profiles.id or RLS discrepancies)
-    if (allPages.size === 0) {
+    if (allPages.size === 0 && !rpcAllowedPagesUnavailableRef.current) {
       try {
         const { data: rpcPages, error: rpcError } = await (supabase.rpc('get_my_allowed_pages' as any) as any);
-        if (!rpcError && Array.isArray(rpcPages)) {
+        if (rpcError) {
+          const errCode = (rpcError as any)?.code;
+          const errStatus = (rpcError as any)?.status;
+          const errMsg = String((rpcError as any)?.message || '');
+          if (errCode === 'PGRST202' || errStatus === 404 || errMsg.includes('Could not find the function')) {
+            rpcAllowedPagesUnavailableRef.current = true;
+            console.warn('[Auth] get_my_allowed_pages RPC not found (404) — disabling fallback for this session');
+          } else {
+            console.warn('[Auth] get_my_allowed_pages fallback error:', rpcError);
+          }
+        } else if (Array.isArray(rpcPages)) {
           rpcPages.forEach((p: string) => {
             if (typeof p === 'string' && p) allPages.add(p);
           });
@@ -197,6 +225,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.warn('[Auth] get_my_allowed_pages fallback error:', e);
       }
     }
+
+    lastProfileFetchAtRef.current = Date.now();
+    console.log('[Auth] Profile loaded:', profile.username, 'Allowed pages:', Array.from(allPages));
 
     return {
       id: profile.id,
@@ -284,20 +315,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  useEffect(() => {
-    if (!user?.id || !session) return;
-    const currentOpVersion = authOpVersionRef.current;
+  const sessionUserId = session?.user?.id ?? null;
+  const hasValidSession = Boolean(session?.access_token && !isJwtExpired(session.access_token));
 
-    // Check token readiness via JWT exp claim directly
-    if (isJwtExpired(session.access_token)) {
-      console.warn('[Auth] Token is expired in session state. Skipping background profile sync.');
-      return;
-    }
+  useEffect(() => {
+    if (!user?.id || !sessionUserId || !hasValidSession) return;
+    const currentOpVersion = authOpVersionRef.current;
 
     console.log('[Auth] Setting up real-time profile & permissions watch for user:', user.id);
     syncDiscordProfile(currentOpVersion, user.id);
 
-    const targetUserIds = Array.from(new Set([session.user.id, user.id]));
+    const targetUserIds = Array.from(new Set([sessionUserId, user.id]));
     const channel = supabase
       .channel(`profile-and-perms-watch-${user.id}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${user.id}` }, (payload) => {
@@ -318,9 +346,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Instant Realtime sync when permissions are granted/revoked OR edited in /admin/manage-staff
     const reloadPermissions = async (source: string) => {
       console.log(`[Auth] ${source} change detected via Realtime. Re-fetching profile...`);
-      if (currentOpVersion !== authOpVersionRef.current || !session?.user) return;
+      const activeSessionUser = sessionUserRef.current;
+      if (currentOpVersion !== authOpVersionRef.current || !activeSessionUser) return;
       try {
-        const updatedProfile = await fetchUserProfile(session.user);
+        const updatedProfile = await fetchUserProfile(activeSessionUser);
         if (updatedProfile && currentOpVersion === authOpVersionRef.current) {
           setUser(updatedProfile);
         }
@@ -349,7 +378,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.log('[Auth] Cleaning up real-time profile & permissions subscription');
       supabase.removeChannel(channel);
     };
-  }, [session, syncDiscordProfile, user?.id]);
+  }, [hasValidSession, sessionUserId, syncDiscordProfile, fetchUserProfile, user?.id]);
 
   // Tab visibility change handler to refresh session & restore profile if missing perms
   useEffect(() => {
@@ -358,7 +387,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const currentOpVersion = authOpVersionRef.current;
       if (document.visibilityState === 'visible') {
         const now = Date.now();
-        if (now - lastVisibilityCheck < 10000) return; // Throttle 10s
+        if (now - lastVisibilityCheck < 15000) return; // Throttle 15s
         lastVisibilityCheck = now;
 
         if (currentOpVersion !== authOpVersionRef.current) return;
@@ -369,16 +398,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (currentOpVersion !== authOpVersionRef.current) return;
 
           if (currentSession?.user && !isJwtExpired(currentSession.access_token)) {
-            setSession(currentSession);
-            setUser(prevUser => {
-              if (currentOpVersion !== authOpVersionRef.current) return prevUser;
-              const shouldRefreshPerms = !prevUser || !prevUser.is_owner;
-              if (shouldRefreshPerms) {
-                console.log('[Auth] Tab visible — refreshing profile & permissions...');
-                loadUserProfile(currentSession.user, true, false, currentOpVersion);
-              }
-              return prevUser;
-            });
+            // Only update session state when access_token actually changed to avoid unnecessary re-renders
+            setSession(prev => (prev?.access_token === currentSession.access_token ? prev : currentSession));
+
+            const currentUser = userRef.current;
+            const isStalePerms = now - lastProfileFetchAtRef.current >= 60000;
+            const shouldRefreshPerms = !currentUser || (!currentUser.is_owner && isStalePerms);
+            if (shouldRefreshPerms) {
+              console.log('[Auth] Tab visible — refreshing profile & permissions...');
+              loadUserProfile(currentSession.user, true, false, currentOpVersion);
+            }
           }
         } catch (e) {
           console.warn('[Auth] Visibility change session check error:', e);
@@ -452,11 +481,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      setSession(newSession);
+      setSession(prev => (prev?.access_token === newSession.access_token ? prev : newSession));
 
       if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
         // Single initialization flow: avoid duplicate fetches for the same user ID if profile is valid
-        if (loadedUserIdRef.current === newSession.user.id && user) {
+        if (loadedUserIdRef.current === newSession.user.id && userRef.current) {
           console.log('[Auth] Profile already loaded and valid for user:', newSession.user.id);
           setIsLoading(false);
           return;
@@ -516,7 +545,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         console.warn('[Auth] Error clearing storage:', e);
       }
-      window.location.href = '/login';
+      window.location.href = '/';
     }
   }, []);
 
@@ -539,7 +568,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const location = useLocation();
+  const navigate = useNavigate();
   const devBypassActive = import.meta.env.DEV && location.pathname.startsWith('/admin') && !session?.user;
+
+  const openLoginModal = useCallback(
+    (options?: { error?: string | null }) => {
+      if (
+        location.pathname !== '/auth/callback' &&
+        location.pathname !== '/login'
+      ) {
+        try {
+          const params = new URLSearchParams(location.search);
+          params.delete('login');
+          params.delete('error');
+          const cleanSearch = params.toString();
+          const returnPath = `${location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`;
+          localStorage.setItem('redirect_after_login', returnPath);
+        } catch {
+          // ignore storage errors
+        }
+      }
+      setLoginModalError(options?.error ?? null);
+      setIsLoginModalOpen(true);
+    },
+    [location.pathname, location.search],
+  );
+
+  const closeLoginModal = useCallback(() => {
+    setIsLoginModalOpen(false);
+    setLoginModalError(null);
+  }, []);
+
+  // Open login modal automatically when redirected with ?login=1
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('login') === '1') {
+      if (!session?.user) {
+        setLoginModalError(params.get('error'));
+        setIsLoginModalOpen(true);
+      }
+      params.delete('login');
+      params.delete('error');
+      const nextSearch = params.toString();
+      navigate(
+        `${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`,
+        { replace: true },
+      );
+    }
+  }, [location.pathname, location.search, navigate, session?.user]);
 
   const value = useMemo(() => {
     if (devBypassActive) {
@@ -573,6 +649,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout: () => { window.location.href = '/'; },
         refreshUser: async () => { },
         checkBearMembership: async () => true,
+        isLoginModalOpen: false,
+        loginModalError: null,
+        openLoginModal: () => { },
+        closeLoginModal: () => { },
       };
     }
 
@@ -585,8 +665,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       refreshUser,
       checkBearMembership,
+      isLoginModalOpen,
+      loginModalError,
+      openLoginModal,
+      closeLoginModal,
     };
-  }, [isLoading, login, logout, refreshUser, checkBearMembership, session, user, devBypassActive]);
+  }, [
+    isLoading,
+    login,
+    logout,
+    refreshUser,
+    checkBearMembership,
+    session,
+    user,
+    devBypassActive,
+    isLoginModalOpen,
+    loginModalError,
+    openLoginModal,
+    closeLoginModal,
+  ]);
 
   return (
     <AuthContext.Provider value={value}>

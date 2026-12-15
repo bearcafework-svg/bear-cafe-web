@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import '@/styles/admin-tokens.css';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useSeoMeta } from '@/lib/seo';
 import { BearLogoText } from '@/components/bear-cafe/BearLogo';
 import { DropdownNavigation } from '@/components/ui/dropdown-navigation';
 import { AnimatedThemeToggler } from '@/components/ui/animated-theme-toggler';
@@ -178,6 +179,12 @@ const GROUP_LABELS: Record<string, { label: string; icon: React.ElementType }> =
   system: { label: 'ระบบและการตั้งค่า', icon: Settings },
 };
 export default function AdminPage() {
+  useSeoMeta({
+    title: 'แผงควบคุมแอดมิน | Bear Café',
+    description: 'ระบบจัดการหลังบ้าน Bear Café',
+    path: '/admin',
+    noindex: true,
+  });
   return (
     <AdminNotificationProvider>
       <AdminPageContent />

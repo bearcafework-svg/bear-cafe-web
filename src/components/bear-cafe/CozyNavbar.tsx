@@ -31,7 +31,7 @@ interface NavLinkItem {
 }
 
 export function CozyNavbar() {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, logout, openLoginModal } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const isChristmas = useChristmasTheme();
@@ -74,14 +74,13 @@ export function CozyNavbar() {
 
           {!isAuthenticated ? (
             <Button
-              asChild
+              type="button"
               size="sm"
+              onClick={() => openLoginModal()}
               className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground shadow-md shadow-primary/20 text-xs sm:text-sm px-2.5 sm:px-4 h-9 sm:h-10 font-bold whitespace-nowrap"
             >
-              <Link to="/login">
-                <Doodle name="login-door" className="w-5 h-5 sm:w-6 sm:h-6 mr-1 sm:mr-1.5 shrink-0" />
-                <span>{t('layout.navbar.login')}</span>
-              </Link>
+              <Doodle name="login-door" className="w-5 h-5 sm:w-6 sm:h-6 mr-1 sm:mr-1.5 shrink-0" />
+              <span>{t('layout.navbar.login')}</span>
             </Button>
           ) : (
             <DropdownMenu>

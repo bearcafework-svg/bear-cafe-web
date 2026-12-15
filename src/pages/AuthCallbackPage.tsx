@@ -156,8 +156,8 @@ export default function AuthCallbackPage() {
 
   const goToLogin = useCallback(() => {
     clearRedirectTimeout();
-    const params = errorType === "not_member" ? "?error=not_member" : "";
-    navigate(`/login${params}`, { replace: true });
+    const params = errorType === "not_member" ? "?login=1&error=not_member" : "?login=1";
+    navigate(`/${params}`, { replace: true });
   }, [errorType, navigate]);
 
   const handleError = useCallback(

@@ -157,7 +157,7 @@ export function DailyCheckInCard() {
   const claimButton = !isAuthenticated ? (
     <button
       type="button"
-      onClick={() => navigate("/login")}
+      onClick={() => navigate("/?login=1")}
       className="shrink-0 rounded-full border border-[#2D5C48] bg-[#1E3A2F] px-4 py-1.5 bear-body-small-medium text-[#E9E6E2] transition-colors hover:bg-[#2D5C48] sm:px-6 sm:py-2 sm:bear-body-regular-medium"
     >
       เข้าสู่ระบบ

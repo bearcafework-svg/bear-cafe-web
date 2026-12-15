@@ -4,9 +4,16 @@ import { Button } from "@/components/ui/button";
 import { BearLogo } from "@/components/bear-cafe/BearLogo";
 import { Home } from "lucide-react";
 import { t } from "@/content";
+import { useSeoMeta } from "@/lib/seo";
 
 const NotFound = () => {
   const location = useLocation();
+  useSeoMeta({
+    title: "ไม่พบหน้าที่ต้องการ (404) | Bear Café",
+    description: "ไม่พบหน้าเว็บไซต์ที่คุณกำลังค้นหา กลับสู่หน้าหลัก Bear Café เพื่อค้นหากลุ่มดิสคอร์ดไทย",
+    path: location.pathname,
+    noindex: true,
+  });
 
   useEffect(() => {
     console.error("404 Error: User attempted to access non-existent route:", location.pathname);

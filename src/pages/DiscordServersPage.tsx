@@ -33,12 +33,14 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
 import { Loader2, ArrowUp, Timer, Trash2 } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { playSoftKeyClick } from '@/lib/soft-keyboard-sound';
 import { sanitizeDiscordInviteUrl } from '@/lib/url-sanitizer';
 import { KumaBotInviteDialog } from '@/components/discord/KumaBotInviteDialog';
 import { KumaNotifySettingsModal } from '@/components/discord/KumaNotifySettingsModal';
 import { KumaBotShowcaseModal, type KumaPublicStats } from '@/components/discord/KumaBotShowcaseModal';
+import { ServerEventsManageModal } from '@/components/discord/ServerEventsManageModal';
+import { fetchServerEntitlementsMap, type ServerEntitlement } from '@/lib/server-entitlements';
 import { Doodle } from '@/components/ui/Doodle';
 import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
 import { ChristmasSnowfall } from '@/components/christmas/ChristmasSnowfall';
@@ -51,7 +53,14 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { DropdownMenu } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { t, useDocumentMeta } from '@/content';
+import { t } from '@/content';
+import {
+  useSeoMeta,
+  buildBreadcrumbJsonLd,
+  buildCanonicalUrl,
+  DEFAULT_SEO_TITLE,
+  DEFAULT_SEO_DESCRIPTION,
+} from '@/lib/seo';
 import {
   trackDiscoveryEvent,
   trackSearchIntent,
@@ -120,6 +129,9 @@ interface DiscordServer {
   server_profile?: ServerVibeProfile | null;
   custom_slug?: string | null;
   is_kuma_premium?: boolean;
+  is_kuma_boost_active?: boolean;
+  bump_cooldown_days?: number;
+  entitlement?: ServerEntitlement;
   // joined client-side / discovery engine
   avg_rating?: number;
   rating_count?: number;
@@ -238,14 +250,14 @@ const SafeServerIcon = React.memo(function SafeServerIcon({
 let isTrendingScoreRpcSupported: boolean | null = null;
 let isPersonalizedRecRpcSupported: boolean | null = null;
 
-// ─── Bump countdown ───────────────────────────────────────────────────────────
-function useBumpCountdown(bumpedAt: string | null) {
+// ─── Bump countdown (supports dynamic 3-day Kuma Boost / Premium vs 7-day Standard) ───
+function useBumpCountdown(bumpedAt: string | null, cooldownDays = 7) {
   const [timeLeft, setTimeLeft] = useState('');
   const [canBump, setCanBump] = useState(false);
 
   useEffect(() => {
     if (!bumpedAt) { setCanBump(true); return; }
-    const cooldownEnd = new Date(bumpedAt).getTime() + 7 * 24 * 60 * 60 * 1000;
+    const cooldownEnd = new Date(bumpedAt).getTime() + cooldownDays * 24 * 60 * 60 * 1000;
     const update = () => {
       const now = Date.now();
       if (now >= cooldownEnd) { setCanBump(true); setTimeLeft(''); return false; }
@@ -260,7 +272,7 @@ function useBumpCountdown(bumpedAt: string | null) {
     if (!update()) return;
     const id = setInterval(() => { if (!update()) clearInterval(id); }, 60000);
     return () => clearInterval(id);
-  }, [bumpedAt]);
+  }, [bumpedAt, cooldownDays]);
 
   return { timeLeft, canBump };
 }
@@ -268,7 +280,7 @@ function useBumpCountdown(bumpedAt: string | null) {
 function BumpButton({ server, user, onBump, bumpingId }: {
   server: DiscordServer; user: any; onBump: (id: string) => void; bumpingId: string | null;
 }) {
-  const { timeLeft, canBump } = useBumpCountdown(server.bumped_at);
+  const { timeLeft, canBump } = useBumpCountdown(server.bumped_at, server.bump_cooldown_days || 7);
   if (!user || server.owner_id !== user.discord_id) return null;
   return (
     <Button
@@ -997,19 +1009,21 @@ interface ServerCardProps {
   onOpenDescription?: (server: DiscordServer) => void;
   onEditSlug?: (server: DiscordServer) => void;
   onOpenKumaNotify?: (server: DiscordServer) => void;
+  onOpenEventsManage?: (server: DiscordServer) => void;
 }
 
 const ServerCard = React.memo(function ServerCard({
   server, user, userId, sortMode, getCategoryName, getTimeSince,
   handleClickJoin, handleBump, bumpingId, handleRated,
   onRefresh, refreshingId, onEditLink, onEditVibe, onDelete, onToggleSave,
-  onOpenShopShowcase, onOpenActiveVoiceRooms, onOpenVoiceUpsell, onOpenKumaInvite, onOpenReviews, onOpenDescription, onEditSlug, onOpenKumaNotify,
+  onOpenShopShowcase, onOpenActiveVoiceRooms, onOpenVoiceUpsell, onOpenKumaInvite, onOpenReviews, onOpenDescription, onEditSlug, onOpenKumaNotify, onOpenEventsManage,
 }: ServerCardProps) {
   const cardRef = useImpressionObserver(server.id);
   const bannerRef = useRef<HTMLImageElement>(null);
   const canAnimate = server.is_verified === true;
   const isExpired = server.invite_status === 'expired';
-  const { timeLeft, canBump } = useBumpCountdown(server.bumped_at);
+  const bumpCooldownDays = server.bump_cooldown_days || 7;
+  const { timeLeft, canBump } = useBumpCountdown(server.bumped_at, bumpCooldownDays);
 
   const categoryLabel = getCategoryName(server.category_id) || '';
   const isShop =
@@ -1148,7 +1162,12 @@ const ServerCard = React.memo(function ServerCard({
               )}
               style={getNameHighlightStyle(server.highlight_color)}
             >
-              {server.name}
+              <Link
+                to={`/servers/${encodeURIComponent(server.custom_slug || server.id)}`}
+                className="hover:underline focus:outline-none focus-visible:underline"
+              >
+                {server.name}
+              </Link>
             </h3>
             {server.is_verified && (
               <Doodle name="verified-shield" className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500 shrink-0" aria-label="Verified" />
@@ -1368,13 +1387,21 @@ const ServerCard = React.memo(function ServerCard({
                   <DropdownMenu
                     options={[
                     {
-                      label: canBump ? "ดันเซิร์ฟเวอร์ทันที" : (timeLeft ? `ดันเซิร์ฟ (รอ ${timeLeft})` : "ดันเซิร์ฟเวอร์"),
+                      label: canBump
+                        ? (bumpCooldownDays <= 3 ? "ดันเซิร์ฟเวอร์ทันที (คูลดาวน์ 3 วัน ⚡)" : "ดันเซิร์ฟเวอร์ทันที")
+                        : (timeLeft ? `ดันเซิร์ฟ (รอ ${timeLeft})` : "ดันเซิร์ฟเวอร์"),
                       onClick: () => canBump && handleBump(server.id),
                       Icon: bumpingId === server.id
                         ? <Doodle name="loading-spinner" className="w-7 h-7 animate-spin text-amber-500" />
                         : <Doodle name="arrow-up-bump" className={cn("w-7 h-7", canBump ? "text-emerald-500" : "text-muted-foreground")} />,
                       disabled: bumpingId === server.id || !canBump,
                     },
+                    // Temporarily hidden: /calendar events management
+                    // ...(onOpenEventsManage ? [{
+                    //   label: server.is_kuma_premium ? "จัดการปฏิทินกิจกรรม (สูงสุด 3 ✨)" : "จัดการปฏิทินกิจกรรม (1 กิจกรรม)",
+                    //   onClick: () => onOpenEventsManage(server),
+                    //   Icon: <Doodle name="sparkles-magic" className="w-7 h-7 text-amber-400" />,
+                    // }] : []),
                     ...(onOpenKumaNotify ? [{
                       label: "ตั้งค่าแจ้งเตือนบอทคุมะ",
                       onClick: () => onOpenKumaNotify(server),
@@ -1505,10 +1532,25 @@ function AnimatedCounter({ target, duration = 1400 }: { target: number; duration
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
+const HOME_SEO_FAQ_ITEMS = [
+  {
+    q: 'Bear Café คือเว็บไซต์อะไร?',
+    a: 'Bear Café คือแพลตฟอร์มรวมกลุ่มดิสคอร์ดไทย (Discord Discovery) สำหรับค้นหาเซิร์ฟเวอร์ Discord ที่น่าอยู่ ทั้งกลุ่มหาเพื่อนคุย ดิสคอร์ดเกมไทย คอมมูนิตี้นั่งทำงาน ฟังเพลง และห้องเสียงสด พร้อมให้เจ้าของเซิร์ฟเวอร์ลงโปรโมทได้ฟรี',
+  },
+  {
+    q: 'หาเพื่อนเข้าดิสคอร์ดหรือเลือกเซิร์ฟเวอร์ยังไงดี?',
+    a: 'สามารถพิมพ์ค้นหาด้วยคำค้น เลือกกรองตามหมวดหมู่ (เช่น หาเพื่อน เกม พูดคุย) หรือเปิดดูแท็บ “กำลังคุยสด” เพื่อดูเซิร์ฟเวอร์ที่มีสมาชิกออนไลน์อยู่ในห้องเสียงจริง รวมถึงอ่านรีวิวจากสมาชิกก่อนกดเข้าร่วมได้',
+  },
+  {
+    q: 'เจ้าของเซิร์ฟเวอร์โปรโมทดิสคอร์ดฟรีได้ไหม?',
+    a: 'ลงโปรโมทได้ฟรี 100% เพียงเข้าสู่ระบบด้วย Discord แล้วกดปุ่ม “แปะเซิร์ฟเวอร์ฟรี” จากนั้นสามารถกดดันเซิร์ฟเวอร์เพื่อขึ้นอันดับหน้าแรกได้ทุก 7 วัน (หรือทุก 3 วันเมื่อใช้สิทธิ์บูสต์)',
+  },
+];
+
 export default function DiscordServersPage() {
-  useDocumentMeta('meta.siteTitle', 'meta.siteDescription');
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, openLoginModal } = useAuth();
   const navigate = useNavigate();
+  const { categoryId: routeCategoryId } = useParams<{ categoryId?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
 
@@ -1518,8 +1560,68 @@ export default function DiscordServersPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isVibeOpen, setIsVibeOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
+  const [selectedCategory, setSelectedCategory] = useState<string>(() => routeCategoryId || 'all');
+
+  // Sync category & search query from URL route/params
+  useEffect(() => {
+    if (routeCategoryId) {
+      setSelectedCategory(routeCategoryId);
+    } else if (!routeCategoryId) {
+      setSelectedCategory((prev) => (prev === 'all' ? prev : 'all'));
+    }
+  }, [routeCategoryId]);
+
+  const activeCategoryObj = useMemo(
+    () => (routeCategoryId ? categories.find((c) => c.id === routeCategoryId) || null : null),
+    [categories, routeCategoryId],
+  );
+
+  const seoJsonLd = useMemo(() => {
+    if (routeCategoryId && activeCategoryObj) {
+      const catPath = `/servers/category/${encodeURIComponent(activeCategoryObj.id)}`;
+      return [
+        buildBreadcrumbJsonLd([
+          { name: 'รวมกลุ่มดิสคอร์ดไทย Bear Café', path: '/' },
+          { name: activeCategoryObj.name, path: catPath },
+        ]),
+        {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: `รวมกลุ่มดิสคอร์ด ${activeCategoryObj.name} | Bear Café`,
+          url: buildCanonicalUrl(catPath),
+          description: `รวมเซิร์ฟเวอร์ Discord ไทยหมวด ${activeCategoryObj.name} คัดสรรชุมชนน่าอยู่ พร้อมรีวิวและลิงก์เข้าร่วมฟรี`,
+          inLanguage: 'th-TH',
+        },
+      ];
+    }
+
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: HOME_SEO_FAQ_ITEMS.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.a,
+        },
+      })),
+    };
+  }, [routeCategoryId, activeCategoryObj]);
+
+  useSeoMeta({
+    title: activeCategoryObj
+      ? `รวมกลุ่มดิสคอร์ด ${activeCategoryObj.name} — หาเพื่อนเข้า Discord ไทย | Bear Café`
+      : DEFAULT_SEO_TITLE,
+    description: activeCategoryObj
+      ? `ค้นหาเซิร์ฟเวอร์ Discord ไทยในหมวด ${activeCategoryObj.name} หาเพื่อนคุย เล่นเกม และเข้าร่วมชุมชนที่ตรงสไตล์คุณได้ฟรีบน Bear Café`
+      : DEFAULT_SEO_DESCRIPTION,
+    path: routeCategoryId
+      ? `/servers/category/${encodeURIComponent(routeCategoryId)}`
+      : '/',
+    jsonLd: seoJsonLd,
+  });
   const [bumpingId, setBumpingId] = useState<string | null>(null);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<'bumped' | 'new' | 'live_voice' | 'popular' | 'recommendation'>('bumped');
@@ -1533,6 +1635,8 @@ export default function DiscordServersPage() {
   const [editVibeServer, setEditVibeServer] = useState<DiscordServer | null>(null);
   const [kumaNotifyServer, setKumaNotifyServer] = useState<DiscordServer | null>(null);
   const [isKumaNotifyOpen, setIsKumaNotifyOpen] = useState(false);
+  const [eventsManageServer, setEventsManageServer] = useState<DiscordServer | null>(null);
+  const [isEventsManageOpen, setIsEventsManageOpen] = useState(false);
   const [isKumaShowcaseOpen, setIsKumaShowcaseOpen] = useState(false);
   const [kumaPublicStats, setKumaPublicStats] = useState<KumaPublicStats | null>(null);
   const [isEditVibeOpen, setIsEditVibeOpen] = useState(false);
@@ -1686,7 +1790,13 @@ export default function DiscordServersPage() {
 
       const rawServers = (serverRes.data || []) as DiscordServer[];
 
-      // Map Kuma Premium tenants
+      // Unified Entitlements (Single Source of Truth shared with Kuma Bot: Premium + 3-Day Bump Boost)
+      const guildIdsForEntitlements = rawServers
+        .map((s) => s.discord_id)
+        .filter((id): id is string => Boolean(id));
+      const entitlementsMap = await fetchServerEntitlementsMap(guildIdsForEntitlements);
+
+      // Legacy fallback map in case view isn't migrated yet
       const premiumGuildSet = new Set<string>();
       const nowTimestamp = Date.now();
       tenantConfigsData.forEach((t) => {
@@ -1859,10 +1969,18 @@ export default function DiscordServersPage() {
           (s.server_profile as any)?.custom_slug ||
           null;
 
+        const ent = s.discord_id ? entitlementsMap.get(s.discord_id) : undefined;
+        const isKumaPremium = Boolean(ent?.isPremium || (s.discord_id && premiumGuildSet.has(s.discord_id)));
+        const isKumaBoostActive = Boolean(ent?.isKumaBoostActive);
+        const bumpCooldownDays = ent?.bumpCooldownDays || (isKumaPremium || isKumaBoostActive ? 3 : 7);
+
         return {
           ...s,
           custom_slug: effectiveCustomSlug,
-          is_kuma_premium: Boolean(s.discord_id && premiumGuildSet.has(s.discord_id)),
+          is_kuma_premium: isKumaPremium,
+          is_kuma_boost_active: isKumaBoostActive,
+          bump_cooldown_days: bumpCooldownDays,
+          entitlement: ent,
           avg_rating: r ? r.sum / r.count : 0,
           rating_count: r?.count ?? 0,
           my_rating: r?.mine ?? 0,
@@ -2007,8 +2125,8 @@ export default function DiscordServersPage() {
   // ── Auth guard ───────────────────────────────────────────────────────────────
   const requireLogin = (action: () => void) => {
     if (!isAuthenticated) {
-      toast({ title: 'กรุณาเข้าสู่ระบบก่อน', description: 'คุณต้องล็อกอินเพื่อใช้งานฟีเจอร์นี้', variant: 'destructive' });
-      navigate('/login');
+      toast({ title: 'กรุณาเข้าสู่ระบบก่อน', description: 'คุณต้องล็อกอินเพื่อใช้งานฟีเจอร์นี้' });
+      openLoginModal();
       return;
     }
     action();
@@ -3436,6 +3554,10 @@ export default function DiscordServersPage() {
                         onOpenDescription={setDescriptionTarget}
                         onEditSlug={handleOpenEditSlug}
                         onOpenKumaNotify={handleOpenKumaNotify}
+                        onOpenEventsManage={(srv) => {
+                          setEventsManageServer(srv);
+                          setIsEventsManageOpen(true);
+                        }}
                       />
                     </motion.div>
                   ))}
@@ -3538,6 +3660,55 @@ export default function DiscordServersPage() {
         )}
 
       </div>
+
+      {/* SEO Internal Category Links & Helpful FAQ Section */}
+      <section
+        aria-label="หมวดหมู่ดิสคอร์ดและคำถามที่พบบ่อย"
+        className="max-w-7xl mx-auto w-full px-3 sm:px-6 pb-8 sm:pb-12 space-y-6"
+      >
+        {categories.length > 0 && (
+          <div className="rounded-2xl border border-border/70 bg-card/70 p-4 sm:p-6 space-y-3">
+            <h2 className="text-sm sm:text-base font-bold text-foreground">
+              หมวดหมู่รวมกลุ่มดิสคอร์ดไทยยอดนิยม
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to="/"
+                className="text-xs sm:text-sm px-3 py-1.5 rounded-full border border-border bg-background hover:border-primary/60 hover:text-primary transition-colors"
+              >
+                รวม Discord ทั้งหมด
+              </Link>
+              {categories.map((cat) => (
+                <Link
+                  key={cat.id}
+                  to={`/servers/category/${encodeURIComponent(cat.id)}`}
+                  className="text-xs sm:text-sm px-3 py-1.5 rounded-full border border-border bg-background hover:border-primary/60 hover:text-primary transition-colors"
+                >
+                  ดิสคอร์ด {cat.name}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="rounded-2xl border border-border/70 bg-card/70 p-4 sm:p-6 space-y-4">
+          <h2 className="text-sm sm:text-base font-bold text-foreground">
+            คำถามที่พบบ่อยเกี่ยวกับการหาเพื่อนเข้าดิสคอร์ดบน Bear Café
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {HOME_SEO_FAQ_ITEMS.map((item) => (
+              <div key={item.q} className="space-y-1.5">
+                <h3 className="text-xs sm:text-sm font-semibold text-foreground">
+                  {item.q}
+                </h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {item.a}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
       <Footer />
 
@@ -3693,6 +3864,13 @@ export default function DiscordServersPage() {
         server={editSlugServer}
         onSaved={handleSlugSaved}
       />
+
+      {/* Temporarily hidden: Server Events Calendar Management Modal */}
+      {/* <ServerEventsManageModal
+        server={eventsManageServer}
+        open={isEventsManageOpen}
+        onOpenChange={setIsEventsManageOpen}
+      /> */}
 
       {/* Community Server Reviews Dialog */}
       <ServerReviewsDialog

@@ -600,17 +600,28 @@ export function KumaTenantsManagement() {
       const newExpiresAt = new Date(baseTime + days * 24 * 60 * 60 * 1000).toISOString();
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase as any)
-        .from('tenant_configs')
-        .update({
-          plan: 'premium',
-          status: 'active',
-          expires_at: newExpiresAt,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('guild_id', selectedTenant.guild_id);
+      const { error: rpcErr } = await (supabase as any).rpc('grant_server_premium', {
+        p_guild_id: selectedTenant.guild_id,
+        p_source: 'admin_grant',
+        p_plan_code: 'premium',
+        p_days: days,
+        p_set_lifetime: false,
+      });
 
-      if (error) throw error;
+      if (rpcErr) {
+        // Fallback for environments before unified entitlement migration
+        const { error } = await (supabase as any)
+          .from('tenant_configs')
+          .update({
+            plan: 'premium',
+            status: 'active',
+            expires_at: newExpiresAt,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('guild_id', selectedTenant.guild_id);
+
+        if (error) throw error;
+      }
 
       toast({
         title: 'บันทึกสิทธิ์ Premium สำเร็จ',
@@ -634,17 +645,27 @@ export function KumaTenantsManagement() {
     setIsDowngrading(true);
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase as any)
-        .from('tenant_configs')
-        .update({
-          plan: 'standard',
-          status: 'active',
-          expires_at: null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('guild_id', downgradeTarget.guild_id);
+      const { error: rpcErr } = await (supabase as any).rpc('grant_server_premium', {
+        p_guild_id: downgradeTarget.guild_id,
+        p_source: 'revoke',
+        p_plan_code: 'standard',
+        p_days: 0,
+        p_set_lifetime: false,
+      });
 
-      if (error) throw error;
+      if (rpcErr) {
+        const { error } = await (supabase as any)
+          .from('tenant_configs')
+          .update({
+            plan: 'standard',
+            status: 'active',
+            expires_at: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('guild_id', downgradeTarget.guild_id);
+
+        if (error) throw error;
+      }
       toast({
         title: 'ปรับลดเป็น Standard สำเร็จ',
         description: `ยกเลิกสิทธิ์ Premium ของ ${downgradeTarget.guild_name || downgradeTarget.guild_id}`,

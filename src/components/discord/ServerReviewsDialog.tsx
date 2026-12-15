@@ -14,7 +14,7 @@ import { getTimeSince } from '@/lib/discord-server-helpers';
 import { cn } from '@/lib/utils';
 import { t } from '@/content';
 import { DoodleCoffeeCup } from '@/components/discord/CafeDoodles';
-import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/lib/auth-context';
 import {
   Star,
   MessageSquareQuote,
@@ -147,7 +147,7 @@ export function ServerReviewsDialog({
   onReviewUpdated,
 }: ServerReviewsDialogProps) {
   const { toast } = useToast();
-  const navigate = useNavigate();
+  const { openLoginModal } = useAuth();
 
   const [reviews, setReviews] = useState<ServerReviewItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -742,7 +742,10 @@ export function ServerReviewsDialog({
                 </div>
                 <Button
                   size="sm"
-                  onClick={() => navigate('/login')}
+                  onClick={() => {
+                    onOpenChange(false);
+                    openLoginModal();
+                  }}
                   className="rounded-full cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs px-4"
                 >
                   {t('reviews.guestCta')}

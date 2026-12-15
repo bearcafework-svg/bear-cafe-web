@@ -161,7 +161,7 @@ export function useCheckinFlow(
       selectedReward: CheckinDailyReward | undefined,
     ) => {
       if (!isAuthenticated) {
-        navigate('/login');
+        navigate('/?login=1');
         return;
       }
       if (selectedState === 'makeup') {

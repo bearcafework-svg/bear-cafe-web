@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/auth-context';
-import { FileTextIcon, LogIn, Settings, Sun, Moon, ExternalLink } from 'lucide-react';
+import { FileTextIcon, LogIn, Settings, Sun, Moon, ExternalLink, Calendar } from 'lucide-react';
 import { useAnimatedThemeToggle } from '@/components/ui/animated-theme-toggler';
 import { BearLogo } from './BearLogo';
 import {
@@ -119,7 +119,7 @@ function SidebarProfile() {
 }
 
 export function CozySidebar() {
-  const { user, logout, isAuthenticated } = useAuth();
+  const { user, logout, isAuthenticated, openLoginModal } = useAuth();
   const { isDark, toggleTheme } = useAnimatedThemeToggle({ variant: 'circle' });
   const location = useLocation();
 
@@ -133,11 +133,13 @@ export function CozySidebar() {
     return location.pathname === path || location.pathname.startsWith(`${path}/`);
   };
 
-  // Unauthenticated users are sent to login for protected routes
-  const authHref = (path: string) => (isAuthenticated ? path : '/login');
+  // Unauthenticated users are sent to login modal for protected routes
+  const authHref = (path: string) => (isAuthenticated ? path : '/?login=1');
 
   const serviceItems: NavItemConfig[] = [
     { label: t('layout.sidebar.home'), href: '/', matchPath: '/', icon: <CaffeLatteIcon size={20} /> },
+    // Temporarily hidden: /calendar
+    // { label: 'ปฏิทินกิจกรรม', href: '/calendar', matchPath: '/calendar', icon: <Calendar className="w-5 h-5" /> },
   ];
 
   const usageItems: NavItemConfig[] = [
@@ -218,15 +220,16 @@ export function CozySidebar() {
             className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
           />
         ) : (
-          <Link
-            to="/login"
+          <button
+            type="button"
+            onClick={() => openLoginModal()}
             className="group flex items-center gap-3 w-full px-3 py-2 rounded-xl text-sm font-medium text-[hsl(var(--primary))] hover:bg-[hsl(var(--accent)/0.12)] transition-all duration-200"
           >
             <span className="w-5 h-5 flex items-center justify-center shrink-0">
               <LogIn className="w-4 h-4" />
             </span>
             <span>{t('layout.sidebar.login')}</span>
-          </Link>
+          </button>
         )}
       </div>
     </aside>

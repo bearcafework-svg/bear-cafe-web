@@ -24,11 +24,18 @@ import { PolicyNavTabs } from '@/components/bear-cafe/PolicyNavTabs';
 import { CozyPageFooter } from '@/components/bear-cafe/CozyPageFooter';
 import { DoodleCoffeeCup } from '@/components/discord/CafeDoodles';
 import { t } from '@/content';
+import { useSeoMeta } from '@/lib/seo';
 
 export default function PrivacyPage() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const [activeSection, setActiveSection] = useState<string>('intro');
+
+  useSeoMeta({
+    title: 'นโยบายความเป็นส่วนตัว (Privacy Policy) | Bear Café',
+    description: 'นโยบายการเก็บ ใช้ และคุ้มครองข้อมูลส่วนบุคคลของสมาชิกและผู้ใช้เว็บไซต์รวมกลุ่มดิสคอร์ด Bear Café',
+    path: '/privacy',
+  });
 
   const sections = [
     { id: 'intro', title: t('legal.privacy.toc1') },
@@ -87,7 +94,7 @@ export default function PrivacyPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => navigate(isAuthenticated ? '/' : '/login')}
+              onClick={() => navigate('/')}
               className="rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))] text-foreground text-xs sm:text-sm font-medium px-3.5"
             >
               <ArrowLeft className="w-4 h-4 mr-1.5" />

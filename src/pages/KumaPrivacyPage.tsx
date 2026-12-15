@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth-context';
 import { PolicyNavTabs } from '@/components/bear-cafe/PolicyNavTabs';
 import { CozyPageFooter } from '@/components/bear-cafe/CozyPageFooter';
 import { t } from '@/content';
+import { useSeoMeta } from '@/lib/seo';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -116,6 +117,11 @@ export default function KumaPrivacyPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated } = useAuth();
+  useSeoMeta({
+    title: 'นโยบายความเป็นส่วนตัวบอทคุมะ (Kuma Bot Privacy Policy) | Bear Café',
+    description: 'นโยบายการจัดการข้อมูล ความปลอดภัย และการเก็บรักษาข้อมูลของบอทคุมะ (Kuma Bot) บน Discord',
+    path: '/privacy-policy',
+  });
 
   const [activeSection, setActiveSection] = useState<string>('intro');
   const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
@@ -197,7 +203,7 @@ export default function KumaPrivacyPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => navigate(isAuthenticated ? '/' : '/login')}
+              onClick={() => navigate('/')}
               className="rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))] text-foreground text-xs sm:text-sm font-medium px-3.5"
             >
               <ArrowLeft className="w-4 h-4 mr-1.5" />

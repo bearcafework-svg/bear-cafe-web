@@ -9,6 +9,7 @@ import { PolicyNavTabs } from '@/components/bear-cafe/PolicyNavTabs';
 import { CozyPageFooter } from '@/components/bear-cafe/CozyPageFooter';
 import { DoodleCoffeeCup } from '@/components/discord/CafeDoodles';
 import { t } from '@/content';
+import { useSeoMeta } from '@/lib/seo';
 import {
   ShieldCheck,
   UserCheck,
@@ -82,6 +83,11 @@ export default function TermsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated } = useAuth();
+  useSeoMeta({
+    title: 'ข้อกำหนดการใช้งานและกฎชุมชน (Terms of Service) | Bear Café',
+    description: 'ข้อตกลงการใช้งานและแนวทางปฏิบัติของชุมชน Bear Café สำหรับสมาชิกและเจ้าของเซิร์ฟเวอร์ Discord',
+    path: '/terms',
+  });
 
   const [activeSection, setActiveSection] = useState<string>('introduction');
   const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
@@ -159,7 +165,7 @@ export default function TermsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => navigate(isAuthenticated ? '/' : '/login')}
+              onClick={() => navigate('/')}
               className="rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))] text-foreground text-xs sm:text-sm font-medium px-3.5"
             >
               <ArrowLeft className="w-4 h-4 mr-1.5" />

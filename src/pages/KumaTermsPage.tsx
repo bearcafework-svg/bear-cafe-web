@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth-context';
 import { PolicyNavTabs } from '@/components/bear-cafe/PolicyNavTabs';
 import { CozyPageFooter } from '@/components/bear-cafe/CozyPageFooter';
 import { t } from '@/content';
+import { useSeoMeta } from '@/lib/seo';
 import {
   FileText,
   ShieldAlert,
@@ -107,6 +108,11 @@ export default function KumaTermsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated } = useAuth();
+  useSeoMeta({
+    title: 'ข้อกำหนดการใช้งานบอทคุมะ (Kuma Bot Terms of Service) | Bear Café',
+    description: 'เงื่อนไขการใช้งานบอทมินิเกมคุมะ (Kuma Bot) ระบบแต้ม ร้านค้าแลกยศ และสิทธิ์พรีเมียมสำหรับเซิร์ฟเวอร์ Discord',
+    path: '/term-of-service',
+  });
 
   const [activeSection, setActiveSection] = useState<string>('intro');
   const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
@@ -188,7 +194,7 @@ export default function KumaTermsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => navigate(isAuthenticated ? '/' : '/login')}
+              onClick={() => navigate('/')}
               className="rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))] text-foreground text-xs sm:text-sm font-medium px-3.5"
             >
               <ArrowLeft className="w-4 h-4 mr-1.5" />

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useSeoMeta } from '@/lib/seo';
 import { 
   Database, 
   ExternalLink, 
@@ -36,6 +37,11 @@ export default function PrivacyPermissionsPage() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const [activeCategory, setActiveCategory] = useState<string>('all');
+  useSeoMeta({
+    title: 'การจัดการข้อมูลและสิทธิ์การเข้าถึง (Data Permissions) | Bear Café',
+    description: 'รายละเอียดสิทธิ์การเข้าถึงข้อมูล Discord การเก็บรักษา และวิธีขอจัดการข้อมูลส่วนตัวบน Bear Café',
+    path: '/privacy/permissions',
+  });
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Categories list for Data Types section
@@ -143,7 +149,7 @@ export default function PrivacyPermissionsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => navigate(isAuthenticated ? '/' : '/login')}
+              onClick={() => navigate('/')}
               className="rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))] text-foreground text-xs sm:text-sm font-medium px-3.5"
             >
               <ArrowLeft className="w-4 h-4 mr-1.5" />

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { AlertTriangle, Loader2, Trash2 } from 'lucide-react';
 import {
   AlertDialog,
@@ -40,6 +40,13 @@ export function AdminConfirmDialog({
   variant = 'destructive',
   icon,
 }: AdminConfirmDialogProps) {
+  // Blur any focused background element before Radix applies aria-hidden to #root
+  useLayoutEffect(() => {
+    if (open && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }, [open]);
+
   const defaultIcon =
     variant === 'destructive' ? (
       <Trash2 className="w-5 h-5" />

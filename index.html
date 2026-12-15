@@ -1,28 +1,76 @@
 <!doctype html>
-<html lang="en">
+<html lang="th">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <title>Bear Café</title>
-    <meta name="description" content="เริ่มหาเพื่อนใหม่ได้ที่นี่!" />
+    <title>Bear Café — รวมกลุ่มดิสคอร์ดไทย หาเพื่อนเข้าดิสคอร์ด และเซิร์ฟเวอร์น่าอยู่</title>
+    <meta name="description" content="แพลตฟอร์มรวมกลุ่ม Discord ไทย หาเพื่อนคุย ดิสคอร์ดเกมไทย คอมมูนิตี้พูดคุยและห้องเสียงสด ค้นหาเซิร์ฟเวอร์ดิสคอร์ดที่ใช่และโปรโมทเซิร์ฟเวอร์ฟรีที่ Bear Café" />
     <meta name="author" content="Bear Café" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#8C6239" />
 
+    <link rel="canonical" href="https://bearcafe4commu.vercel.app/" />
     <link rel="icon" href="/logo.png" type="image/png" sizes="any" />
     <link rel="apple-touch-icon" href="/logo.png" />
 
-    <meta property="og:type" content="website" />
-    <meta property="og:image" content="/og-preview.png" />
+    <!-- Preconnect & non-blocking Google Fonts for faster mobile LCP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Athiti:wght@200;300;400;500;600;700&family=Caveat:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    />
 
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Bear Café" />
+    <meta property="og:locale" content="th_TH" />
+    <meta property="og:url" content="https://bearcafe4commu.vercel.app/" />
+    <meta property="og:title" content="Bear Café — รวมกลุ่มดิสคอร์ดไทย หาเพื่อนเข้าดิสคอร์ด และเซิร์ฟเวอร์น่าอยู่" />
+    <meta property="og:description" content="แพลตฟอร์มรวมกลุ่ม Discord ไทย หาเพื่อนคุย ดิสคอร์ดเกมไทย คอมมูนิตี้พูดคุยและห้องเสียงสด ค้นหาเซิร์ฟเวอร์ดิสคอร์ดที่ใช่และโปรโมทเซิร์ฟเวอร์ฟรีที่ Bear Café" />
+    <meta property="og:image" content="https://bearcafe4commu.vercel.app/og-preview.png" />
+
+    <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@BearCafe" />
-    <meta name="twitter:image" content="/og-preview.png" />
+    <meta name="twitter:title" content="Bear Café — รวมกลุ่มดิสคอร์ดไทย หาเพื่อนเข้าดิสคอร์ด และเซิร์ฟเวอร์น่าอยู่" />
+    <meta name="twitter:description" content="แพลตฟอร์มรวมกลุ่ม Discord ไทย หาเพื่อนคุย ดิสคอร์ดเกมไทย คอมมูนิตี้พูดคุยและห้องเสียงสด ค้นหาเซิร์ฟเวอร์ดิสคอร์ดที่ใช่และโปรโมทเซิร์ฟเวอร์ฟรีที่ Bear Café" />
+    <meta name="twitter:image" content="https://bearcafe4commu.vercel.app/og-preview.png" />
 
-    <meta property="og:title" content="Bear Café" />
-    <meta name="twitter:title" content="Bear Café" />
-    <meta property="og:description" content="มาจิบโกโก้ร้อน พร้อมกับหาเพื่อนแบบเป็นมิตร ที่นี่สนับสนุนเพศทางเลือก มาคุยเล่น ทำความรู้จัก แล้วหาเพื่อนใหม่กันเถอะ! 🐻🍯🌱" />
-    <meta name="twitter:description" content="มาจิบโกโก้ร้อน พร้อมกับหาเพื่อนแบบเป็นมิตร ที่นี่สนับสนุนเพศทางเลือก มาคุยเล่น ทำความรู้จัก แล้วหาเพื่อนใหม่กันเถอะ! 🐻🍯🌱" />
-</head>
+    <!-- Base Structured Data: WebSite + Organization -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://bearcafe4commu.vercel.app/#website",
+            "url": "https://bearcafe4commu.vercel.app/",
+            "name": "Bear Café",
+            "alternateName": ["Bear Cafe", "แบร์คาเฟ่ รวมกลุ่มดิสคอร์ดไทย"],
+            "description": "แพลตฟอร์มรวมกลุ่ม Discord ไทย ค้นหาเซิร์ฟเวอร์ดิสคอร์ด หาเพื่อนคุย ดิสคอร์ดเกมไทย และโปรโมทเซิร์ฟเวอร์ฟรี",
+            "inLanguage": "th-TH",
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": {
+                "@type": "EntryPoint",
+                "urlTemplate": "https://bearcafe4commu.vercel.app/?q={search_term_string}"
+              },
+              "query-input": "required name=search_term_string"
+            }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://bearcafe4commu.vercel.app/#organization",
+            "name": "Bear Café",
+            "url": "https://bearcafe4commu.vercel.app/",
+            "logo": "https://bearcafe4commu.vercel.app/logo.png"
+          }
+        ]
+      }
+    </script>
+  </head>
 
   <body>
     <div id="root"></div>

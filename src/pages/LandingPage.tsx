@@ -5,9 +5,16 @@ import { BearLogo } from '@/components/bear-cafe/BearLogo';
 import { ThemeToggle } from '@/components/bear-cafe/ThemeToggle';
 import { Coffee, Users, MessageCircle, Sparkles } from 'lucide-react';
 import { t } from '@/content';
+import { useSeoMeta } from '@/lib/seo';
+import { useAuth } from '@/lib/auth-context';
 
 export default function LandingPage() {
-  const navigate = useNavigate();
+  const { openLoginModal } = useAuth();
+  useSeoMeta({
+    title: 'ยินดีต้อนรับสู่ Bear Café — แพลตฟอร์มรวมกลุ่มดิสคอร์ดไทยและหาเพื่อนคุย',
+    description: 'รู้จัก Bear Café คอมมูนิตี้และเว็บไซต์รวมเซิร์ฟเวอร์ Discord ไทย หาเพื่อนคุย เล่นเกม และทำความรู้จักเพื่อนใหม่ในบรรยากาศอบอุ่น',
+    path: '/welcome',
+  });
 
   const features = [
     {
@@ -39,7 +46,7 @@ export default function LandingPage() {
           <div className="flex items-center gap-2 sm:gap-3">
             <ThemeToggle />
             <Button
-              onClick={() => navigate('/login')}
+              onClick={() => openLoginModal()}
               className="bg-honey hover:bg-honey/90 text-mocha font-medium text-sm sm:text-base px-3 sm:px-4 h-9 sm:h-10"
             >
               {t('landing.loginButton')}
@@ -93,7 +100,7 @@ export default function LandingPage() {
               >
                 <Button
                   size="lg"
-                  onClick={() => navigate('/login')}
+                  onClick={() => openLoginModal()}
                   className="bg-honey hover:bg-honey/90 text-mocha font-bold text-lg sm:text-xl px-8 sm:px-10 py-6 sm:py-7 rounded-2xl shadow-lg hover:shadow-xl transition-all w-full sm:w-auto"
                 >
                   <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 mr-2.5" />

@@ -54,7 +54,53 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/discord-servers",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/discord-server",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/rules",
+      "destination": "/terms",
+      "permanent": true
+    },
+    {
+      "source": "/terms-of-service",
+      "destination": "/term-of-service",
+      "permanent": true
+    },
+    {
+      "source": "/kuma/terms",
+      "destination": "/term-of-service",
+      "permanent": true
+    },
+    {
+      "source": "/kuma/term-of-service",
+      "destination": "/term-of-service",
+      "permanent": true
+    },
+    {
+      "source": "/kuma/privacy",
+      "destination": "/privacy-policy",
+      "permanent": true
+    },
+    {
+      "source": "/kuma/privacy-policy",
+      "destination": "/privacy-policy",
+      "permanent": true
+    }
+  ],
   "rewrites": [
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
     {
       "source": "/",
       "has": [

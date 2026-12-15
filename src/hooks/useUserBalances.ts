@@ -103,7 +103,7 @@ export function useUserBalances(discordId: string | null | undefined) {
     queryFn: () => fetchUserBalances(discordId!),
     enabled: Boolean(discordId),
     placeholderData: DEFAULT_BALANCES,
-    refetchInterval: discordId ? 30_000 : false,
+    refetchInterval: false,
   });
 
   const balances = data ?? DEFAULT_BALANCES;
