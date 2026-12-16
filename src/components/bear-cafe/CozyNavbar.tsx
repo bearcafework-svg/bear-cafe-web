@@ -162,7 +162,7 @@ export function CozyNavbar() {
                     onClick={() => navigate('/terms')}
                     className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer"
                   >
-                    <GreenTeaCupArtIcon size={18} />
+                    <ChristmasDoodle name="xmas-books" className="w-6 h-6 shrink-0" />
                     <span className="flex-1">{t('layout.navbar.termsLink')}</span>
                   </DropdownMenuItem>
 

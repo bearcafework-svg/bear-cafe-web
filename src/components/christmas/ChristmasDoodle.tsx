@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 
 export const CHRISTMAS_DOODLE_NAMES = [
   'xmas-bear-scarf-empty',
+  'xmas-books',
   'xmas-candy-cane',
   'xmas-cocoa-mug',
   'xmas-cozy-earmuffs-empty',

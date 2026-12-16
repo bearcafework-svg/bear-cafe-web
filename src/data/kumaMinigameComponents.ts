@@ -699,4 +699,29 @@ export const KUMA_MINIGAME_PREVIEWS: KumaMinigamePreviewItem[] = [
     },
     samples: [{ vars: {}, correctLabel: '4' }],
   },
+  {
+    number: 14,
+    icon: '🧮',
+    name: 'แก้สมการ & ลำดับคณิต',
+    shortName: 'แก้สมการ',
+    description: 'แก้สมการหาค่า x และเติมตัวเลขในลำดับอนุกรม (แบ่งระดับ ง่าย/ปานกลาง/ยาก)',
+    payload: {
+      flags: 32768,
+      components: [
+        {
+          type: 17,
+          components: [
+            {
+              type: 10,
+              content:
+                '### <a:bearface:1578424936374992998>︲__` 𝖦𝖺𝗆𝖾 ₊ แก้สมการ & ลำดับคณิต 𓂃 `__\n# `2x + 5 = 15  (x = ?)`\n-# - ระดับ: ง่าย',
+            },
+            { type: 14, spacing: 1, divider: false },
+            REWARD_AND_INVITE_ROW,
+          ],
+        },
+      ],
+    },
+    samples: [{ vars: {}, answer: '5' }],
+  },
 ];

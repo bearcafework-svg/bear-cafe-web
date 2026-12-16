@@ -39,13 +39,6 @@ export function Footer() {
           >
             {t('layout.footer.privacy')}
           </a>
-          <span className="text-muted-foreground/40 hidden sm:inline">•</span>
-          <a
-            href="/privacy/permissions"
-            className="text-honey hover:underline font-medium transition-colors"
-          >
-            {t('layout.footer.dataPermissions')}
-          </a>
         </div>
       </div>
     </footer>

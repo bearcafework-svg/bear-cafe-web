@@ -1,7 +1,7 @@
 /**
  * send-contract-notify
  * ส่งการแจ้งเตือนสัญญา (บ้านเช่า / ยศบูสต์ / ยศส่วนตัว / โฆษณา) ใกล้หมดผ่าน Discord Bot API (Components V2)
- * รับ: { member_id, end_unix, room_link?, channel_id?, type?, role_name?, package_name? }
+ * รับ: { member_id, end_unix, room_link?, channel_id?, avatar_url?, type?, role_name?, package_name? }
  */
 import { sendDiscordBotMessage } from "../_shared/discord-webhook.ts";
 
@@ -9,6 +9,36 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
+
+const DEFAULT_AVATAR_URL = "https://cdn.discordapp.com/embed/avatars/0.png";
+
+async function resolveDiscordAvatarUrl(memberId: string, providedUrl?: string): Promise<string> {
+  if (providedUrl && /^https?:\/\//i.test(providedUrl)) {
+    return providedUrl;
+  }
+
+  const botToken = (Deno.env.get("DISCORD_BOT_TOKEN") ?? "").trim();
+  if (botToken && /^\d{17,20}$/.test(memberId)) {
+    try {
+      const res = await fetch(`https://discord.com/api/v10/users/${memberId}`, {
+        headers: { Authorization: `Bot ${botToken}` },
+      });
+      if (res.ok) {
+        const user = await res.json();
+        if (user?.avatar) {
+          const ext = String(user.avatar).startsWith("a_") ? "gif" : "png";
+          return `https://cdn.discordapp.com/avatars/${memberId}/${user.avatar}.${ext}?size=256`;
+        }
+        const index = Number((BigInt(memberId) >> 22n) % 6n);
+        return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  return DEFAULT_AVATAR_URL;
+}
 
 Deno.serve(async (req): Promise<Response> => {
   if (req.method === "OPTIONS") {
@@ -23,6 +53,7 @@ Deno.serve(async (req): Promise<Response> => {
     const type: string = String(body.type ?? "house").trim();
     const role_name: string = String(body.role_name ?? "").trim();
     const package_name: string = String(body.package_name ?? "").trim();
+    const providedAvatarUrl: string = String(body.avatar_url ?? "").trim();
     const channelId: string = String(
       body.channel_id ?? Deno.env.get("DISCORD_CONTRACT_NOTIFY_CHANNEL_ID") ?? ""
     ).trim();
@@ -43,60 +74,85 @@ Deno.serve(async (req): Promise<Response> => {
       );
     }
 
-    // สร้างเนื้อหาแจ้งเตือนตามประเภทสัญญา
-    let causeText = "บ้านเช่าของคุณใกล้หมดแล้ว หากไม่อยากให้บ้านถูกยึด ต่อด่วน ต่อด่วน ต่อด่วน! <:cuteplant:1152834055528783872>";
+    // สร้างหัวข้อ + สาเหตุตามประเภทสัญญา
+    let causeText = "*บ้านเช่าของคุณใกล้หมดแล้ว หากไม่อยากให้บ้านถูกยึด ต่อด่วน ต่อด่วน ต่อด่วน!* <:cuteplant:1152834055528783872>";
     const detailLines: string[] = [
       `> (👤)︰<@${member_id}> — ${member_id}`,
       `> (⏰)︰<t:${end_unix}:F> (<t:${end_unix}:R>)`,
     ];
 
     if (type === "boost_role") {
-      causeText = `สัญญายศบูสต์ ${role_name ? `**${role_name}** ` : ""}ของคุณใกล้หมดอายุแล้ว หากต้องการต่ออายุยศ อย่าลืมต่อสัญญานะคะ <:cuteplant:1152834055528783872>`;
+      causeText = `*สัญญายศบูสต์ ${role_name ? `**${role_name}** ` : ""}ของคุณใกล้หมดอายุแล้ว หากต้องการต่ออายุยศ อย่าลืมต่อสัญญานะคะ* <:cuteplant:1152834055528783872>`;
       if (role_name) detailLines.push(`> (🎖️)︰ยศ ${role_name}`);
     } else if (type === "personal_role") {
-      causeText = `สัญญายศส่วนตัว ${role_name ? `**${role_name}** ` : ""}ของคุณใกล้หมดอายุแล้ว หากต้องการต่ออายุยศ อย่าลืมต่อสัญญานะคะ <:cuteplant:1152834055528783872>`;
+      causeText = `*สัญญายศส่วนตัว ${role_name ? `**${role_name}** ` : ""}ของคุณใกล้หมดอายุแล้ว หากต้องการต่ออายุยศ อย่าลืมต่อสัญญานะคะ* <:cuteplant:1152834055528783872>`;
       if (role_name) detailLines.push(`> (🎖️)︰ยศ ${role_name}`);
     } else if (type === "ad") {
-      causeText = `สัญญาโฆษณา ${package_name ? `**${package_name}** ` : ""}ของคุณใกล้หมดอายุแล้ว ห้องโฆษณาจะถูกลบอัตโนมัติเมื่อสิ้นสุดสัญญา <:cuteplant:1152834055528783872>`;
+      causeText = `*สัญญาโฆษณา ${package_name ? `**${package_name}** ` : ""}ของคุณใกล้หมดอายุแล้ว ห้องโฆษณาจะถูกลบอัตโนมัติเมื่อสิ้นสุดสัญญา* <:cuteplant:1152834055528783872>`;
       if (package_name) detailLines.push(`> (📢)︰แพ็กเกจ ${package_name}`);
     } else {
-      if (room_link && room_link !== "-") {
-        detailLines.push(`> (🏡)︰${room_link}`);
-      }
+      detailLines.push(`> (🏡)︰${room_link}`);
     }
 
-    const textContent = [
+    const headerText = [
       `## <a:bearg11:1396016056035840140>︲__\` 𝖭𝗈𝗍𝗂𝖼𝖾 ₊ แจ้งเตือนสัญญาใกล้หมดอายุ 𓂃 \`__`,
       `-# **สาเหตุ:** ${causeText}`,
-      ``,
-      ...detailLines,
     ].join("\n");
 
+    const avatarUrl = await resolveDiscordAvatarUrl(member_id, providedAvatarUrl);
     const bannerUrl = (Deno.env.get("CONTRACT_NOTIFY_BANNER_URL") ?? "").trim();
+
     const containerComponents: Record<string, unknown>[] = [];
     if (bannerUrl) {
-      containerComponents.push(
-        {
-          type: 12, // Media Gallery
-          items: [{ media: { url: bannerUrl } }],
-        },
-        { type: 14, spacing: 2 }, // Separator
-      );
+      containerComponents.push({
+        type: 12, // Media Gallery (only included when bannerUrl exists; Discord rejects empty items[])
+        items: [{ media: { url: bannerUrl } }],
+      });
     }
+
     containerComponents.push(
       {
         type: 10, // Text Display
-        content: textContent,
+        content: headerText,
       },
-      { type: 14, spacing: 2 }, // Separator
+      {
+        type: 14, // Separator
+        spacing: 2,
+        divider: true,
+      },
+      {
+        type: 9, // Section with user avatar thumbnail
+        components: [
+          {
+            type: 10,
+            content: detailLines.join("\n"),
+          },
+        ],
+        accessory: {
+          type: 11,
+          media: {
+            url: avatarUrl,
+          },
+        },
+      },
+      {
+        type: 14, // Separator
+        spacing: 1,
+        divider: false,
+      },
       {
         type: 1, // Action Row
         components: [
           {
-            type: 2,  // Button
+            type: 2, // Button
             style: 5, // Link — ห้ามมี custom_id
-            label: "คลิกเพื่อติดต่อต่อสัญญา",
+            label: "︲ต่อสัญญา",
             url: "https://discord.com/channels/1144251788493602848/1524124116053917747",
+            emoji: {
+              id: "1212856675053346897",
+              name: "bearcafe_star",
+              animated: false,
+            },
           },
         ],
       },

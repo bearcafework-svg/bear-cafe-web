@@ -9,8 +9,10 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { BearLogo } from '@/components/bear-cafe/BearLogo';
+import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
 import { TurnstileWidget, TurnstileHandle } from '@/components/security/TurnstileWidget';
 import { useAuth } from '@/lib/auth-context';
+import { useChristmasTheme } from '@/lib/seasonal-theme';
 import { t } from '@/content';
 import { toast } from 'sonner';
 import { ExternalLink, Loader2, Mic, Sparkles, Star, UserX } from 'lucide-react';
@@ -37,6 +39,7 @@ export function LoginDialog() {
     loginModalError,
     closeLoginModal,
   } = useAuth();
+  const isChristmas = useChristmasTheme();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const turnstileRef = useRef<TurnstileHandle | null>(null);
@@ -86,6 +89,161 @@ export function LoginDialog() {
       toast.error(t('login.errorAuth'));
     }
   };
+
+  if (isChristmas) {
+    return (
+      <Dialog
+        open={isLoginModalOpen}
+        onOpenChange={(open) => {
+          if (!open && !isSubmitting) closeLoginModal();
+        }}
+      >
+        <DialogContent className="xmas-login-font w-[calc(100vw-2rem)] max-w-[420px] p-0 overflow-visible border-0 bg-transparent shadow-none gap-0 [&>button]:top-6 [&>button]:right-6 [&>button]:z-30 [&>button]:text-[var(--xmas-login-ink)] [&>button]:opacity-85 [&>button:hover]:opacity-100 [&>button>svg]:h-5 [&>button>svg]:w-5">
+          {/* Torn-paper layered background (Light: 9px white edge; Dark: 8px #0F0D0C + 2px #F4EFE6 outer rim) */}
+          <div className="xmas-torn-card-backdrop" aria-hidden="true">
+            <div className="xmas-torn-card-rim" />
+            <div className="xmas-torn-card-edge" />
+            <div className="xmas-torn-card-fill" />
+          </div>
+
+          {/* Santa Hat perched on top-left corner */}
+          <ChristmasDoodle
+            name="xmas-santa-hat"
+            className="pointer-events-none select-none absolute -top-6 -left-5 sm:-top-7 sm:-left-6 w-[62px] h-[62px] sm:w-[72px] sm:h-[72px] -rotate-12 z-20"
+          />
+
+          {/* Main Card Content */}
+          <div className="relative z-10 px-6 sm:px-8 pt-5 pb-7 space-y-4">
+            {/* Top Fairy Lights */}
+            <div className="flex justify-center -mt-1 pr-6">
+              <ChristmasDoodle
+                name="xmas-fairy-lights"
+                className="pointer-events-none select-none w-[196px] sm:w-[224px] h-[44px] sm:h-[50px]"
+              />
+            </div>
+
+            {/* Bear Mascot + Title & Subtitle */}
+            <div className="flex flex-col items-center text-center space-y-2">
+              <ChristmasDoodle
+                name="xmas-bear-scarf-empty"
+                className="pointer-events-none select-none w-[84px] h-[84px] sm:w-[96px] sm:h-[96px]"
+              />
+
+              <DialogHeader className="space-y-1.5 text-center sm:text-center">
+                <DialogTitle className="xmas-login-font text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--xmas-login-ink)]">
+                  {t('login.title')}
+                </DialogTitle>
+                <DialogDescription className="xmas-login-font text-xs sm:text-sm leading-relaxed max-w-[320px] mx-auto text-[var(--xmas-login-muted)]">
+                  เข้าสู่ระบบด้วย Discord เพื่อแปะเซิร์ฟเวอร์ฟรี เขียนรีวิว และบันทึกกลุ่มที่ชอบไว้ดูภายหลัง
+                </DialogDescription>
+              </DialogHeader>
+            </div>
+
+            {/* 3 Perk Pills (clean outline matching doodle aesthetic) */}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+              {PERK_PILLS.map((perk) => (
+                <span
+                  key={perk.label}
+                  className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold text-[var(--xmas-login-ink)] border-[1.5px] border-[var(--xmas-login-ink)] bg-transparent"
+                >
+                  {perk.label}
+                </span>
+              ))}
+            </div>
+
+            {/* Not-a-Member Warning (Yellow torn-paper card + Green torn-paper button) */}
+            {isNotMember && (
+              <div className="xmas-torn-alert-wrap">
+                <div className="xmas-torn-alert-edge" aria-hidden="true" />
+                <div className="xmas-torn-alert-fill px-4 py-3.5 text-center space-y-2.5">
+                  <div className="space-y-1">
+                    <p className="font-bold text-sm text-[#1A1A1A] leading-snug">
+                      {t('login.notMember.title')}
+                    </p>
+                    <p className="text-xs text-[#2B241E] leading-relaxed">
+                      {t('login.notMember.desc')}
+                    </p>
+                  </div>
+
+                  <div className="xmas-torn-btn-wrap mx-auto max-w-[280px]">
+                    <div className="xmas-torn-btn-rim" aria-hidden="true" />
+                    <div className="xmas-torn-btn-edge" aria-hidden="true" />
+                    <a
+                      href={discordInviteLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="xmas-torn-btn-face inline-flex items-center justify-center gap-1.5 h-10 px-4 text-sm font-bold text-[#1A1A1A] bg-[var(--xmas-login-btn-green)] hover:bg-[var(--xmas-login-btn-green-hover)] transition-colors"
+                    >
+                      <span>เข้าร่วมเซิร์ฟเวอร์ Bear Café</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Primary Discord Login Button (Red torn-paper + Jingle Bell icon) */}
+            <div
+              className="xmas-torn-btn-wrap pt-1"
+              data-disabled={isSubmitting ? 'true' : 'false'}
+            >
+              <div className="xmas-torn-btn-rim" aria-hidden="true" />
+              <div className="xmas-torn-btn-edge" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={handleDiscordLogin}
+                disabled={isSubmitting}
+                className="xmas-torn-btn-face h-12 px-5 flex items-center justify-center gap-2.5 text-sm sm:text-base font-bold text-[#1A1A1A] bg-[var(--xmas-login-btn-red)] hover:bg-[var(--xmas-login-btn-red-hover)] disabled:opacity-80 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin text-[#1A1A1A] shrink-0" />
+                    <span>{t('login.connectingDiscord')}</span>
+                  </>
+                ) : (
+                  <>
+                    <ChristmasDoodle
+                      name="xmas-jingle-bell"
+                      className="w-6 h-6 shrink-0"
+                    />
+                    <span>{t('login.discordButton')}</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Cloudflare Turnstile (mounted only when modal is open & siteKey exists) */}
+            {isLoginModalOpen && siteKey && (
+              <div className="flex justify-center">
+                <TurnstileWidget ref={turnstileRef} siteKey={siteKey} action="login" />
+              </div>
+            )}
+
+            {/* Footer Terms & Privacy Notice */}
+            <p className="text-[11px] sm:text-xs text-center text-[var(--xmas-login-muted)] leading-relaxed pt-1">
+              {t('login.termsNoticePrefix')}
+              <br />
+              <Link
+                to="/terms"
+                onClick={closeLoginModal}
+                className="underline underline-offset-2 font-semibold text-[var(--xmas-login-ink)] hover:opacity-80"
+              >
+                {t('login.termsNoticeLink').trim()}
+              </Link>{' '}
+              และ{' '}
+              <Link
+                to="/privacy"
+                onClick={closeLoginModal}
+                className="underline underline-offset-2 font-semibold text-[var(--xmas-login-ink)] hover:opacity-80"
+              >
+                นโยบายความเป็นส่วนตัว
+              </Link>
+            </p>
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog

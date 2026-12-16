@@ -35,6 +35,7 @@ interface ServerDetail {
   is_partner: boolean;
   live_voice_count: number | null;
   custom_slug: string | null;
+  server_profile?: { custom_slug?: string | null } | null;
   bumped_at: string | null;
   created_at: string | null;
 }
@@ -82,7 +83,7 @@ export default function ServerDetailPage() {
 
       try {
         const selectCols =
-          'id, name, description, member_count, icon_url, banner_url, invite_url, invite_status, category_id, is_verified, is_partner, live_voice_count, custom_slug, bumped_at, created_at';
+          'id, name, description, member_count, icon_url, banner_url, invite_url, invite_status, category_id, is_verified, is_partner, live_voice_count, custom_slug, server_profile, bumped_at, created_at';
 
         let found: ServerDetail | null = null;
 
@@ -100,7 +101,17 @@ export default function ServerDetailPage() {
           const { data } = await (supabase
             .from('discord_servers' as any)
             .select(selectCols)
-            .eq('custom_slug', cleaned)
+            .ilike('custom_slug', cleaned)
+            .eq('status', 'approved')
+            .maybeSingle() as any);
+          found = (data as ServerDetail) ?? null;
+        }
+
+        if (!found) {
+          const { data } = await (supabase
+            .from('discord_servers' as any)
+            .select(selectCols)
+            .filter('server_profile->>custom_slug', 'ilike', cleaned)
             .eq('status', 'approved')
             .maybeSingle() as any);
           found = (data as ServerDetail) ?? null;
@@ -160,8 +171,14 @@ export default function ServerDetailPage() {
     };
   }, [reviews]);
 
+  const effectiveSlug =
+    server?.custom_slug ||
+    server?.server_profile?.custom_slug ||
+    server?.id ||
+    slug;
+
   const canonicalPath = server
-    ? `/servers/${encodeURIComponent(server.custom_slug || server.id)}`
+    ? `/servers/${encodeURIComponent(effectiveSlug)}`
     : `/servers/${encodeURIComponent(slug)}`;
 
   const seoJsonLd = useMemo(() => {

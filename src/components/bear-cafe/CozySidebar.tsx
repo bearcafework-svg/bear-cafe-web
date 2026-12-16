@@ -5,9 +5,9 @@ import { useAnimatedThemeToggle } from '@/components/ui/animated-theme-toggler';
 import { BearLogo } from './BearLogo';
 import {
   CaffeLatteIcon,
-  GreenTeaCupArtIcon,
   TeaInfuserColorIcon,
 } from '@/icon/outline';
+import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
 import { cn } from '@/lib/utils';
 import { t } from '@/content';
 
@@ -143,7 +143,7 @@ export function CozySidebar() {
   ];
 
   const usageItems: NavItemConfig[] = [
-    { label: t('layout.sidebar.terms'), href: '/terms', matchPath: '/terms', icon: <GreenTeaCupArtIcon size={20} /> },
+    { label: t('layout.sidebar.terms'), href: '/terms', matchPath: '/terms', icon: <ChristmasDoodle name="xmas-books" className="w-5 h-5 shrink-0" /> },
   ];
 
   return (

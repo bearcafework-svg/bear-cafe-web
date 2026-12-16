@@ -26,6 +26,7 @@ import {
   UserPlus,
   UserMinus,
   Clock,
+  RefreshCw,
 } from "lucide-react";
 import {
   AdminPageSection,
@@ -106,11 +107,14 @@ export function BulkRoleManagement() {
   const [executing, setExecuting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [resuming, setResuming] = useState(false);
+  const [isJobStalled, setIsJobStalled] = useState(false);
   const [activeJob, setActiveJob] = useState<BulkRoleJob | null>(null);
   const [errorsOpen, setErrorsOpen] = useState(false);
 
-  // Refs for immediate cancellation & preventing duplicate local role sync
+  // Refs for immediate cancellation, stall detection, & preventing duplicate local role sync
   const immediateCancelRef = useRef(false);
+  const lastProgressRef = useRef<{ jobId: string; count: number; updatedAt: number } | null>(null);
   const syncedJobIdsRef = useRef<Set<string>>(new Set());
   const membersRef = useRef<DiscordMember[]>([]);
 
@@ -297,6 +301,24 @@ export function BulkRoleManagement() {
             execution_mode: "background",
           };
           setActiveJob(updated);
+
+          // Track stall detection (if processed_count hasn't moved for >= 25s while still running)
+          const now = Date.now();
+          const prevTrack = lastProgressRef.current;
+          if (
+            !prevTrack ||
+            prevTrack.jobId !== updated.id ||
+            prevTrack.count !== updated.processed_count
+          ) {
+            lastProgressRef.current = {
+              jobId: updated.id,
+              count: updated.processed_count,
+              updatedAt: now,
+            };
+            setIsJobStalled(false);
+          } else if (updated.status === "running" && now - prevTrack.updatedAt >= 25000) {
+            setIsJobStalled(true);
+          }
 
           if (
             (updated.status === "completed" || updated.status === "cancelled") &&
@@ -660,6 +682,36 @@ export function BulkRoleManagement() {
     }
   };
 
+  // Resume a stalled background job from its current processed_count
+  const handleResumeJob = async () => {
+    if (!activeJob || resuming) return;
+    setResuming(true);
+    try {
+      const res = await supabase.functions.invoke("bulk-role-manage", {
+        body: { action: "resume_job", job_id: activeJob.id },
+      });
+      if (res.error) throw res.error;
+      lastProgressRef.current = {
+        jobId: activeJob.id,
+        count: activeJob.processed_count,
+        updatedAt: Date.now(),
+      };
+      setIsJobStalled(false);
+      toast({
+        title: "สั่งรันต่อจากจุดที่ค้างแล้ว",
+        description: `ดำเนินการต่อจากคนที่ ${(activeJob.processed_count + 1).toLocaleString()} ถึง ${activeJob.total_members.toLocaleString()}`,
+      });
+    } catch (e: unknown) {
+      toast({
+        title: "สั่งรันต่อไม่สำเร็จ",
+        description: await getEdgeFunctionErrorMessage(e),
+        variant: "destructive",
+      });
+    } finally {
+      setResuming(false);
+    }
+  };
+
   // Cancel background or immediate job
   const handleCancelJob = async () => {
     if (!activeJob) return;
@@ -764,6 +816,24 @@ export function BulkRoleManagement() {
             </div>
 
             <div className="flex items-center gap-2">
+              {activeJob.status === "running" &&
+                activeJob.execution_mode === "background" &&
+                isJobStalled && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResumeJob}
+                    disabled={resuming}
+                    className="h-8 gap-1.5 text-xs rounded-[var(--admin-radius-control)] border-[var(--admin-status-warning-border)] bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)]"
+                  >
+                    {resuming ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    )}
+                    ทำต่อจากจุดที่ค้าง
+                  </Button>
+                )}
               {activeJob.status === "running" && (
                 <Button
                   variant="destructive"

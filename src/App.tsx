@@ -25,7 +25,6 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const ServerDetailPage = lazy(() => import("./pages/ServerDetailPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
-const PrivacyPermissionsPage = lazy(() => import("./pages/PrivacyPermissionsPage"));
 const KumaTermsPage = lazy(() => import("./pages/KumaTermsPage"));
 const KumaPrivacyPage = lazy(() => import("./pages/KumaPrivacyPage"));
 const TarotPage = lazy(() => import("./pages/TarotPage"));
@@ -166,7 +165,7 @@ export function AppRoutes() {
         {/* Bear Café Community Legal Pages */}
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
-        <Route path="/privacy/permissions" element={<PrivacyPermissionsPage />} />
+        <Route path="/privacy/permissions" element={<Navigate to="/privacy#discord-permissions" replace />} />
         <Route path="/rules" element={<Navigate to="/terms" replace />} />
 
         {/* Kuma Bot Legal Pages */}

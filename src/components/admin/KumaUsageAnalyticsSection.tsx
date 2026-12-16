@@ -80,6 +80,7 @@ const KUMA_GAME_LABELS: Record<string, string> = {
   game_13: 'เรียงประโยค (อังกฤษ)',
   game_15: 'ทายธงประเทศ',
   game_16: 'นับจำนวนอีโมจิ',
+  game_17: 'แก้สมการ & ลำดับคณิต',
 };
 
 function formatShortDate(dateStr: string) {

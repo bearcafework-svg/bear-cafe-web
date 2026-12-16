@@ -71,6 +71,11 @@
       "permanent": true
     },
     {
+      "source": "/privacy/permissions",
+      "destination": "/privacy#discord-permissions",
+      "permanent": true
+    },
+    {
       "source": "/terms-of-service",
       "destination": "/term-of-service",
       "permanent": true

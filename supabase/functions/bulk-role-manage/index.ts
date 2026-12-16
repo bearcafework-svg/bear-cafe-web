@@ -10,6 +10,49 @@ const corsHeaders = {
 const BATCH_SIZE = 25; // 25 members per invocation chunk to keep execution well under 10s
 const DELAY_BETWEEN_CALLS_MS = 120; // 120ms between Discord API calls to smoothly respect rate limits
 
+/**
+ * Reliably dispatch the next `run_worker` batch using EdgeRuntime.waitUntil()
+ * so Supabase Edge Runtime does NOT kill the outgoing fetch when returning a Response.
+ */
+function dispatchNextWorker(
+  supabaseUrl: string,
+  supabaseServiceKey: string,
+  jobId: string,
+  batchOffset: number,
+) {
+  const work = (async () => {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await fetch(`${supabaseUrl}/functions/v1/bulk-role-manage`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${supabaseServiceKey}`,
+          },
+          body: JSON.stringify({
+            action: 'run_worker',
+            job_id: jobId,
+            batch_offset: batchOffset,
+          }),
+        });
+        if (res.ok) return;
+        console.warn(`[bulk-role-manage] worker invoke attempt ${attempt} HTTP ${res.status}`);
+      } catch (e) {
+        console.error(`[bulk-role-manage] worker invoke attempt ${attempt} failed:`, e);
+      }
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 800));
+    }
+  })();
+
+  const edgeRuntime = (globalThis as unknown as {
+    EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void };
+  }).EdgeRuntime;
+
+  if (edgeRuntime?.waitUntil) {
+    edgeRuntime.waitUntil(work);
+  }
+}
+
 Deno.serve(async (req): Promise<Response> => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -180,25 +223,62 @@ Deno.serve(async (req): Promise<Response> => {
           { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
 
-      // Fire-and-forget worker initiation
-      fetch(`${supabaseUrl}/functions/v1/bulk-role-manage`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${supabaseServiceKey}`,
-        },
-        body: JSON.stringify({
-          action: 'run_worker',
-          job_id: job.id,
-          batch_offset: 0,
-        }),
-      }).catch((e) => console.error('[bulk-role-manage] worker invoke failed:', e));
+      // Reliably kick off first worker batch via EdgeRuntime.waitUntil
+      dispatchNextWorker(supabaseUrl, supabaseServiceKey, job.id, 0);
 
       return new Response(JSON.stringify({
         success: true,
         job_id: job.id,
         total_members: memberIds.length,
         message: 'เริ่มต้นงานเบื้องหลังเรียบร้อยแล้ว',
+      }), { status: 202, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    // ════════════════════════════════════════════════════════════════
+    // Action 2.5: resume_job — Re-kick a stalled background job from its current offset
+    // ════════════════════════════════════════════════════════════════
+    if (action === 'resume_job') {
+      const { job_id } = body;
+      if (!job_id) {
+        return new Response(JSON.stringify({ error: 'Missing job_id' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      const { data: job, error: jobErr } = await supabase
+        .from('bulk_role_jobs')
+        .select('*')
+        .eq('id', job_id)
+        .single();
+
+      if (jobErr || !job) {
+        return new Response(JSON.stringify({ error: 'Job not found' }),
+          { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      if (job.status !== 'running') {
+        return new Response(JSON.stringify({ success: false, message: `Job is already ${job.status}`, job }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      const totalMembers = Array.isArray(job.member_ids) ? job.member_ids.length : job.total_members || 0;
+      const resumeOffset = Math.max(0, Number(job.processed_count || 0));
+
+      if (resumeOffset >= totalMembers) {
+        await supabase
+          .from('bulk_role_jobs')
+          .update({ status: 'completed', completed_at: new Date().toISOString() })
+          .eq('id', job.id);
+        return new Response(JSON.stringify({ success: true, already_completed: true }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      dispatchNextWorker(supabaseUrl, supabaseServiceKey, job.id, resumeOffset);
+
+      return new Response(JSON.stringify({
+        success: true,
+        job_id: job.id,
+        resumed_from: resumeOffset,
+        total_members: totalMembers,
       }), { status: 202, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
@@ -273,6 +353,13 @@ Deno.serve(async (req): Promise<Response> => {
       if (job.status !== 'running') {
         console.log(`[worker] Job ${job_id} is in status "${job.status}", stopping worker.`);
         return new Response(JSON.stringify({ message: 'Job not running', status: job.status }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      // Guard against duplicate/overlapping worker invocation on the same offset
+      if (batch_offset < (job.processed_count || 0)) {
+        console.log(`[worker] Job ${job_id} offset ${batch_offset} already processed (${job.processed_count}), skipping.`);
+        return new Response(JSON.stringify({ message: 'Batch already processed', processed: job.processed_count }),
           { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
 
@@ -352,20 +439,9 @@ Deno.serve(async (req): Promise<Response> => {
         })
         .eq('id', job_id);
 
-      // If more members remain, self-invoke for next batch
+      // If more members remain, reliably dispatch next batch via EdgeRuntime.waitUntil
       if (!isCompleted) {
-        fetch(`${supabaseUrl}/functions/v1/bulk-role-manage`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${supabaseServiceKey}`,
-          },
-          body: JSON.stringify({
-            action: 'run_worker',
-            job_id: job.id,
-            batch_offset: nextOffset,
-          }),
-        }).catch((e) => console.error('[worker] self-invoke failed:', e));
+        dispatchNextWorker(supabaseUrl, supabaseServiceKey, job.id, nextOffset);
       } else {
         console.log(`[worker] Job ${job_id} completed successfully. Total: ${memberIds.length}, Success: ${successCount}, Skip: ${skipCount}, Fail: ${failCount}`);
       }

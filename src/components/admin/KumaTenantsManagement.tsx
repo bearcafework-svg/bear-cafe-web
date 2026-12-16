@@ -149,6 +149,7 @@ const GAME_NAMES: Record<number, { name: string; icon: string; short: string }> 
   13: { name: 'เรียงประโยคภาษาอังกฤษ', icon: '🧩', short: 'เรียงประโยค' },
   15: { name: 'ทายธงประเทศ', icon: '🚩', short: 'ทายธง' },
   16: { name: 'นับจำนวนอีโมจิ', icon: '🔢', short: 'นับอีโมจิ' },
+  17: { name: 'แก้สมการ & ลำดับคณิต', icon: '🧮', short: 'แก้สมการ' },
 };
 
 function isTenantActive(tenant: TenantConfig): boolean {

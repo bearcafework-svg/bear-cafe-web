@@ -36,13 +36,6 @@ export const PolicyNavTabs: React.FC<PolicyNavTabsProps> = ({
       icon: Shield,
       description: t('legal.tabs.privacyDesc'),
     },
-    {
-      label: t('legal.tabs.permissionsLabel'),
-      enLabel: 'Permissions',
-      path: '/privacy/permissions',
-      icon: Database,
-      description: t('legal.tabs.permissionsDesc'),
-    },
   ];
 
   const kumaTabs = [
@@ -77,8 +70,8 @@ export const PolicyNavTabs: React.FC<PolicyNavTabsProps> = ({
           </Link>
         )}
 
-        {/* Cross switcher pill between Community & Kuma Bot */}
-        {isKuma ? (
+        {/* Cross switcher pill (Kuma docs entry hidden from community pages) */}
+        {isKuma && (
           <Link
             to="/terms"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-foreground/85 hover:text-foreground cafe-kraft-surface hover:bg-[hsl(var(--cafe-note))] transition-colors"
@@ -86,15 +79,6 @@ export const PolicyNavTabs: React.FC<PolicyNavTabsProps> = ({
           >
             <Sparkles className="w-3.5 h-3.5 text-primary" />
             <span>{t('legal.common.switchToCommunity')}</span>
-          </Link>
-        ) : (
-          <Link
-            to="/term-of-service"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-foreground/85 hover:text-foreground cafe-kraft-surface hover:bg-[hsl(var(--cafe-note))] transition-colors"
-            title={t('legal.common.switchToKumaTitle')}
-          >
-            <Bot className="w-3.5 h-3.5 text-primary" />
-            <span>{t('legal.common.switchToKuma')}</span>
           </Link>
         )}
       </div>

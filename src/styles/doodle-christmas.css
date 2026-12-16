@@ -78,3 +78,168 @@ html.dark.theme-christmas .xmas-fairy-lights-strip {
     animation: none !important;
   }
 }
+
+/* ─── Christmas Torn-Paper Login Dialog (html.theme-christmas only) ────────── */
+html.theme-christmas {
+  --xmas-login-card-bg: #ffffff;
+  --xmas-login-edge-bg: #ffffff;
+  --xmas-login-ink: #1a1a1a;
+  --xmas-login-muted: #574e47;
+  --xmas-login-shadow: #1a1a1a;
+  --xmas-login-btn-red: #e06b6b;
+  --xmas-login-btn-red-hover: #d85d5d;
+  --xmas-login-btn-green: #6fa883;
+  --xmas-login-btn-green-hover: #629b76;
+  --xmas-login-alert-yellow: #f2c96b;
+
+  /* Irregular hand-torn paper polygon (2-5px jagged edges around perimeter) */
+  --xmas-torn-card-clip: polygon(
+    0% 1.4%, 4% 0.4%, 9% 1.2%, 15% 0.2%, 21% 1.1%, 28% 0.3%, 35% 1.3%,
+    42% 0.2%, 49% 1%, 56% 0.3%, 63% 1.2%, 70% 0.2%, 77% 1.1%, 84% 0.4%,
+    91% 1.2%, 96% 0.3%, 99.4% 1.1%,
+    100% 6%, 98.9% 13%, 99.8% 20%, 98.8% 28%, 99.9% 36%, 98.9% 44%,
+    99.7% 52%, 98.8% 60%, 99.8% 68%, 98.9% 76%, 99.7% 84%, 98.8% 92%, 99.5% 98.6%,
+    95% 99.6%, 89% 98.7%, 82% 99.7%, 75% 98.8%, 68% 99.8%, 61% 98.7%,
+    54% 99.6%, 47% 98.8%, 40% 99.7%, 33% 98.7%, 26% 99.8%, 19% 98.9%,
+    12% 99.6%, 6% 98.8%, 0.6% 99.4%,
+    0% 93%, 1.1% 86%, 0.2% 78%, 1.2% 70%, 0.1% 62%, 1.1% 54%,
+    0.3% 46%, 1.2% 38%, 0.2% 30%, 1.1% 22%, 0.3% 14%, 1.1% 7%
+  );
+
+  /* Thinner jagged polygon for buttons & alert banner */
+  --xmas-torn-btn-clip: polygon(
+    0.4% 6%, 8% 1%, 17% 5%, 26% 1%, 36% 6%, 46% 1%, 56% 5%, 66% 1%, 76% 6%, 86% 2%, 95% 5%, 99.6% 2%,
+    100% 34%, 99.1% 66%, 99.7% 94%,
+    92% 99%, 82% 95%, 72% 99%, 62% 94%, 52% 99%, 42% 95%, 32% 99%, 22% 94%, 12% 99%, 4% 95%, 0.3% 98%,
+    0% 66%, 0.9% 34%
+  );
+}
+
+html.dark.theme-christmas {
+  --xmas-login-card-bg: #2a2521;
+  --xmas-login-edge-bg: #0f0d0c;
+  --xmas-login-ink: #f4efe6;
+  --xmas-login-muted: #cfc6bc;
+  --xmas-login-shadow: #0f0d0c;
+  --xmas-login-btn-red: #e57a7a;
+  --xmas-login-btn-red-hover: #dc6c6c;
+  --xmas-login-btn-green: #7dc296;
+  --xmas-login-btn-green-hover: #6eb688;
+  --xmas-login-alert-yellow: #f2c96b;
+}
+
+html.theme-christmas .xmas-login-font {
+  font-family: 'Mali', 'Anuphan', sans-serif;
+}
+
+/* Card torn-paper backdrop wrapper with solid hard drop shadow */
+html.theme-christmas .xmas-torn-card-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  filter: drop-shadow(6px 8px 0 var(--xmas-login-shadow));
+}
+
+/* Outer 2px cream outline (Dark mode only, keeps black torn edge visible against dark overlay) */
+html.theme-christmas .xmas-torn-card-rim {
+  display: none;
+}
+
+html.dark.theme-christmas .xmas-torn-card-rim {
+  display: block;
+  position: absolute;
+  inset: -2px;
+  background: #f4efe6;
+  clip-path: var(--xmas-torn-card-clip);
+}
+
+/* Torn outer edge band: 9px white (Light) / 8px #0F0D0C (Dark) */
+html.theme-christmas .xmas-torn-card-edge {
+  position: absolute;
+  inset: 0;
+  background: var(--xmas-login-edge-bg);
+  clip-path: var(--xmas-torn-card-clip);
+}
+
+/* Inner card surface */
+html.theme-christmas .xmas-torn-card-fill {
+  position: absolute;
+  inset: 9px;
+  background: var(--xmas-login-card-bg);
+  clip-path: var(--xmas-torn-card-clip);
+}
+
+html.dark.theme-christmas .xmas-torn-card-fill {
+  inset: 8px;
+}
+
+/* Torn-paper button wrapper (thin edge + hard drop shadow) */
+html.theme-christmas .xmas-torn-btn-wrap {
+  position: relative;
+  isolation: isolate;
+  filter: drop-shadow(3px 4px 0 var(--xmas-login-shadow));
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+html.theme-christmas .xmas-torn-btn-wrap:hover:not([data-disabled='true']) {
+  transform: translate(-1px, -1px);
+  filter: drop-shadow(4px 5px 0 var(--xmas-login-shadow));
+}
+
+html.theme-christmas .xmas-torn-btn-wrap:active:not([data-disabled='true']) {
+  transform: translate(1px, 2px);
+  filter: drop-shadow(1px 2px 0 var(--xmas-login-shadow));
+}
+
+html.theme-christmas .xmas-torn-btn-rim {
+  position: absolute;
+  inset: -2px;
+  z-index: -2;
+  background: #1a1a1a;
+  clip-path: var(--xmas-torn-btn-clip);
+  pointer-events: none;
+}
+
+html.dark.theme-christmas .xmas-torn-btn-rim {
+  background: #f4efe6;
+}
+
+html.theme-christmas .xmas-torn-btn-edge {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #ffffff;
+  clip-path: var(--xmas-torn-btn-clip);
+  pointer-events: none;
+}
+
+html.theme-christmas .xmas-torn-btn-face {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  clip-path: var(--xmas-torn-btn-clip);
+}
+
+/* Torn-paper yellow alert box for not_member state */
+html.theme-christmas .xmas-torn-alert-wrap {
+  position: relative;
+  isolation: isolate;
+  filter: drop-shadow(3px 4px 0 var(--xmas-login-shadow));
+}
+
+html.theme-christmas .xmas-torn-alert-edge {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #ffffff;
+  clip-path: var(--xmas-torn-btn-clip);
+  pointer-events: none;
+}
+
+html.theme-christmas .xmas-torn-alert-fill {
+  position: relative;
+  margin: 4px;
+  background: var(--xmas-login-alert-yellow);
+  clip-path: var(--xmas-torn-btn-clip);
+}

@@ -250,6 +250,8 @@ const SafeServerIcon = React.memo(function SafeServerIcon({
 let isTrendingScoreRpcSupported: boolean | null = null;
 let isPersonalizedRecRpcSupported: boolean | null = null;
 
+const BEARCAFE_GUILD_ID = '1144251788493602848';
+
 // ─── Bump countdown (supports dynamic 3-day Kuma Boost / Premium vs 7-day Standard) ───
 function useBumpCountdown(bumpedAt: string | null, cooldownDays = 7) {
   const [timeLeft, setTimeLeft] = useState('');
@@ -1330,7 +1332,12 @@ const ServerCard = React.memo(function ServerCard({
             </button>
 
             {/* Desktop Context-aware time / stats display */}
-            {sortMode === 'new' ? (
+            {server.discord_id === BEARCAFE_GUILD_ID ? (
+              <span className="hidden sm:inline-flex text-amber-700 dark:text-amber-300 items-center gap-1 text-xs bg-amber-500/15 px-2 py-0.5 rounded-full font-medium truncate">
+                <Doodle name="crown-vip" className="w-[18px] h-[18px] text-amber-500 shrink-0" />
+                <span className="truncate">เซิร์ฟเวอร์หลัก</span>
+              </span>
+            ) : sortMode === 'new' ? (
               server.created_at ? (
                 <span className="hidden sm:inline-flex text-muted-foreground/85 items-center gap-1 text-xs bg-primary/10 px-2 py-0.5 rounded-full font-normal truncate">
                   <Doodle name="sparkles-magic" className="w-[18px] h-[18px] text-amber-500 shrink-0" />
@@ -2574,6 +2581,7 @@ export default function DiscordServersPage() {
     const scoredServers = servers
       .filter((s) => {
         if (s.invite_status === 'expired') return false;
+        if (s.discord_id === BEARCAFE_GUILD_ID) return true;
         if (!s.bumped_at) return false;
         return new Date(s.bumped_at).getTime() >= cutoffTime;
       })
@@ -2632,6 +2640,10 @@ export default function DiscordServersPage() {
         return matchSearch && matchCat && matchMine && matchSaved && matchLiveVoice;
       })
       .sort((a, b) => {
+        const aIsBearCafe = a.discord_id === BEARCAFE_GUILD_ID;
+        const bIsBearCafe = b.discord_id === BEARCAFE_GUILD_ID;
+        if (aIsBearCafe !== bIsBearCafe) return aIsBearCafe ? -1 : 1;
+
         // 1. In 'recommendation' mode: Partners & Featured float to top to showcase curated servers
         if (sortMode === 'recommendation') {
           if (a.is_partner !== b.is_partner) return a.is_partner ? -1 : 1;

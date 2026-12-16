@@ -14,6 +14,7 @@ interface SitemapCategory {
 interface SitemapServer {
   id: string;
   custom_slug: string | null;
+  server_profile?: { custom_slug?: string | null } | null;
   bumped_at: string | null;
   created_at: string | null;
 }
@@ -72,7 +73,7 @@ export default async function handler(req: Request): Promise<Response> {
       'discord_server_categories?select=id&order=sort_order.asc&limit=50',
     ),
     fetchSupabaseRest<SitemapServer>(
-      'discord_servers?select=id,custom_slug,bumped_at,created_at&status=eq.approved&order=bumped_at.desc&limit=1000',
+      'discord_servers?select=id,custom_slug,server_profile,bumped_at,created_at&status=eq.approved&order=bumped_at.desc&limit=1000',
     ),
   ]);
 
@@ -94,7 +95,9 @@ export default async function handler(req: Request): Promise<Response> {
   }));
 
   const serverEntries = servers.map((srv) => ({
-    loc: `${siteOrigin}/servers/${encodeURIComponent(srv.custom_slug || srv.id)}`,
+    loc: `${siteOrigin}/servers/${encodeURIComponent(
+      srv.custom_slug || srv.server_profile?.custom_slug || srv.id,
+    )}`,
     lastmod: toIsoDate(srv.bumped_at) || toIsoDate(srv.created_at),
     changefreq: 'weekly',
     priority: '0.7',
