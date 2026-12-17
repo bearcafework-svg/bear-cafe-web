@@ -46,6 +46,8 @@ import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
 import { ChristmasSnowfall } from '@/components/christmas/ChristmasSnowfall';
 import { useChristmasTheme } from '@/lib/seasonal-theme';
 import { CaffeLatteIcon } from '@/icon/outline';
+import { ServerCardSkeletonGrid, SpotlightSkeleton } from '@/components/bear-cafe/PageSkeletons';
+import { SkeletonBlock } from '@/components/bear-cafe/SkeletonBlock';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -2881,18 +2883,22 @@ export default function DiscordServersPage() {
             </motion.div>
           </div>
 
-          {/* Right: Server Spotlight Carousel */}
+          {/* Right: Server Spotlight Carousel (or Bone Skeleton while initial servers load) */}
           <div className="lg:col-span-7 min-w-0 [&>section]:mb-0">
-            <ServerSpotlight
-              servers={featuredServers}
-              onClickJoin={handleClickJoin}
-              carouselConfig={carouselConfig}
-              categories={categories}
-              onOpenKumaInvite={handleOpenKumaInvite}
-              onOpenReviews={handleOpenReviews}
-              onOpenDescription={setDescriptionTarget}
-              user={user}
-            />
+            {loading ? (
+              <SpotlightSkeleton />
+            ) : (
+              <ServerSpotlight
+                servers={featuredServers}
+                onClickJoin={handleClickJoin}
+                carouselConfig={carouselConfig}
+                categories={categories}
+                onOpenKumaInvite={handleOpenKumaInvite}
+                onOpenReviews={handleOpenReviews}
+                onOpenDescription={setDescriptionTarget}
+                user={user}
+              />
+            )}
           </div>
         </div>
 
@@ -3015,7 +3021,12 @@ export default function DiscordServersPage() {
                 </button>
 
                 {/* DB Categories */}
-                {categories.map((cat) => {
+                {loading && categories.length === 0 ? (
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <SkeletonBlock key={i} className="h-8 w-full rounded-xl" />
+                  ))
+                ) : (
+                  categories.map((cat) => {
                   const isSelected = selectedCategory === cat.id && !showSavedOnly;
                   const count = categoryCounts[cat.id] || 0;
                   return (
@@ -3039,7 +3050,8 @@ export default function DiscordServersPage() {
                       <span className="font-mono text-[11px] opacity-80 shrink-0">{count}</span>
                     </button>
                   );
-                })}
+                })
+                )}
               </div>
 
               {/* Owner Controls (My Servers + Guide) inside Desktop Sidebar */}
@@ -3379,7 +3391,12 @@ export default function DiscordServersPage() {
               </button>
 
               {/* Chips: Categories from DB */}
-              {categories.map((cat) => {
+              {loading && categories.length === 0 ? (
+                Array.from({ length: 4 }).map((_, i) => (
+                  <SkeletonBlock key={i} className="h-7 w-20 shrink-0 rounded-full" />
+                ))
+              ) : (
+                categories.map((cat) => {
                 const isSelected = selectedCategory === cat.id && !showSavedOnly;
                 return (
                   <button
@@ -3400,7 +3417,8 @@ export default function DiscordServersPage() {
                     <span>{cat.name}</span>
                   </button>
                 );
-              })}
+              })
+              )}
             </div>
 
             {canScrollCatRight && (
@@ -3456,10 +3474,7 @@ export default function DiscordServersPage() {
 
             {/* Server Grid */}
             {loading ? (
-              <div className="flex flex-col items-center justify-center py-20 gap-4">
-                <Doodle name="loading-spinner" className="w-10 h-10 animate-spin text-primary" />
-                <p className="text-muted-foreground animate-pulse text-sm">{t('home.filters.loadingServers')}</p>
-              </div>
+              <ServerCardSkeletonGrid count={6} />
             ) : filteredServers.length === 0 ? (
               showSavedOnly ? (
                 <div className="text-center py-12 sm:py-16 px-4 bg-[hsl(var(--cafe-paper-card))] rounded-3xl border-[1.5px] border-dashed border-[hsl(var(--cafe-ink-soft))] space-y-3">
