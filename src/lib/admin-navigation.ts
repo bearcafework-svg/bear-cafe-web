@@ -18,7 +18,6 @@ import {
   Gift,
   Target,
   Bot,
-  HeartHandshake,
   Crown,
   CheckCircle2,
 } from 'lucide-react';
@@ -207,12 +206,6 @@ export function getAdminNavTree(
               label: 'ภาพรวมระบบ',
               description: 'แดชบอร์ดสถิติและการทำงานรวม',
               icon: LayoutDashboard,
-            },
-            {
-              id: 'heal-jai',
-              label: 'จัดการโปรเจกต์ฮีลใจ',
-              description: 'บัตรพนักงาน บันทึก Log และสรุปรายได้',
-              icon: HeartHandshake,
             },
             {
               id: 'manage-staff',

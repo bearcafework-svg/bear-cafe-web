@@ -45,7 +45,6 @@ export const ADMIN_PAGES: AdminPageDef[] = [
 
   // ─── ระบบและการตั้งค่า ───
   { id: 'overview', label: 'ภาพรวมระบบ', group: 'system', groupLabel: 'ระบบและการตั้งค่า' },
-  { id: 'heal-jai', label: 'จัดการโปรเจกต์ฮีลใจ', group: 'system', groupLabel: 'ระบบและการตั้งค่า', ownerOnly: true },
   { id: 'manage-staff', label: 'ทีมงานและสิทธิ์', group: 'system', groupLabel: 'ระบบและการตั้งค่า', ownerOnly: true },
 ];
 

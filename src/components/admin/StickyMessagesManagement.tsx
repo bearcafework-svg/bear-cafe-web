@@ -91,13 +91,6 @@ const SUPPORTED_GUILDS: GuildInfo[] = [
     badgeColor: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25',
     iconEmoji: '🐻',
   },
-  {
-    id: '1536199707922141254',
-    name: 'ห้องฮีลใจ (HealJai)',
-    badge: 'ฮีลใจ & บริการ',
-    badgeColor: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25',
-    iconEmoji: '🌿',
-  },
 ];
 
 const AI_PROMPT_TEXT = `คุณเป็น AI ผู้เชี่ยวชาญด้าน Discord API และโครงสร้าง Discord Components v2 
@@ -138,7 +131,6 @@ export function StickyMessagesManagement() {
   const [stickyList, setStickyList] = useState<StickyChannel[]>([]);
   const [channelsByGuild, setChannelsByGuild] = useState<Record<string, DiscordChannel[]>>({
     '1144251788493602848': [],
-    '1536199707922141254': [],
   });
   const [loading, setLoading] = useState(true);
   const [loadingChannels, setLoadingChannels] = useState<Record<string, boolean>>({});
@@ -272,7 +264,7 @@ export function StickyMessagesManagement() {
           if (itemGuildId !== selectedTab) return false;
         } else {
           // If not synced yet, keep in 'all' or show under fallback
-          if (selectedTab !== '1144251788493602848' && selectedTab !== '1536199707922141254') {
+          if (selectedTab !== '1144251788493602848') {
             return false;
           }
         }
@@ -296,7 +288,6 @@ export function StickyMessagesManagement() {
     const counts: Record<string, number> = {
       all: stickyList.length,
       '1144251788493602848': 0,
-      '1536199707922141254': 0,
     };
 
     stickyList.forEach((item) => {
@@ -531,7 +522,7 @@ export function StickyMessagesManagement() {
           }
         />
         <p className="text-xs text-[var(--admin-text-muted)] mt-2">
-          ระบบปักหมุดข้อความแผงควบคุม (Component v2) อัตโนมัติท้ายช่องแชท รองรับทั้งเซิร์ฟเวอร์ Bear Cafe (1144251788493602848) และ HealJai (1536199707922141254)
+          ระบบปักหมุดข้อความแผงควบคุม (Component v2) อัตโนมัติท้ายช่องแชทสำหรับเซิร์ฟเวอร์ Bear Cafe (1144251788493602848)
         </p>
       </div>
 
@@ -547,17 +538,6 @@ export function StickyMessagesManagement() {
               <span>Bear Cafe (เซิร์ฟเวอร์หลัก)</span>
               <Badge variant="secondary" className="text-xs px-1.5 py-0 h-5 font-semibold bg-[var(--admin-status-warning-bg)] text-[var(--admin-status-warning-text)]">
                 {countsByGuild['1144251788493602848'] ?? 0}
-              </Badge>
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="1536199707922141254"
-              className="gap-2 h-8 px-3.5 rounded-[var(--admin-radius-control)] text-xs font-semibold data-[state=active]:bg-[var(--admin-status-danger-text)] data-[state=active]:text-white transition-all cursor-pointer"
-            >
-              <span>🌿</span>
-              <span>ห้องฮีลใจ (HealJai)</span>
-              <Badge variant="secondary" className="text-xs px-1.5 py-0 h-5 font-semibold bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger-text)]">
-                {countsByGuild['1536199707922141254'] ?? 0}
               </Badge>
             </TabsTrigger>
 

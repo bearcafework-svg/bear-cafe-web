@@ -43,7 +43,7 @@ import {
   Eye, CheckCircle, XCircle, Clock, Palette, Image as ImageIcon, Ticket, Heart, Home,
   ClipboardList, AlertTriangle, ChevronRight, ChevronDown, Settings, LayoutDashboard, RefreshCw, ShoppingCart,
   Key, ArrowLeftRight, ShieldBan, Coffee, Send, CalendarCheck, Layers, Pin, Wrench, Menu,
-  Copy, Target, Sparkles, Trash2, HeartHandshake, Bot, Gift,
+  Copy, Target, Sparkles, Trash2, Bot, Gift,
   MessageSquareHeart,
 } from 'lucide-react';
 import { SearchBar } from '@/components/admin/SearchBar';
@@ -77,7 +77,6 @@ import { HealingBatchFloatingWidget } from '@/components/admin/HealingBatchFloat
 import { ContractsManagement } from '@/components/admin/ContractsManagement';
 import { StaffNoteModal } from '@/components/admin/StaffNoteModal';
 import { StickyMessagesManagement } from '@/components/admin/StickyMessagesManagement';
-import { HealJaiManagement } from '@/components/admin/HealJaiManagement';
 import { DiscordRolesHub } from '@/components/admin/DiscordRolesHub';
 import { StaffAndPermissionsHub } from '@/components/admin/StaffAndPermissionsHub';
 import { RoleMigrationManagement } from '@/components/admin/RoleMigrationManagement';
@@ -152,7 +151,6 @@ const ICON_MAP: Record<string, React.ElementType> = {
   'daily-quests': Target,
   'gift': Gift,
   'gift-claims': CheckCircle,
-  'heal-jai': HeartHandshake,
   'kuma-tenants': Bot,
 };
 
@@ -369,7 +367,6 @@ function AdminPageContent() {
         case 'gift': return canAccessPage('gift') ? <CoinGachaManagement /> : null;
         case 'gift-claims': return canAccessPage('gift-claims') ? <GiftClaimsManagement /> : null;
         case 'ai-assistant': return canAccessPage('ai-assistant') ? <AIAssistantManagement /> : null;
-        case 'heal-jai': return canAccessPage('heal-jai') ? <HealJaiManagement currentUser={user} isOwner={isOwner} /> : null;
         case 'kuma-tenants': return canAccessPage('kuma-tenants') ? <KumaTenantsManagement /> : null;
 
         default: return null;
