@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CheckCircle2, AlertCircle, UserX, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { LoadingPage } from "@/components/bear-cafe/LoadingBear";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BearLogo } from "@/components/bear-cafe/BearLogo";
+import { Doodle } from "@/components/ui/Doodle";
 
 const DISCORD_INVITE_LINK =
   import.meta.env.VITE_DISCORD_INVITE_LINK || "https://discord.gg/bearcafe";
@@ -283,19 +284,22 @@ export default function AuthCallbackPage() {
 
   if (status === "success") {
     return (
-      <div className="min-h-screen bg-background bg-pattern-dots flex items-center justify-center p-4">
-        <Card className="w-full max-w-md shadow-cream animate-fade-in">
-          <CardHeader className="text-center pb-2">
-            <div className="mx-auto mb-4">
-              <div className="w-20 h-20 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
-                <CheckCircle2 className="w-10 h-10 text-emerald-600 dark:text-emerald-400" />
-              </div>
+      <div className="min-h-screen cafe-paper-bg flex items-center justify-center p-4">
+        <Card className="w-full max-w-md rounded-3xl cafe-doodle-card animate-fade-in">
+          <CardHeader className="text-center pb-2 pt-7">
+            <div className="mx-auto mb-3 w-16 h-16 rounded-2xl cafe-note-surface flex items-center justify-center">
+              <Doodle name="status-success-circle" className="w-10 h-10 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <CardTitle className="font-display text-xl text-foreground">ยืนยันตัวตนสำเร็จ</CardTitle>
+            <CardTitle className="font-display text-xl sm:text-2xl font-bold text-foreground">
+              ยืนยันตัวตนสำเร็จ
+            </CardTitle>
           </CardHeader>
-          <CardContent className="text-center space-y-4">
-            <p className="text-muted-foreground">กำลังพาไปต่อ...</p>
-            <Button onClick={() => navigate("/", { replace: true })} className="w-full">
+          <CardContent className="text-center space-y-4 pb-7">
+            <p className="text-sm text-muted-foreground">กำลังพาไปต่อ...</p>
+            <Button
+              onClick={() => navigate("/", { replace: true })}
+              className="w-full h-11 rounded-full cafe-sticker-btn bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+            >
               ไปต่อ
             </Button>
           </CardContent>
@@ -305,35 +309,35 @@ export default function AuthCallbackPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background bg-pattern-dots flex items-center justify-center p-4">
-      <Card className="w-full max-w-md shadow-cream animate-fade-in">
-        <CardHeader className="text-center pb-2">
-          <div className="mx-auto mb-4">
+    <div className="min-h-screen cafe-paper-bg flex items-center justify-center p-4">
+      <Card className="w-full max-w-md rounded-3xl cafe-doodle-card animate-fade-in">
+        <CardHeader className="text-center pb-2 pt-7">
+          <div className="mx-auto mb-3">
             {errorType === "not_member" ? (
-              <div className="w-20 h-20 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
-                <UserX className="w-10 h-10 text-amber-600 dark:text-amber-400" />
+              <div className="w-16 h-16 rounded-2xl cafe-note-surface flex items-center justify-center mx-auto">
+                <Doodle name="warning-triangle" className="w-10 h-10 text-amber-600 dark:text-amber-400" />
               </div>
             ) : errorType === "banned_admin" || errorType === "banned_role" ? (
-              <div className="w-20 h-20 rounded-full bg-destructive/10 flex items-center justify-center">
-                <AlertCircle className="w-10 h-10 text-destructive" />
+              <div className="w-16 h-16 rounded-2xl bg-destructive/10 border-[1.5px] border-destructive/30 flex items-center justify-center mx-auto">
+                <Doodle name="status-error-circle" className="w-10 h-10 text-destructive" />
               </div>
             ) : (
-              <BearLogo size="lg" />
+              <BearLogo size="lg" noFloat />
             )}
           </div>
-          <CardTitle className="font-display text-xl text-foreground">{errorUI?.title}</CardTitle>
+          <CardTitle className="font-display text-xl font-bold text-foreground">{errorUI?.title}</CardTitle>
         </CardHeader>
-        <CardContent className="text-center space-y-4">
-          <p className="text-muted-foreground">{errorUI?.desc}</p>
-          {debugId ? <p className="text-xs text-muted-foreground">debugId: {debugId}</p> : null}
-          <div className="space-y-3">
+        <CardContent className="text-center space-y-4 pb-7">
+          <p className="text-sm text-muted-foreground leading-relaxed">{errorUI?.desc}</p>
+          {debugId ? <p className="text-xs font-mono text-muted-foreground">debugId: {debugId}</p> : null}
+          <div className="space-y-2.5 pt-1">
             {errorUI?.actions.map((action) => {
               if (action.type === "link" && action.href) {
                 return (
                   <Button
                     key={action.label}
                     asChild
-                    className="w-full h-12 text-base font-semibold bg-[#5865F2] hover:bg-[#4752C4] text-white"
+                    className="w-full h-11 rounded-full cafe-sticker-btn text-sm font-semibold bg-[#5865F2] hover:bg-[#4752C4] text-white"
                   >
                     <a href={action.href} target="_blank" rel="noopener noreferrer">
                       {action.label} <ExternalLink className="w-4 h-4 ml-2" />
@@ -347,14 +351,19 @@ export default function AuthCallbackPage() {
                     key={action.label}
                     variant="outline"
                     onClick={() => navigate(action.to!, { replace: true })}
-                    className="w-full"
+                    className="w-full h-10 rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))]"
                   >
                     {action.label}
                   </Button>
                 );
               }
-      return (
-                <Button key={action.label} variant="outline" onClick={goToLogin} className="w-full">
+              return (
+                <Button
+                  key={action.label}
+                  variant="outline"
+                  onClick={goToLogin}
+                  className="w-full h-10 rounded-full cafe-sticker-btn bg-[hsl(var(--cafe-paper-card))] hover:bg-[hsl(var(--cafe-kraft))]"
+                >
                   {action.label}
                 </Button>
               );
