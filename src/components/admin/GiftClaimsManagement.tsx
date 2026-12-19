@@ -10,7 +10,6 @@ import {
   AdminToolbar,
   AdminSearch,
   AdminFilterBar,
-  AdminDataTable,
   AdminTable,
   AdminTableHeader,
   AdminTableBody,
@@ -37,7 +36,13 @@ import {
   Sparkles,
   Flame,
   User,
-  ShieldCheck
+  ShieldCheck,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  AlertTriangle,
+  XCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -84,6 +89,27 @@ const TIER_BADGES: Record<'god' | 'epic' | 'rare' | 'common', { label: string; i
   }
 };
 
+type ExpiryFilterTab = 'all' | 'claimable' | 'expiring_soon' | 'expired';
+
+function getExpiryStatus(expiresAt: string | null, nowMs: number): {
+  category: Exclude<ExpiryFilterTab, 'all'>;
+  daysLeft: number | null;
+  isExpired: boolean;
+} {
+  if (!expiresAt) {
+    return { category: 'claimable', daysLeft: null, isExpired: false };
+  }
+  const diffMs = new Date(expiresAt).getTime() - nowMs;
+  if (diffMs <= 0) {
+    return { category: 'expired', daysLeft: 0, isExpired: true };
+  }
+  const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  if (daysLeft <= 7) {
+    return { category: 'expiring_soon', daysLeft, isExpired: false };
+  }
+  return { category: 'claimable', daysLeft, isExpired: false };
+}
+
 export function GiftClaimsManagement() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -93,6 +119,9 @@ export function GiftClaimsManagement() {
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'pending' | 'claimed' | 'all'>('pending');
+  const [expiryTab, setExpiryTab] = useState<ExpiryFilterTab>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [confirmingRoll, setConfirmingRoll] = useState<CoinRoll | null>(null);
   const [isClaiming, setIsClaiming] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -137,7 +166,7 @@ export function GiftClaimsManagement() {
         query = query.eq('is_claimed', true);
       }
 
-      const { data, error } = await query.limit(200);
+      const { data, error } = await query.limit(1000);
       if (error) throw error;
       const fetchedRolls = (data as unknown as CoinRoll[]) || [];
       setRolls(fetchedRolls);
@@ -248,21 +277,79 @@ export function GiftClaimsManagement() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // ── Filtered Rolls ─────────────────────────────────────────────────────────
-  const filteredRolls = useMemo(() => {
+  // ── Filtered Rolls & Expiry Counts ─────────────────────────────────────────
+  const searchedRolls = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return rolls.filter((r) => {
-      const matchesSearch =
-        !search ||
-        r.discord_id.includes(search) ||
-        r.reward_name.toLowerCase().includes(search.toLowerCase());
-      return matchesSearch;
+      if (!q) return true;
+      return (
+        r.discord_id.includes(q) ||
+        r.reward_name.toLowerCase().includes(q)
+      );
     });
   }, [rolls, search]);
 
-  const hasGiftFilters = Boolean(search.trim() || filter !== 'pending');
+  const expiryCounts = useMemo(() => {
+    const nowMs = Date.now();
+    let claimable = 0;
+    let expiringSoon = 0;
+    let expired = 0;
+    for (const r of searchedRolls) {
+      const { category } = getExpiryStatus(r.expires_at, nowMs);
+      if (category === 'claimable') claimable++;
+      else if (category === 'expiring_soon') expiringSoon++;
+      else expired++;
+    }
+    return {
+      all: searchedRolls.length,
+      claimable,
+      expiring_soon: expiringSoon,
+      expired,
+    };
+  }, [searchedRolls]);
+
+  const filteredRolls = useMemo(() => {
+    if (expiryTab === 'all') return searchedRolls;
+    const nowMs = Date.now();
+    return searchedRolls.filter(
+      (r) => getExpiryStatus(r.expires_at, nowMs).category === expiryTab
+    );
+  }, [searchedRolls, expiryTab]);
+
+  // Reset to page 1 when filters or pageSize change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, filter, expiryTab, pageSize]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRolls.length / pageSize));
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const paginatedRolls = useMemo(() => {
+    const start = (safeCurrentPage - 1) * pageSize;
+    return filteredRolls.slice(start, start + pageSize);
+  }, [filteredRolls, safeCurrentPage, pageSize]);
+
+  const pageTokens = useMemo(() => {
+    return Array.from({ length: totalPages }, (_, i) => i + 1)
+      .filter((p) => {
+        if (totalPages <= 5) return true;
+        if (p === 1 || p === totalPages) return true;
+        return Math.abs(p - safeCurrentPage) <= 1;
+      })
+      .reduce<(number | 'ellipsis')[]>((acc, p, i, arr) => {
+        if (i > 0 && p - arr[i - 1] > 1) {
+          acc.push('ellipsis');
+        }
+        acc.push(p);
+        return acc;
+      }, []);
+  }, [totalPages, safeCurrentPage]);
+
+  const hasGiftFilters = Boolean(search.trim() || filter !== 'pending' || expiryTab !== 'all');
   const resetGiftFilters = () => {
     setSearch('');
     setFilter('pending');
+    setExpiryTab('all');
+    setCurrentPage(1);
   };
 
   return (
@@ -368,6 +455,85 @@ export function GiftClaimsManagement() {
                 </Select>
               </div>
             </div>
+
+            {/* ── แท็บคัดกรองวันหมดอายุ ─────────────────────────────────────── */}
+            <div className="flex flex-wrap items-center gap-2 pt-3 mt-3 border-t border-[var(--admin-border-subtle)]">
+              <button
+                type="button"
+                onClick={() => setExpiryTab('all')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--admin-radius-control)] text-xs font-semibold border transition-all',
+                  expiryTab === 'all'
+                    ? 'bg-[var(--admin-text-heading)] text-[var(--admin-surface-card)] border-transparent shadow-xs'
+                    : 'bg-[var(--admin-surface-card)] text-[var(--admin-text-body)] border-[var(--admin-border-default)] hover:bg-[var(--admin-surface-subtle)]'
+                )}
+              >
+                <span>ทั้งหมด</span>
+                <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-black/10 dark:bg-white/15">
+                  {expiryCounts.all}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setExpiryTab('claimable')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--admin-radius-control)] text-xs font-semibold border transition-all',
+                  expiryTab === 'claimable'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
+                )}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>ยังรับได้</span>
+                <span className={cn(
+                  'px-1.5 py-0.5 rounded-full text-[11px]',
+                  expiryTab === 'claimable' ? 'bg-white/20 text-white' : 'bg-emerald-500/15'
+                )}>
+                  {expiryCounts.claimable}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setExpiryTab('expiring_soon')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--admin-radius-control)] text-xs font-semibold border transition-all',
+                  expiryTab === 'expiring_soon'
+                    ? 'bg-orange-500 text-white border-orange-500 shadow-xs'
+                    : 'bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20'
+                )}
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <span>{'เหลือ <7 วัน'}</span>
+                <span className={cn(
+                  'px-1.5 py-0.5 rounded-full text-[11px]',
+                  expiryTab === 'expiring_soon' ? 'bg-white/20 text-white' : 'bg-orange-500/15'
+                )}>
+                  {expiryCounts.expiring_soon}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setExpiryTab('expired')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--admin-radius-control)] text-xs font-semibold border transition-all',
+                  expiryTab === 'expired'
+                    ? 'bg-red-600 text-white border-red-600 shadow-xs'
+                    : 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/30 hover:bg-red-500/20'
+                )}
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                <span>หมดอายุ</span>
+                <span className={cn(
+                  'px-1.5 py-0.5 rounded-full text-[11px]',
+                  expiryTab === 'expired' ? 'bg-white/20 text-white' : 'bg-red-500/15'
+                )}>
+                  {expiryCounts.expired}
+                </span>
+              </button>
+            </div>
           </AdminFilterBar>
 
           {isLoading ? (
@@ -391,160 +557,304 @@ export function GiftClaimsManagement() {
               }
             />
           ) : (
-            <AdminDataTable>
-              <AdminTable>
-                <AdminTableHeader>
-                  <AdminTableRow>
-                    <AdminTableHead className="w-[180px]">ผู้รับรางวัล (DiscordID)</AdminTableHead>
-                    <AdminTableHead className="w-[220px]">ของรางวัลที่ได้รับ</AdminTableHead>
-                    <AdminTableHead className="w-[140px]">วันเวลาที่สุ่มได้</AdminTableHead>
-                    <AdminTableHead className="w-[150px]">เวลาคงเหลือ / หมดเขต</AdminTableHead>
-                    <AdminTableHead className="w-[140px] text-center">สถานะการรับ</AdminTableHead>
-                    <AdminTableHead className="w-[200px]">วันเวลารับ & ผู้ดำเนินการ</AdminTableHead>
-                    <AdminTableHead className="w-[120px] text-right">ดำเนินการ</AdminTableHead>
-                  </AdminTableRow>
-                </AdminTableHeader>
-                <AdminTableBody>
-                  {filteredRolls.map((roll) => {
-                    const tierBadge = TIER_BADGES[roll.tier] || TIER_BADGES.common;
-                    const createdDate = new Date(roll.created_at);
-                    const expiresDate = roll.expires_at ? new Date(roll.expires_at) : null;
-                    const diffMs = expiresDate ? expiresDate.getTime() - Date.now() : null;
-                    const isExpired = diffMs !== null && diffMs <= 0;
-                    const daysLeft = diffMs !== null && diffMs > 0 ? Math.ceil(diffMs / (1000 * 60 * 60 * 24)) : 0;
-                    const adminProfile = roll.claimed_by_admin_id ? adminProfiles[roll.claimed_by_admin_id] : null;
-                    const tierVariant =
-                      roll.tier === 'god' ? 'warning' :
-                      roll.tier === 'common' ? 'success' : 'info';
-
-                    return (
-                      <AdminTableRow
-                        key={roll.id}
-                        className={cn(!roll.is_claimed && roll.reward_type === 'manual' && 'bg-[var(--admin-status-warning-bg)]/40')}
-                      >
-                        {/* 1. Discord ID with Copy */}
-                        <AdminTableCell>
-                          <div className="flex items-center gap-1.5 font-mono text-xs">
-                            <span className="font-semibold text-[var(--admin-text-heading)]">{roll.discord_id}</span>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]"
-                              onClick={() => copyDiscordId(roll.discord_id)}
-                              title="คัดลอก Discord ID"
-                            >
-                              {copiedId === roll.discord_id ? (
-                                <Check className="h-3.5 w-3.5 text-[var(--admin-status-success)]" />
-                              ) : (
-                                <Copy className="h-3.5 w-3.5" />
-                              )}
-                            </Button>
-                          </div>
-                        </AdminTableCell>
-
-                        {/* 2. ของรางวัล + Tier */}
-                        <AdminTableCell>
-                          <div className="space-y-1">
-                            <div className="font-medium text-sm flex items-center gap-1.5 flex-wrap">
-                              <AdminStatusBadge variant={tierVariant} size="sm">
-                                {tierBadge.icon}
-                                {roll.tier.toUpperCase()}
-                              </AdminStatusBadge>
-                              <span className="text-[var(--admin-text-heading)]">{roll.reward_name}</span>
-                            </div>
-                            <div className="text-xs text-[var(--admin-status-warning)] font-medium">
-                              🎁 ติดต่อรับกับทีมงาน
-                            </div>
-                          </div>
-                        </AdminTableCell>
-
-                        {/* 3. วันเวลาที่สุ่มได้ */}
-                        <AdminTableCell className="text-xs text-[var(--admin-text-muted)]">
-                          <div>{createdDate.toLocaleDateString('th-TH')}</div>
-                          <div className="text-xs">{createdDate.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.</div>
-                        </AdminTableCell>
-
-                        {/* 4. เวลาคงเหลือ / หมดเขต */}
-                        <AdminTableCell className="text-xs">
-                          {expiresDate ? (
-                            <div className={cn(isExpired && !roll.is_claimed ? 'text-[var(--admin-status-danger)] font-medium' : 'text-[var(--admin-text-muted)]')}>
-                              <div>{expiresDate.toLocaleDateString('th-TH')}</div>
-                              {isExpired ? (
-                                <span className={cn('text-xs', !roll.is_claimed && 'font-bold')}>
-                                  {!roll.is_claimed ? '⚠️ หมดอายุแล้ว' : 'หมดอายุแล้ว'}
-                                </span>
-                              ) : (
-                                <span className={cn('text-xs', !roll.is_claimed && daysLeft <= 3 && 'text-[var(--admin-status-warning)] font-semibold')}>
-                                  เหลือ {daysLeft} วัน
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-[var(--admin-text-muted)]">-</span>
-                          )}
-                        </AdminTableCell>
-
-                        {/* 5. สถานะการรับ */}
-                        <AdminTableCell className="text-center">
-                          {roll.is_claimed ? (
-                            <AdminStatusBadge variant="resolved" size="sm">
-                              รับแล้ว
-                            </AdminStatusBadge>
-                          ) : (
-                            <AdminStatusBadge variant="pending" size="sm">
-                              รอรับ
-                            </AdminStatusBadge>
-                          )}
-                        </AdminTableCell>
-
-                        {/* 6. วันเวลารับ & ผู้ดำเนินการ */}
-                        <AdminTableCell>
-                          {roll.is_claimed && roll.claimed_at ? (
-                            <div className="flex items-center gap-2">
-                              <Avatar className="h-7 w-7 border border-[var(--admin-border-default)]">
-                                <AvatarImage src={adminProfile?.avatar_url || ''} />
-                                <AvatarFallback className="text-xs bg-[var(--admin-surface-subtle)]">
-                                  <User className="h-3.5 w-3.5" />
-                                </AvatarFallback>
-                              </Avatar>
-                              <div className="text-xs">
-                                <p className="font-medium truncate max-w-[120px] text-[var(--admin-text-heading)]">
-                                  {adminProfile?.nickname || adminProfile?.discord_username || adminProfile?.username || roll.claimed_by_admin_id || 'Admin'}
-                                </p>
-                                <p className="text-xs text-[var(--admin-text-muted)]">
-                                  {new Date(roll.claimed_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}{' '}
-                                  {new Date(roll.claimed_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.
-                                </p>
-                              </div>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-[var(--admin-text-muted)]">-</span>
-                          )}
-                        </AdminTableCell>
-
-                        {/* 7. ปุ่มยืนยันการรับ */}
-                        <AdminTableCell className="text-right">
-                          {!roll.is_claimed ? (
-                            <Button
-                              size="sm"
-                              className="h-8 text-xs gap-1.5 rounded-[var(--admin-radius-control)] bg-[var(--admin-status-success)] hover:opacity-90 text-white shadow-sm"
-                              onClick={() => setConfirmingRoll(roll)}
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              ยืนยันแจกแล้ว
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-[var(--admin-status-success)] font-medium inline-flex items-center gap-1">
-                              <CheckCircle2 className="h-3.5 w-3.5" /> ส่งมอบแล้ว
-                            </span>
-                          )}
-                        </AdminTableCell>
+            <div className="space-y-3">
+              <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] overflow-hidden">
+                <div className="max-h-[540px] overflow-auto">
+                  <AdminTable className="min-w-[960px]">
+                    <AdminTableHeader className="sticky top-0 z-10 bg-[var(--admin-surface-subtle)] shadow-[0_1px_0_var(--admin-border-default)]">
+                      <AdminTableRow>
+                        <AdminTableHead className="w-[180px]">ผู้รับรางวัล (DiscordID)</AdminTableHead>
+                        <AdminTableHead className="w-[220px]">ของรางวัลที่ได้รับ</AdminTableHead>
+                        <AdminTableHead className="w-[140px]">วันเวลาที่สุ่มได้</AdminTableHead>
+                        <AdminTableHead className="w-[150px]">เวลาคงเหลือ / หมดเขต</AdminTableHead>
+                        <AdminTableHead className="w-[140px] text-center">สถานะการรับ</AdminTableHead>
+                        <AdminTableHead className="w-[200px]">วันเวลารับ & ผู้ดำเนินการ</AdminTableHead>
+                        <AdminTableHead className="w-[120px] text-right">ดำเนินการ</AdminTableHead>
                       </AdminTableRow>
-                    );
-                  })}
-                </AdminTableBody>
-              </AdminTable>
-            </AdminDataTable>
+                    </AdminTableHeader>
+                    <AdminTableBody>
+                      {paginatedRolls.map((roll) => {
+                        const tierBadge = TIER_BADGES[roll.tier] || TIER_BADGES.common;
+                        const createdDate = new Date(roll.created_at);
+                        const expiresDate = roll.expires_at ? new Date(roll.expires_at) : null;
+                        const { category: expiryCategory, daysLeft, isExpired } = getExpiryStatus(
+                          roll.expires_at,
+                          Date.now()
+                        );
+                        const adminProfile = roll.claimed_by_admin_id ? adminProfiles[roll.claimed_by_admin_id] : null;
+                        const tierVariant =
+                          roll.tier === 'god' ? 'warning' :
+                          roll.tier === 'common' ? 'success' : 'info';
+
+                        return (
+                          <AdminTableRow
+                            key={roll.id}
+                            className={cn(!roll.is_claimed && roll.reward_type === 'manual' && 'bg-[var(--admin-status-warning-bg)]/40')}
+                          >
+                            {/* 1. Discord ID with Copy */}
+                            <AdminTableCell>
+                              <div className="flex items-center gap-1.5 font-mono text-xs">
+                                <span className="font-semibold text-[var(--admin-text-heading)]">{roll.discord_id}</span>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]"
+                                  onClick={() => copyDiscordId(roll.discord_id)}
+                                  title="คัดลอก Discord ID"
+                                >
+                                  {copiedId === roll.discord_id ? (
+                                    <Check className="h-3.5 w-3.5 text-[var(--admin-status-success)]" />
+                                  ) : (
+                                    <Copy className="h-3.5 w-3.5" />
+                                  )}
+                                </Button>
+                              </div>
+                            </AdminTableCell>
+
+                            {/* 2. ของรางวัล + Tier */}
+                            <AdminTableCell>
+                              <div className="space-y-1">
+                                <div className="font-medium text-sm flex items-center gap-1.5 flex-wrap">
+                                  <AdminStatusBadge variant={tierVariant} size="sm">
+                                    {tierBadge.icon}
+                                    {roll.tier.toUpperCase()}
+                                  </AdminStatusBadge>
+                                  <span className="text-[var(--admin-text-heading)]">{roll.reward_name}</span>
+                                </div>
+                                <div className="text-xs text-[var(--admin-status-warning)] font-medium">
+                                  🎁 ติดต่อรับกับทีมงาน
+                                </div>
+                              </div>
+                            </AdminTableCell>
+
+                            {/* 3. วันเวลาที่สุ่มได้ */}
+                            <AdminTableCell className="text-xs text-[var(--admin-text-muted)]">
+                              <div>{createdDate.toLocaleDateString('th-TH')}</div>
+                              <div className="text-xs">{createdDate.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.</div>
+                            </AdminTableCell>
+
+                            {/* 4. เวลาคงเหลือ / หมดเขต */}
+                            <AdminTableCell className="text-xs">
+                              {expiresDate ? (
+                                <div
+                                  className={cn(
+                                    expiryCategory === 'expired'
+                                      ? 'text-red-600 dark:text-red-400 font-medium'
+                                      : expiryCategory === 'expiring_soon'
+                                        ? 'text-orange-600 dark:text-orange-400 font-medium'
+                                        : 'text-emerald-600 dark:text-emerald-400 font-medium'
+                                  )}
+                                >
+                                  <div>{expiresDate.toLocaleDateString('th-TH')}</div>
+                                  {isExpired ? (
+                                    <span className={cn('text-xs', !roll.is_claimed && 'font-bold')}>
+                                      {!roll.is_claimed ? '⚠️ หมดอายุแล้ว' : 'หมดอายุแล้ว'}
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs font-semibold">
+                                      เหลือ {daysLeft} วัน
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                                  ไม่มีวันหมดอายุ
+                                </span>
+                              )}
+                            </AdminTableCell>
+
+                            {/* 5. สถานะการรับ */}
+                            <AdminTableCell className="text-center">
+                              {roll.is_claimed ? (
+                                <AdminStatusBadge variant="resolved" size="sm">
+                                  รับแล้ว
+                                </AdminStatusBadge>
+                              ) : (
+                                <AdminStatusBadge variant="pending" size="sm">
+                                  รอรับ
+                                </AdminStatusBadge>
+                              )}
+                            </AdminTableCell>
+
+                            {/* 6. วันเวลารับ & ผู้ดำเนินการ */}
+                            <AdminTableCell>
+                              {roll.is_claimed && roll.claimed_at ? (
+                                <div className="flex items-center gap-2">
+                                  <Avatar className="h-7 w-7 border border-[var(--admin-border-default)]">
+                                    <AvatarImage src={adminProfile?.avatar_url || ''} />
+                                    <AvatarFallback className="text-xs bg-[var(--admin-surface-subtle)]">
+                                      <User className="h-3.5 w-3.5" />
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  <div className="text-xs">
+                                    <p className="font-medium truncate max-w-[120px] text-[var(--admin-text-heading)]">
+                                      {adminProfile?.nickname || adminProfile?.discord_username || adminProfile?.username || roll.claimed_by_admin_id || 'Admin'}
+                                    </p>
+                                    <p className="text-xs text-[var(--admin-text-muted)]">
+                                      {new Date(roll.claimed_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}{' '}
+                                      {new Date(roll.claimed_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.
+                                    </p>
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-[var(--admin-text-muted)]">-</span>
+                              )}
+                            </AdminTableCell>
+
+                            {/* 7. ปุ่มยืนยันการรับ */}
+                            <AdminTableCell className="text-right">
+                              {!roll.is_claimed ? (
+                                <Button
+                                  size="sm"
+                                  disabled={isExpired}
+                                  title={isExpired ? 'ของรางวัลหมดอายุแล้ว ไม่สามารถยืนยันแจกได้' : 'ยืนยันการส่งมอบของรางวัล'}
+                                  className={cn(
+                                    'h-8 text-xs gap-1.5 rounded-[var(--admin-radius-control)] shadow-sm',
+                                    isExpired
+                                      ? 'bg-[var(--admin-surface-subtle)] text-[var(--admin-text-muted)] border border-[var(--admin-border-default)] cursor-not-allowed opacity-60'
+                                      : 'bg-[var(--admin-status-success)] hover:opacity-90 text-white'
+                                  )}
+                                  onClick={() => !isExpired && setConfirmingRoll(roll)}
+                                >
+                                  {isExpired ? (
+                                    <>
+                                      <XCircle className="h-3.5 w-3.5" />
+                                      หมดอายุแล้ว
+                                    </>
+                                  ) : (
+                                    <>
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      ยืนยันแจกแล้ว
+                                    </>
+                                  )}
+                                </Button>
+                              ) : (
+                                <span className="text-xs text-[var(--admin-status-success)] font-medium inline-flex items-center gap-1">
+                                  <CheckCircle2 className="h-3.5 w-3.5" /> ส่งมอบแล้ว
+                                </span>
+                              )}
+                            </AdminTableCell>
+                          </AdminTableRow>
+                        );
+                      })}
+                    </AdminTableBody>
+                  </AdminTable>
+                </div>
+              </div>
+
+              {/* ── Pagination Bar (หน้าแรก / ก่อนหน้า / เลขหน้า / ถัดไป / หน้าสุดท้าย) ── */}
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+                <div className="flex items-center gap-3 text-xs text-[var(--admin-text-muted)] flex-wrap justify-center sm:justify-start">
+                  <span>
+                    แสดง{' '}
+                    <span className="font-semibold text-[var(--admin-text-body)]">
+                      {((safeCurrentPage - 1) * pageSize + 1).toLocaleString('th-TH')}–
+                      {Math.min(safeCurrentPage * pageSize, filteredRolls.length).toLocaleString('th-TH')}
+                    </span>{' '}
+                    จาก{' '}
+                    <span className="font-semibold text-[var(--admin-text-body)]">
+                      {filteredRolls.length.toLocaleString('th-TH')}
+                    </span>{' '}
+                    รายการ (หน้า {safeCurrentPage} / {totalPages})
+                  </span>
+
+                  <Select
+                    value={String(pageSize)}
+                    onValueChange={(v) => setPageSize(Number(v))}
+                  >
+                    <SelectTrigger className="h-8 w-[116px] rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-[var(--admin-radius-card)]">
+                      <SelectItem value="10">10 / หน้า</SelectItem>
+                      <SelectItem value="20">20 / หน้า</SelectItem>
+                      <SelectItem value="50">50 / หน้า</SelectItem>
+                      <SelectItem value="100">100 / หน้า</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex items-center gap-1 flex-wrap justify-center">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(1)}
+                    disabled={safeCurrentPage <= 1}
+                    title="หน้าแรก"
+                    className="h-8 px-2.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-xs font-medium gap-1"
+                  >
+                    <ChevronsLeft className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline">หน้าแรก</span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(Math.max(1, safeCurrentPage - 1))}
+                    disabled={safeCurrentPage <= 1}
+                    title="ก่อนหน้า"
+                    className="h-8 px-2.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-xs font-medium gap-1"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">ก่อนหน้า</span>
+                  </Button>
+
+                  {pageTokens.map((token, idx) =>
+                    token === 'ellipsis' ? (
+                      <span
+                        key={`ellipsis-${idx}`}
+                        className="px-1.5 text-xs text-[var(--admin-text-muted)] select-none"
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <Button
+                        key={token}
+                        type="button"
+                        variant={safeCurrentPage === token ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={() => setCurrentPage(token)}
+                        className={cn(
+                          'h-8 min-w-8 px-2 rounded-[var(--admin-radius-control)] text-xs font-semibold',
+                          safeCurrentPage !== token &&
+                            'border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-body)]',
+                        )}
+                      >
+                        {token}
+                      </Button>
+                    ),
+                  )}
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(Math.min(totalPages, safeCurrentPage + 1))}
+                    disabled={safeCurrentPage >= totalPages}
+                    title="ถัดไป"
+                    className="h-8 px-2.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-xs font-medium gap-1"
+                  >
+                    <span className="hidden sm:inline">ถัดไป</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(totalPages)}
+                    disabled={safeCurrentPage >= totalPages}
+                    title="หน้าสุดท้าย"
+                    className="h-8 px-2.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-xs font-medium gap-1"
+                  >
+                    <span className="hidden md:inline">หน้าสุดท้าย</span>
+                    <ChevronsRight className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </div>
           )}
         </div>
       </AdminPageSection>

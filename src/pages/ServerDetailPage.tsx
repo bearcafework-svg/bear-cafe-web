@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/lib/auth-context';
 import { Footer } from '@/components/bear-cafe/Footer';
+import { ServerReviewsDialog } from '@/components/discord/ServerReviewsDialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -34,6 +36,7 @@ interface ServerDetail {
   is_verified: boolean;
   is_partner: boolean;
   live_voice_count: number | null;
+  owner_id: string | null;
   custom_slug: string | null;
   server_profile?: { custom_slug?: string | null } | null;
   bumped_at: string | null;
@@ -47,11 +50,15 @@ interface CategoryInfo {
 
 interface PublicReviewRow {
   id: string;
+  server_id?: string;
+  user_id?: string;
   rating: number;
-  review_text: string | null;
+  comment: string | null;
   created_at: string;
-  reviewer_username: string | null;
-  reviewer_avatar_url: string | null;
+  updated_at?: string | null;
+  username: string | null;
+  discord_username: string | null;
+  avatar_url: string | null;
 }
 
 const UUID_REGEX =
@@ -59,11 +66,33 @@ const UUID_REGEX =
 
 export default function ServerDetailPage() {
   const { slug = '' } = useParams<{ slug: string }>();
+  const { user } = useAuth();
   const [server, setServer] = useState<ServerDetail | null>(null);
   const [category, setCategory] = useState<CategoryInfo | null>(null);
   const [reviews, setReviews] = useState<PublicReviewRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
+  const [bannerFailed, setBannerFailed] = useState(false);
+  const [iconFailed, setIconFailed] = useState(false);
+
+  useEffect(() => {
+    setBannerFailed(false);
+    setIconFailed(false);
+  }, [server?.id, server?.banner_url, server?.icon_url]);
+
+  const fetchReviews = useCallback(async (serverId: string) => {
+    try {
+      const revRes = await Promise.resolve(
+        supabase.rpc('get_server_reviews' as any, {
+          _server_id: serverId,
+        }) as any,
+      ).catch(() => ({ data: [] }));
+      setReviews(Array.isArray(revRes?.data) ? (revRes.data as PublicReviewRow[]) : []);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -83,7 +112,7 @@ export default function ServerDetailPage() {
 
       try {
         const selectCols =
-          'id, name, description, member_count, icon_url, banner_url, invite_url, invite_status, category_id, is_verified, is_partner, live_voice_count, custom_slug, server_profile, bumped_at, created_at';
+          'id, name, description, member_count, icon_url, banner_url, invite_url, invite_status, category_id, is_verified, is_partner, live_voice_count, owner_id, custom_slug, server_profile, bumped_at, created_at';
 
         let found: ServerDetail | null = null;
 
@@ -248,11 +277,16 @@ export default function ServerDetailPage() {
   if (loading) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center p-6">
-        <div className="w-full max-w-3xl space-y-4 animate-pulse">
+        <div className="w-full max-w-6xl space-y-4 animate-pulse">
           <div className="h-5 w-48 rounded bg-muted" />
-          <div className="h-52 w-full rounded-2xl bg-muted" />
-          <div className="h-8 w-2/3 rounded bg-muted" />
-          <div className="h-24 w-full rounded-xl bg-muted" />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 xl:col-span-8 space-y-4">
+              <div className="h-52 w-full rounded-2xl bg-muted" />
+              <div className="h-8 w-2/3 rounded bg-muted" />
+              <div className="h-24 w-full rounded-xl bg-muted" />
+            </div>
+            <div className="lg:col-span-5 xl:col-span-4 h-[420px] rounded-2xl bg-muted" />
+          </div>
         </div>
       </div>
     );
@@ -286,7 +320,7 @@ export default function ServerDetailPage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <article className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
+      <article className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
         {/* Breadcrumb Navigation */}
         <nav
           aria-label="Breadcrumb"
@@ -312,9 +346,11 @@ export default function ServerDetailPage() {
           </span>
         </nav>
 
-        {/* Main Server Hero Card */}
-        <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-sm">
-          {server.banner_url ? (
+        {/* 2-Column Layout: Left = Server Detail Card, Right = Scrollable Reviews Card */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Column: Main Server Hero Card */}
+          <div className="lg:col-span-7 xl:col-span-8 rounded-2xl border border-border bg-card overflow-hidden shadow-sm">
+          {server.banner_url && !bannerFailed ? (
             <div className="aspect-[16/5] w-full bg-muted overflow-hidden">
               <img
                 src={server.banner_url}
@@ -322,6 +358,7 @@ export default function ServerDetailPage() {
                 className="w-full h-full object-cover"
                 loading="eager"
                 decoding="async"
+                onError={() => setBannerFailed(true)}
               />
             </div>
           ) : (
@@ -331,13 +368,14 @@ export default function ServerDetailPage() {
           <div className="p-5 sm:p-7 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-4 min-w-0">
-                {server.icon_url ? (
+                {server.icon_url && !iconFailed ? (
                   <img
                     src={server.icon_url}
                     alt={`ไอคอนเซิร์ฟเวอร์ ${server.name}`}
                     width={72}
                     height={72}
                     className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border-2 border-border object-cover shrink-0 bg-muted"
+                    onError={() => setIconFailed(true)}
                   />
                 ) : (
                   <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl bg-primary/15 text-primary font-bold text-2xl flex items-center justify-center shrink-0">
@@ -427,69 +465,88 @@ export default function ServerDetailPage() {
           </div>
         </div>
 
-        {/* Community Reviews Section */}
-        <section className="rounded-2xl border border-border bg-card p-5 sm:p-7 space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <h2 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-primary" />
-              รีวิวจากสมาชิก ({ratingCount.toLocaleString()})
-            </h2>
-            <Button asChild variant="outline" size="sm">
-              <Link to={`/?review=${encodeURIComponent(server.custom_slug || server.id)}`}>
+          {/* Right Column: Community Reviews Card (Scrollable Inside) */}
+          <section className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-6 rounded-2xl border border-border bg-card shadow-sm flex flex-col overflow-hidden max-h-[520px] lg:max-h-[calc(100vh-6rem)]">
+            <div className="p-5 pb-3.5 border-b border-border/60 flex items-center justify-between flex-wrap gap-2 shrink-0">
+              <h2 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-primary shrink-0" />
+                <span>รีวิวจากสมาชิก ({ratingCount.toLocaleString()})</span>
+              </h2>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setReviewDialogOpen(true)}
+              >
                 เขียนรีวิว / ให้คะแนน
-              </Link>
-            </Button>
-          </div>
-
-          {reviews.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-4">
-              ยังไม่มีรีวิวสำหรับเซิร์ฟเวอร์นี้ เป็นคนแรกที่แบ่งปันประสบการณ์ของคุณได้เลย
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {reviews.map((rev) => (
-                <div
-                  key={rev.id}
-                  className="p-4 rounded-xl border border-border/70 bg-muted/20 space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {rev.reviewer_avatar_url ? (
-                        <img
-                          src={rev.reviewer_avatar_url}
-                          alt={rev.reviewer_username || 'สมาชิก'}
-                          width={32}
-                          height={32}
-                          loading="lazy"
-                          decoding="async"
-                          className="w-8 h-8 rounded-full object-cover border border-border"
-                        />
-                      ) : (
-                        <div className="w-8 h-8 rounded-full bg-primary/15 text-primary text-xs font-bold flex items-center justify-center">
-                          {(rev.reviewer_username || 'U')[0]?.toUpperCase()}
-                        </div>
-                      )}
-                      <span className="text-sm font-semibold text-foreground truncate">
-                        {rev.reviewer_username || 'สมาชิก Bear Café'}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1 text-amber-500 text-xs font-semibold">
-                      <Star className="w-3.5 h-3.5 fill-current" />
-                      <span>{rev.rating}/5</span>
-                    </div>
-                  </div>
-
-                  {rev.review_text && (
-                    <p className="text-sm text-foreground/90 whitespace-pre-line leading-relaxed">
-                      {rev.review_text}
-                    </p>
-                  )}
-                </div>
-              ))}
+              </Button>
             </div>
-          )}
-        </section>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 pt-4">
+              {reviews.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-4">
+                  ยังไม่มีรีวิวสำหรับเซิร์ฟเวอร์นี้ เป็นคนแรกที่แบ่งปันประสบการณ์ของคุณได้เลย
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {reviews.map((rev) => {
+                    const displayName =
+                      rev.username || rev.discord_username || 'สมาชิก Bear Café';
+                    return (
+                      <div
+                        key={rev.id}
+                        className="p-4 rounded-xl border border-border/70 bg-muted/20 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {rev.avatar_url ? (
+                              <img
+                                src={rev.avatar_url}
+                                alt={displayName}
+                                width={32}
+                                height={32}
+                                loading="lazy"
+                                decoding="async"
+                                className="w-8 h-8 rounded-full object-cover border border-border shrink-0"
+                              />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-primary/15 text-primary text-xs font-bold flex items-center justify-center shrink-0">
+                                {displayName[0]?.toUpperCase() || 'U'}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <span className="text-sm font-semibold text-foreground truncate block">
+                                {displayName}
+                              </span>
+                              {rev.discord_username &&
+                                rev.username &&
+                                rev.discord_username !== rev.username && (
+                                  <span className="text-xs text-muted-foreground truncate block">
+                                    @{rev.discord_username}
+                                  </span>
+                                )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 text-amber-500 text-xs font-semibold shrink-0">
+                            <Star className="w-3.5 h-3.5 fill-current" />
+                            <span>{rev.rating}/5</span>
+                          </div>
+                        </div>
+
+                        {rev.comment && (
+                          <p className="text-sm text-foreground/90 whitespace-pre-line leading-relaxed break-words">
+                            {rev.comment}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
 
         {/* Back to Discovery */}
         <div className="flex items-center justify-between pt-2">
@@ -508,6 +565,27 @@ export default function ServerDetailPage() {
           )}
         </div>
       </article>
+
+      <ServerReviewsDialog
+        open={reviewDialogOpen}
+        onOpenChange={setReviewDialogOpen}
+        server={{
+          id: server.id,
+          name: server.name,
+          icon_url: server.icon_url,
+          owner_id: server.owner_id,
+          category_id: server.category_id,
+          member_count: server.member_count,
+          avg_rating: avgRating ?? undefined,
+          rating_count: ratingCount,
+          custom_slug: effectiveSlug,
+        }}
+        user={user}
+        categoryName={category?.name}
+        onReviewUpdated={() => {
+          fetchReviews(server.id);
+        }}
+      />
 
       <Footer />
     </div>

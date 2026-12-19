@@ -40,6 +40,10 @@ function buildSplashUrl(guildId: string, splashHash: string | null): string | nu
   return `https://cdn.discordapp.com/splashes/${guildId}/${splashHash}.png?size=512`;
 }
 
+function isDiscordCdnUrl(url?: string | null): boolean {
+  return typeof url === 'string' && url.includes('cdn.discordapp.com/');
+}
+
 Deno.serve(async (req): Promise<Response> => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -64,7 +68,7 @@ Deno.serve(async (req): Promise<Response> => {
     // Fetch all approved servers
     const { data: servers, error: fetchError } = await supabase
       .from('discord_servers')
-      .select('id, name, invite_url, bumped_at, status, invite_status')
+      .select('id, name, invite_url, icon_url, banner_url, bumped_at, status, invite_status')
       .eq('status', 'approved');
 
     if (fetchError) {
@@ -117,9 +121,17 @@ Deno.serve(async (req): Promise<Response> => {
               updatePayload.member_count = data.approximate_member_count;
             }
             const icon = buildIconUrl(guild.id, guild.icon);
-            if (icon) updatePayload.icon_url = icon;
+            if (icon) {
+              updatePayload.icon_url = icon;
+            } else if (isDiscordCdnUrl(server.icon_url)) {
+              updatePayload.icon_url = null;
+            }
             const banner = buildBannerUrl(guild.id, guild.banner) || buildSplashUrl(guild.id, guild.splash);
-            if (banner) updatePayload.banner_url = banner;
+            if (banner) {
+              updatePayload.banner_url = banner;
+            } else if (isDiscordCdnUrl(server.banner_url)) {
+              updatePayload.banner_url = null;
+            }
           }
 
           await supabase

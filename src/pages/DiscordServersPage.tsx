@@ -2175,11 +2175,15 @@ export default function DiscordServersPage() {
               member_count: data.approximate_member_count ?? server.member_count,
               icon_url: data.guild?.icon
                 ? `https://cdn.discordapp.com/icons/${data.guild.id}/${data.guild.icon}.${data.guild.icon.startsWith('a_') ? 'gif' : 'png'}?size=256`
+                : server.icon_url?.includes('cdn.discordapp.com/')
+                ? null
                 : server.icon_url,
               banner_url: data.guild?.banner
                 ? `https://cdn.discordapp.com/banners/${data.guild.id}/${data.guild.banner}.${data.guild.banner.startsWith('a_') ? 'gif' : 'png'}?size=512`
                 : data.guild?.splash
                 ? `https://cdn.discordapp.com/splashes/${data.guild.id}/${data.guild.splash}.png?size=512`
+                : server.banner_url?.includes('cdn.discordapp.com/')
+                ? null
                 : server.banner_url,
             };
           } else if (discordRes.status === 404 || discordRes.status === 403) {
