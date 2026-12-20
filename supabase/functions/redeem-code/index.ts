@@ -62,36 +62,27 @@ serve(async (req) => {
       return json({ ok: false, error: 'missing_code' }, 400)
     }
 
-    // Find code (case-insensitive)
-    const { data: codeData } = await sb
-      .from('redeem_codes')
-      .select('*')
-      .eq('code', trimmedCode)
-      .maybeSingle()
+    // Atomically lock redeem_codes, enforce max_uses, and insert redeem_logs first
+    // (prevents TOCTOU race condition / double redemption)
+    const { data: claimResult, error: claimErr } = await sb.rpc('claim_redeem_code_slot', {
+      _discord_id: userId,
+      _code: trimmedCode,
+    })
 
-    if (!codeData) return json({ ok: false, error: 'invalid_code' })
-    if (!codeData.is_enabled) return json({ ok: false, error: 'disabled' })
-
-    const now = new Date()
-    if (codeData.start_at && new Date(codeData.start_at) > now) {
-      return json({ ok: false, error: 'not_started' })
-    }
-    if (codeData.end_at && new Date(codeData.end_at) < now) {
-      return json({ ok: false, error: 'expired' })
-    }
-    if (codeData.max_uses && codeData.max_uses > 0 && (codeData.used_count ?? 0) >= codeData.max_uses) {
-      return json({ ok: false, error: 'limit_reached' })
+    if (claimErr) {
+      return json({ ok: false, error: claimErr.message }, 500)
     }
 
-    // Check already redeemed
-    const { data: existingLog } = await sb
-      .from('redeem_logs')
-      .select('id')
-      .eq('discord_id', userId)
-      .eq('code', codeData.code)
-      .maybeSingle()
+    if (!claimResult?.ok) {
+      return json({ ok: false, error: claimResult?.error ?? 'invalid_code' })
+    }
 
-    if (existingLog) return json({ ok: false, error: 'already_redeemed' })
+    const codeData = claimResult as {
+      code: string
+      reward_type: string
+      points?: number | null
+      role_id?: string | null
+    }
 
     // Get current user points
     const { data: userRow } = await sb
@@ -124,17 +115,12 @@ serve(async (req) => {
       granted.roleGranted = codeData.role_id
     }
 
-    // Log redemption
-    await sb.from('redeem_logs').insert({
-      discord_id: userId,
-      code: codeData.code,
-      reward_details: granted,
-    })
-
-    // Increment used_count
-    await sb.from('redeem_codes').update({
-      used_count: (codeData.used_count ?? 0) + 1,
-    }).eq('code', codeData.code)
+    // Persist reward_details onto the atomically created redeem_logs row
+    await sb
+      .from('redeem_logs')
+      .update({ reward_details: granted })
+      .eq('discord_id', userId)
+      .eq('code', codeData.code)
 
     return json({
       ok: true,

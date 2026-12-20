@@ -23,7 +23,11 @@ Deno.serve(async (req): Promise<Response> => {
     if (year == null || month == null) {
       return json({ ok: false, error: "missing_params" }, 400);
     }
-    if (month < 1 || month > 12) {
+    const currentYear = new Date().getUTCFullYear();
+    if (!Number.isInteger(year) || year < currentYear - 1 || year > currentYear + 1) {
+      return json({ ok: false, error: "invalid_year" }, 400);
+    }
+    if (!Number.isInteger(month) || month < 1 || month > 12) {
       return json({ ok: false, error: "invalid_month" }, 400);
     }
 

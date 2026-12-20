@@ -36,6 +36,18 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const PROFILE_FETCH_TIMEOUT_MS = 15000;
+const OAUTH_STATE_STORAGE_KEY = 'bear_oauth_state';
+const authLog = (...args: unknown[]) => {
+  if (import.meta.env.DEV) {
+    console.log(...args);
+  }
+};
+
+function generateOAuthState(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 function isJwtExpired(token?: string | null): boolean {
   if (!token) return true;
@@ -115,7 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const fetchUserProfile = useCallback(async (sessionUser: SupabaseUser): Promise<User | null> => {
-    console.log('[Auth] Fetching profile for user:', sessionUser.id);
+    authLog('[Auth] Fetching profile for user:', sessionUser.id);
 
     let profileResult = await supabase
       .from('profiles')
@@ -510,24 +522,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isInIframe = useCallback(() => { try { return window.self !== window.top; } catch (e) { return true; } }, []);
 
   const login = useCallback(async (turnstileToken: string) => {
-    if (isRedirecting) { console.log('[Auth] Login already in progress'); return; }
-    console.log('[Auth] Starting login flow');
+    if (isRedirecting) { authLog('[Auth] Login already in progress'); return; }
+    authLog('[Auth] Starting login flow');
     setIsRedirecting(true);
     try {
+      const oauthState = generateOAuthState();
+      try {
+        sessionStorage.setItem(OAUTH_STATE_STORAGE_KEY, oauthState);
+        localStorage.setItem(OAUTH_STATE_STORAGE_KEY, oauthState);
+      } catch {
+        // ignore storage errors
+      }
       const response = await supabase.functions.invoke('discord-auth', {
-        body: { turnstileToken, redirectUrl: `${window.location.origin}/auth/callback` },
+        body: {
+          turnstileToken,
+          state: oauthState,
+          redirectUrl: `${window.location.origin}/auth/callback`,
+        },
       });
-      console.log('[Auth] Discord auth response:', response.data ? 'success' : 'failed');
+      authLog('[Auth] Discord auth response:', response.data ? 'success' : 'failed');
       if (response.error) { console.error('[Auth] Discord auth error:', response.error); setIsRedirecting(false); throw new Error(response.error.message); }
       if (response.data?.authUrl) {
-        if (isInIframe()) { console.log('[Auth] Opening Discord auth in new window (iframe detected)'); window.open(response.data.authUrl, '_blank', 'noopener,noreferrer'); setIsRedirecting(false); }
-        else { console.log('[Auth] Redirecting to Discord auth'); window.location.href = response.data.authUrl; }
+        if (isInIframe()) { authLog('[Auth] Opening Discord auth in new window (iframe detected)'); window.open(response.data.authUrl, '_blank', 'noopener,noreferrer'); setIsRedirecting(false); }
+        else { authLog('[Auth] Redirecting to Discord auth'); window.location.href = response.data.authUrl; }
       } else { console.error('[Auth] Failed to get OAuth URL:', response); setIsRedirecting(false); throw new Error('Failed to get OAuth URL'); }
     } catch (error) { console.error('[Auth] Login error:', error); setIsRedirecting(false); throw error; }
   }, [isInIframe, isRedirecting]);
 
   const logout = useCallback(async () => {
-    console.log('[Auth] Logging out (LOGOUT MUST WIN)');
+    authLog('[Auth] Logging out (LOGOUT MUST WIN)');
     authOpVersionRef.current += 1;
     loadedUserIdRef.current = null;
     setUser(null);
@@ -552,7 +575,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshUser = useCallback(async () => {
     if (!session?.user) return;
     const currentOpVersion = authOpVersionRef.current;
-    console.log('[Auth] Refreshing user profile');
+    authLog('[Auth] Refreshing user profile');
     try {
       const profile = await fetchUserProfileWithTimeout(session.user);
       if (currentOpVersion === authOpVersionRef.current && profile) {

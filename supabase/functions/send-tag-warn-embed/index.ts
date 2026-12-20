@@ -5,7 +5,7 @@
  * หรือ Ticket Notice: { action: 'ticket_notice', member_id, channel_id, source?: 'barista' | 'service' }
  */
 import { sendDiscordBotMessage } from "../_shared/discord-webhook.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireStaffOrServiceAuth } from "../_shared/staff-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -21,28 +21,12 @@ Deno.serve(async (req): Promise<Response> => {
   }
 
   try {
-    // Verify auth — ต้องมี Bearer token
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) {
-      return new Response(
-        JSON.stringify({ error: "Missing authorization header" }),
-        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-
-    const supabaseClient = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_ANON_KEY") ?? "",
-      { global: { headers: { Authorization: authHeader } } },
-    );
-
-    const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
-    if (authError || !user) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized" }),
-        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
+    // Verify Staff/Admin/Owner JWT (tag-warn / trading-history) or Service Role
+    const auth = await requireStaffOrServiceAuth(req, corsHeaders, {
+      allowedPages: ["tag-warn", "trading-history"],
+      allowServiceRole: true,
+    });
+    if (!auth.ok) return auth.response;
 
     const body = await req.json();
 

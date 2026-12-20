@@ -11,7 +11,7 @@
 var EDGE_URL = "https://itulsrbsluwdqwakldjs.supabase.co/functions/v1/upload-slip-image";
 var SUPABASE_REST = "https://itulsrbsluwdqwakldjs.supabase.co/rest/v1";
 var SECRET = PropertiesService.getScriptProperties().getProperty("TAG_WARN_APPS_SCRIPT_SECRET");
-var ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml0dWxzcmJzbHV3ZHF3YWtsZGpzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjczNDQzODcsImV4cCI6MjA4MjkyMDM4N30.tXoHuOfILzkX4TD2HWJ3dUg0ZHghTvr_HBA4tNsLNMg";
+var ANON_KEY = PropertiesService.getScriptProperties().getProperty("SUPABASE_ANON_KEY");
 
 function migrateSlipImages() {
   if (!SECRET) {

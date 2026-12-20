@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireStaffOrServiceAuth } from "../_shared/staff-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -40,6 +40,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
+  const auth = await requireStaffOrServiceAuth(req, corsHeaders, {
+    allowedPages: ["campaigns", "sticky-messages", "contracts", "daily-quests"],
+    allowServiceRole: true,
+  });
+  if (!auth.ok) return auth.response;
+
   try {
     const botToken = Deno.env.get("DISCORD_BOT_TOKEN");
     const defaultGuildId = Deno.env.get("DISCORD_GUILD_ID") || "1144251788493602848";
@@ -70,6 +76,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if (qGuildId && qGuildId.trim()) {
         targetGuildId = qGuildId.trim();
       }
+    }
+
+    // Restrict targetGuildId to known managed guilds only
+    const allowedGuildIds = new Set([defaultGuildId, "1144251788493602848", "1536199707922141254"]);
+    if (!allowedGuildIds.has(targetGuildId)) {
+      return new Response(
+        JSON.stringify({ error: "Forbidden: guild_id is not allowed" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     // Determine the active bot token from server-side secrets only:

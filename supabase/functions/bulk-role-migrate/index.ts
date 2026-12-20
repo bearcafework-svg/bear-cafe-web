@@ -184,8 +184,6 @@ Deno.serve(async (req): Promise<Response> => {
         body: JSON.stringify({
           action: "dry_run",
           job_id: job.id,
-          guild_id: guildId,
-          bot_token: botToken,
         }),
       }).catch((e) => console.error("Worker invoke failed:", e));
 
@@ -230,8 +228,6 @@ Deno.serve(async (req): Promise<Response> => {
         body: JSON.stringify({
           action: "execute",
           job_id: job.id,
-          guild_id: guildId,
-          bot_token: botToken,
           retry_errors_only: !!retry_errors_only,
           source_job_id: source_job_id ?? null,
         }),

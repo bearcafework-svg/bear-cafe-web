@@ -73,9 +73,10 @@ export async function grantBigReward(
     } else if (bigReward.reward_type === "role" && bigReward.role_id) {
       rewardSnapshot.role_id = bigReward.role_id;
       const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
       await discordFetch(`${supabaseUrl}/functions/v1/grant-discord-role`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": authHeader },
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}` },
         body: JSON.stringify({ discordUserId: discord_id, discordRoleId: bigReward.role_id }),
       });
     }

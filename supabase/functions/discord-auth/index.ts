@@ -88,13 +88,16 @@ function buildAllowedRedirectUris(params: {
     add(callbackUrlForOrigin(origin));
   }
 
-  add("http://localhost:8080/auth/callback");
-  add("http://127.0.0.1:8080/auth/callback");
-  add("http://localhost:5173/auth/callback");
-  add("http://127.0.0.1:5173/auth/callback");
-  add("http://localhost:3000/auth/callback");
-  add("http://localhost:4173/auth/callback");
   add("https://bearcafe4commu.vercel.app/auth/callback");
+
+  if (Deno.env.get("ALLOW_LOCALHOST_REDIRECTS") !== "false") {
+    add("http://localhost:8080/auth/callback");
+    add("http://127.0.0.1:8080/auth/callback");
+    add("http://localhost:5173/auth/callback");
+    add("http://127.0.0.1:5173/auth/callback");
+    add("http://localhost:3000/auth/callback");
+    add("http://localhost:4173/auth/callback");
+  }
 
   return allowed;
 }
@@ -564,7 +567,10 @@ serve(async (req: Request): Promise<Response> => {
       }
 
       const scope = encodeURIComponent("identify guilds");
-      const authUrl = `https://discord.com/api/oauth2/authorize?client_id=${DISCORD_CLIENT_ID}&redirect_uri=${encodeURIComponent(redirectResult.redirectUri)}&response_type=code&scope=${scope}`;
+      const rawState = typeof body?.state === "string" ? body.state.trim() : "";
+      const validState = /^[a-zA-Z0-9_-]{16,128}$/.test(rawState) ? rawState : "";
+      const stateQuery = validState ? `&state=${encodeURIComponent(validState)}` : "";
+      const authUrl = `https://discord.com/api/oauth2/authorize?client_id=${DISCORD_CLIENT_ID}&redirect_uri=${encodeURIComponent(redirectResult.redirectUri)}&response_type=code&scope=${scope}${stateQuery}`;
       return new Response(JSON.stringify({ authUrl }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

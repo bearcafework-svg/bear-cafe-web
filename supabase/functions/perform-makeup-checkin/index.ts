@@ -73,39 +73,12 @@ Deno.serve(async (req): Promise<Response> => {
 
     await ensureUserPoints(sb, discord_id);
 
-    // Load or create cycle (users who never daily-checked-in still need a row for makeup)
-    let { data: cycle } = await sb
-      .from("checkin_cycles")
-      .select("*")
-      .eq("discord_id", discord_id)
-      .eq("year", year)
-      .eq("month", month)
-      .maybeSingle();
-
-    if (!cycle) {
-      const { data: newCycle, error: insertErr } = await sb
-        .from("checkin_cycles")
-        .insert({ discord_id, year, month })
-        .select()
-        .single();
-      if (insertErr) throw new Error(insertErr.message);
-      cycle = newCycle;
-    }
-
-    if (cycle.completed_days.includes(day_number) || cycle.makeup_days.includes(day_number)) {
-      return json({ ok: false, error: "day_already_filled" }, 409);
-    }
-
     const { data: makeupMaxSetting } = await sb
       .from("site_settings")
       .select("value")
       .eq("key", CHECKIN_MAX_MAKEUP_DAYS_KEY)
       .maybeSingle();
     const makeupMax = parseCheckinMakeupMax(makeupMaxSetting?.value);
-
-    if ((cycle.makeup_days?.length ?? 0) >= makeupMax) {
-      return json({ ok: false, error: "makeup_quota_exceeded" }, 400);
-    }
 
     // Load daily reward for this day to get makeup cost
     const { data: reward } = await sb
@@ -123,7 +96,7 @@ Deno.serve(async (req): Promise<Response> => {
 
     const costPerDay: number = reward.makeup_cost ?? 50;
 
-    // Deduct points atomically with optimistic lock
+    // Pre-check points before claiming slot
     const { data: userPoints } = await sb
       .from("user_points")
       .select("points")
@@ -135,54 +108,45 @@ Deno.serve(async (req): Promise<Response> => {
       return json({ ok: false, error: "insufficient_points", required: costPerDay, current: currentPoints }, 400);
     }
 
-    const { error: deductErr } = await sb
+    // Deduct points atomically with optimistic lock
+    const { data: deductedRows, error: deductErr } = await sb
       .from("user_points")
       .update({ points: currentPoints - costPerDay })
       .eq("discord_id", discord_id)
-      .eq("points", currentPoints); // optimistic lock
+      .eq("points", currentPoints)
+      .select("discord_id");
 
-    if (deductErr) {
+    if (deductErr || !deductedRows || deductedRows.length === 0) {
       return json({ ok: false, error: "points_deduction_conflict" }, 409);
     }
 
-    // Re-read cycle before append so concurrent makeups cannot exceed quota
-    const { data: freshCycle } = await sb
-      .from("checkin_cycles")
-      .select("makeup_days, completed_days, big_reward_claimed")
-      .eq("id", cycle.id)
-      .maybeSingle();
+    // Atomically lock checkin_cycles & claim makeup day slot (prevents TOCTOU race condition)
+    const { data: slotRes, error: slotErr } = await sb.rpc("claim_checkin_day_slot", {
+      _discord_id: discord_id,
+      _year: year,
+      _month: month,
+      _day_number: day_number,
+      _is_makeup: true,
+      _makeup_max: makeupMax,
+    });
 
-    const freshMakeup: number[] = freshCycle?.makeup_days ?? cycle.makeup_days ?? [];
-    if (freshMakeup.length >= makeupMax || freshMakeup.includes(day_number)) {
+    if (slotErr || !slotRes?.ok) {
+      // Refund deducted points on slot conflict / quota exceeded
       await sb
         .from("user_points")
         .update({ points: currentPoints })
         .eq("discord_id", discord_id);
-      return json({
-        ok: false,
-        error: freshMakeup.includes(day_number) ? "day_already_filled" : "makeup_quota_exceeded",
-      }, freshMakeup.includes(day_number) ? 409 : 400);
+      const errCode = slotRes?.error ?? "cycle_update_failed";
+      const status = errCode === "day_already_filled" ? 409 : errCode === "makeup_quota_exceeded" ? 400 : 500;
+      return json({ ok: false, error: errCode }, status);
     }
 
-    const updatedMakeup = [...freshMakeup, day_number];
-    const { error: cycleUpdateErr } = await sb
-      .from("checkin_cycles")
-      .update({ makeup_days: updatedMakeup })
-      .eq("id", cycle.id);
-
-    if (cycleUpdateErr) {
-      await sb
-        .from("user_points")
-        .update({ points: currentPoints })
-        .eq("discord_id", discord_id);
-      return json({ ok: false, error: "cycle_update_failed" }, 500);
-    }
-
-    cycle = {
-      ...cycle,
-      makeup_days: freshMakeup,
-      completed_days: freshCycle?.completed_days ?? cycle.completed_days,
-      big_reward_claimed: freshCycle?.big_reward_claimed ?? cycle.big_reward_claimed,
+    const updatedMakeup: number[] = slotRes.makeup_days ?? [];
+    const cycle = {
+      id: slotRes.cycle_id as string,
+      completed_days: (slotRes.completed_days ?? []) as number[],
+      makeup_days: updatedMakeup,
+      big_reward_claimed: Boolean(slotRes.big_reward_claimed),
     };
 
     // Grant the daily reward
@@ -220,11 +184,12 @@ Deno.serve(async (req): Promise<Response> => {
         rewardSnapshot.role_id = reward.role_id;
 
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+        const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
         const grantRes = await discordFetch(
           `${supabaseUrl}/functions/v1/grant-discord-role`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json", "Authorization": authHeader },
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}` },
             body: JSON.stringify({ discordUserId: discord_id, discordRoleId: reward.role_id }),
           },
         );

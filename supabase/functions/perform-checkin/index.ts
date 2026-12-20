@@ -59,30 +59,7 @@ Deno.serve(async (req): Promise<Response> => {
 
     await ensureUserPoints(sb, discord_id);
 
-    // Load or create cycle
-    let { data: cycle } = await sb
-      .from("checkin_cycles")
-      .select("*")
-      .eq("discord_id", discord_id)
-      .eq("year", year)
-      .eq("month", month)
-      .maybeSingle();
-
-    if (!cycle) {
-      const { data: newCycle, error: insertErr } = await sb
-        .from("checkin_cycles")
-        .insert({ discord_id, year, month })
-        .select()
-        .single();
-      if (insertErr) throw new Error(insertErr.message);
-      cycle = newCycle;
-    }
-
-    if (cycle.completed_days.includes(day_number)) {
-      return json({ ok: false, error: "already_checked_in" }, 409);
-    }
-
-    // Load daily reward for this day
+    // Load daily reward first so we don't claim a slot if reward is missing
     const { data: reward } = await sb
       .from("checkin_daily_rewards")
       .select("*")
@@ -95,6 +72,27 @@ Deno.serve(async (req): Promise<Response> => {
     if (!reward) {
       return json({ ok: false, error: "reward_not_configured" }, 404);
     }
+
+    // Atomically lock checkin_cycles & claim day_number BEFORE granting reward
+    // (prevents concurrent double-checkin TOCTOU race condition)
+    const { data: slotRes, error: slotErr } = await sb.rpc("claim_checkin_day_slot", {
+      _discord_id: discord_id,
+      _year: year,
+      _month: month,
+      _day_number: day_number,
+      _is_makeup: false,
+      _makeup_max: 5,
+    });
+
+    if (slotErr) throw new Error(slotErr.message);
+    if (!slotRes?.ok) {
+      return json({ ok: false, error: slotRes?.error ?? "already_checked_in" }, 409);
+    }
+
+    const cycleId: string = slotRes.cycle_id;
+    const updatedCompleted: number[] = slotRes.completed_days ?? [];
+    const makeupDays: number[] = slotRes.makeup_days ?? [];
+    const bigRewardAlreadyClaimed: boolean = Boolean(slotRes.big_reward_claimed);
 
     // Grant reward
     const rewardSnapshot: Record<string, unknown> = { reward_type: reward.reward_type };
@@ -128,11 +126,12 @@ Deno.serve(async (req): Promise<Response> => {
       rewardSnapshot.role_id = reward.role_id;
 
       const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
       const grantRes = await discordFetch(
         `${supabaseUrl}/functions/v1/grant-discord-role`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": authHeader },
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}` },
           body: JSON.stringify({ discordUserId: discord_id, discordRoleId: reward.role_id }),
         },
       );
@@ -141,13 +140,6 @@ Deno.serve(async (req): Promise<Response> => {
         rewardSnapshot.role_grant_error = (errBody as Record<string, string>).error ?? "unknown";
       }
     }
-
-    // Append day to completed_days
-    const updatedCompleted = [...cycle.completed_days, day_number];
-    await sb
-      .from("checkin_cycles")
-      .update({ completed_days: updatedCompleted })
-      .eq("id", cycle.id);
 
     // Write audit log
     await sb.from("checkin_logs").insert({
@@ -161,11 +153,11 @@ Deno.serve(async (req): Promise<Response> => {
     });
 
     // Check big reward: all 28 days filled
-    const allDays = new Set([...updatedCompleted, ...cycle.makeup_days]);
+    const allDays = new Set([...updatedCompleted, ...makeupDays]);
     let bigRewardGranted = false;
 
-    if (allDays.size === 28 && !cycle.big_reward_claimed) {
-      bigRewardGranted = await grantBigReward(sb, discord_id, authHeader, cycle.id, year, month);
+    if (allDays.size === 28 && !bigRewardAlreadyClaimed) {
+      bigRewardGranted = await grantBigReward(sb, discord_id, authHeader, cycleId, year, month);
     }
 
     return json({
@@ -175,8 +167,8 @@ Deno.serve(async (req): Promise<Response> => {
         year,
         month,
         completed_days: updatedCompleted,
-        makeup_days: cycle.makeup_days,
-        big_reward_claimed: bigRewardGranted ? true : cycle.big_reward_claimed,
+        makeup_days: makeupDays,
+        big_reward_claimed: bigRewardGranted ? true : bigRewardAlreadyClaimed,
       },
       big_reward_granted: bigRewardGranted,
     });

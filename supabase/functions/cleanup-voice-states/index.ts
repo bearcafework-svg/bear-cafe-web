@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireStaffOrServiceAuth } from "../_shared/staff-auth.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -10,6 +11,13 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
+
+  const auth = await requireStaffOrServiceAuth(req, corsHeaders, {
+    allowedPages: [],
+    allowServiceRole: true,
+    allowCronSecret: true,
+  });
+  if (!auth.ok) return auth.response;
 
   try {
     console.log('Starting cleanup of stale voice states...');

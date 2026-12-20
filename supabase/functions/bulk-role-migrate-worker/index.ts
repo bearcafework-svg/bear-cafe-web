@@ -177,8 +177,6 @@ async function runDryRunPage(
       selfInvoke({
         action: "dry_run",
         job_id: jobId,
-        guild_id: guildId,
-        bot_token: botToken,
         after: nextAfter,
         total_fetched: newTotalFetched,
         total_processed: newTotalProcessed,
@@ -303,8 +301,6 @@ async function runExecutePage(
       selfInvoke({
         action: "execute",
         job_id: jobId,
-        guild_id: guildId,
-        bot_token: botToken,
         after: nextAfter,
         total_fetched: newTotalFetched,
         global_idx: newGlobalIdx,
@@ -402,16 +398,22 @@ async function runRetryErrors(
 // ──────────────────────────────────────────────────────────────────
 
 Deno.serve(async (req): Promise<Response> => {
-  const secret = req.headers.get("x-worker-secret");
-  if (secret !== Deno.env.get("WORKER_SECRET")) {
+  const expectedSecret = (Deno.env.get("WORKER_SECRET") ?? "").trim();
+  const secret = (req.headers.get("x-worker-secret") ?? "").trim();
+  if (!expectedSecret || secret !== expectedSecret) {
     return new Response("Unauthorized", { status: 401 });
+  }
+
+  // Always read Discord credentials from server-side environment, never from request body
+  const bot_token = Deno.env.get("DISCORD_BOT_TOKEN") ?? "";
+  const guild_id = Deno.env.get("DISCORD_GUILD_ID") ?? "";
+  if (!bot_token || !guild_id) {
+    return new Response("Missing Discord server configuration", { status: 500 });
   }
 
   const {
     action,
     job_id,
-    guild_id,
-    bot_token,
     retry_errors_only,
     source_job_id,
     after = "0",

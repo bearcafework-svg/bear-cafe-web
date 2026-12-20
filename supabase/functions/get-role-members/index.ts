@@ -1,3 +1,5 @@
+import { requireStaffOrServiceAuth } from "../_shared/staff-auth.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -7,6 +9,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+
+  const auth = await requireStaffOrServiceAuth(req, corsHeaders, {
+    allowedPages: ["contracts", "role-transfer", "roles"],
+    allowServiceRole: true,
+  });
+  if (!auth.ok) return auth.response;
 
   try {
     const botToken = Deno.env.get("DISCORD_BOT_TOKEN") ?? "";

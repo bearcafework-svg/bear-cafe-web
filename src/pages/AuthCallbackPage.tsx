@@ -143,6 +143,7 @@ export default function AuthCallbackPage() {
   const callbackParams = useMemo(
     () => ({
       code: searchParams.get("code"),
+      state: searchParams.get("state"),
       errorParam: searchParams.get("error"),
     }),
     [searchParams],
@@ -179,8 +180,8 @@ export default function AuthCallbackPage() {
     setErrorMessage(undefined);
     setDebugId(undefined);
 
-    const { code, errorParam } = callbackParams;
-    const callbackKey = `${code ?? "no-code"}:${errorParam ?? "no-error"}`;
+    const { code, state, errorParam } = callbackParams;
+    const callbackKey = `${code ?? "no-code"}:${state ?? "no-state"}:${errorParam ?? "no-error"}`;
     if (lastCallbackKeyRef.current === callbackKey) return;
 
     lastCallbackKeyRef.current = callbackKey;
@@ -190,6 +191,25 @@ export default function AuthCallbackPage() {
     if (errorParam || !code) {
       handleError({ type: "oauth_invalid_code" });
       return;
+    }
+
+    // Verify OAuth2 state to prevent Login CSRF
+    try {
+      const expectedState =
+        sessionStorage.getItem("bear_oauth_state") ||
+        localStorage.getItem("bear_oauth_state");
+      sessionStorage.removeItem("bear_oauth_state");
+      localStorage.removeItem("bear_oauth_state");
+
+      if (expectedState && (!state || state !== expectedState)) {
+        handleError({
+          type: "oauth_invalid_code",
+          message: "สถานะการยืนยันตัวตนไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่อีกครั้ง",
+        });
+        return;
+      }
+    } catch {
+      // ignore storage errors in restricted contexts
     }
 
     const callbackUrl = `${window.location.origin}/auth/callback`;

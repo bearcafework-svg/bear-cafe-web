@@ -2,6 +2,10 @@
  * get-role-info — ดึงชื่อและไอคอนของ role จาก Discord Bot API โดยใช้ role_id
  * ไม่ต้องการ admin permission — authenticated user ทุกคนเรียกได้
  */
+import { requireStaffOrServiceAuth } from "../_shared/staff-auth.ts";
+import { checkRateLimit, getClientIp } from "../_shared/rate-limit.ts";
+import { getGuildRoles } from "../_shared/guild-roles-cache.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -10,6 +14,21 @@ const corsHeaders = {
 Deno.serve(async (req): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+
+  const auth = await requireStaffOrServiceAuth(req, corsHeaders, {
+    allowAnyAuthenticated: true,
+    allowServiceRole: true,
+  });
+  if (!auth.ok) return auth.response;
+
+  const clientIp = getClientIp(req);
+  const rateCheck = checkRateLimit(`get-role-info:${auth.userId ?? clientIp}`, 60, 60_000);
+  if (!rateCheck.allowed) {
+    return new Response(
+      JSON.stringify({ error: "Too many requests" }),
+      { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
   }
 
   try {
@@ -33,21 +52,17 @@ Deno.serve(async (req): Promise<Response> => {
       );
     }
 
-    // Fetch all guild roles — Discord has no single-role endpoint
-    const res = await fetch(
-      `https://discord.com/api/v10/guilds/${guildId}/roles`,
-      { headers: { Authorization: `Bot ${botToken}` } }
-    );
-
-    if (!res.ok) {
-      console.error("Discord roles API error:", res.status);
+    // Fetch guild roles via shared cache to avoid Discord rate-limit abuse
+    let roles: any[];
+    try {
+      roles = await getGuildRoles(guildId, botToken);
+    } catch (e) {
+      console.error("Discord roles API error:", e);
       return new Response(
-        JSON.stringify({ error: `Discord API error: ${res.status}` }),
+        JSON.stringify({ error: "Discord API error" }),
         { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
-
-    const roles: any[] = await res.json();
     const role = roles.find((r) => r.id === roleId);
 
     if (!role) {

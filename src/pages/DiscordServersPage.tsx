@@ -2339,24 +2339,10 @@ export default function DiscordServersPage() {
           { onConflict: 'server_id,user_id', ignoreDuplicates: true }
         )) as any;
 
-        // 2. Daily stats: increment today's row
-        const { data: existing } = await (supabase
-          .from('server_click_stats' as any)
-          .select('id, click_count')
-          .eq('server_id', server.id)
-          .eq('stat_date', today)
-          .maybeSingle()) as any;
-
-        if (existing) {
-          await (supabase
-            .from('server_click_stats' as any)
-            .update({ click_count: existing.click_count + 1 } as any)
-            .eq('id', existing.id)) as any;
-        } else {
-          await (supabase
-            .from('server_click_stats' as any)
-            .insert({ server_id: server.id, stat_date: today, click_count: 1 } as any)) as any;
-        }
+        // 2. Daily stats: increment today's row via safe increment-only RPC
+        await (supabase.rpc('increment_server_click_stat' as any, {
+          _server_id: server.id,
+        }) as any);
 
         // 3. Sync total unique click_count on discord_servers
         const { count } = await (supabase

@@ -4,6 +4,7 @@
  * รับ: { member_id, end_unix, room_link?, channel_id?, avatar_url?, type?, role_name?, package_name? }
  */
 import { sendDiscordBotMessage } from "../_shared/discord-webhook.ts";
+import { requireStaffOrServiceAuth } from "../_shared/staff-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -44,6 +45,13 @@ Deno.serve(async (req): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+
+  const auth = await requireStaffOrServiceAuth(req, corsHeaders, {
+    allowedPages: ["contracts"],
+    allowServiceRole: true,
+    allowCronSecret: true,
+  });
+  if (!auth.ok) return auth.response;
 
   try {
     const body = await req.json().catch(() => ({}));

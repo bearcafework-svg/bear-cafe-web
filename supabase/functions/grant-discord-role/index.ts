@@ -37,46 +37,51 @@ Deno.serve(async (req): Promise<Response> => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Verify JWT
-    const token = authHeader.replace('Bearer ', '');
-    const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-    
-    if (authError || !user) {
-      return new Response(
-        JSON.stringify({ error: 'Invalid token' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
+    // Allow trusted server-to-server calls (e.g. perform-checkin / checkin-big-reward) via service_role key
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    const isServiceCaller = Boolean(supabaseServiceKey && token && token === supabaseServiceKey);
 
-    // Security: Always require Admin / Owner / Staff ('contracts' or 'roles' page access)
-    // Never allow arbitrary self-granting of Discord roles.
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('id, role')
-      .eq('id', user.id)
-      .maybeSingle();
+    if (!isServiceCaller) {
+      // Verify JWT
+      const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+      
+      if (authError || !user) {
+        return new Response(
+          JSON.stringify({ error: 'Invalid token' }),
+          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
 
-    const targetProfileId = profile?.id ?? user.id;
-    const isProfileOwner = profile?.role === 'owner';
+      // Security: Always require Admin / Owner / Staff ('contracts' or 'roles' page access)
+      // Never allow arbitrary self-granting of Discord roles.
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('id, role')
+        .eq('id', user.id)
+        .maybeSingle();
 
-    const { data: hasPageAccess } = await supabase.rpc('has_any_page_access', {
-      _user_id: targetProfileId,
-      _pages: ['contracts', 'roles'],
-    });
-    const { data: isAdmin } = await supabase.rpc('has_role', {
-      _user_id: targetProfileId,
-      _role: 'admin',
-    });
-    const { data: isMod } = await supabase.rpc('has_role', {
-      _user_id: targetProfileId,
-      _role: 'moderator',
-    });
+      const targetProfileId = profile?.id ?? user.id;
+      const isProfileOwner = profile?.role === 'owner';
 
-    if (!isProfileOwner && !hasPageAccess && !isAdmin && !isMod) {
-      return new Response(
-        JSON.stringify({ error: 'Forbidden: admin or contracts/roles permission required' }),
-        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+      const { data: hasPageAccess } = await supabase.rpc('has_any_page_access', {
+        _user_id: targetProfileId,
+        _pages: ['contracts', 'roles'],
+      });
+      const { data: isAdmin } = await supabase.rpc('has_role', {
+        _user_id: targetProfileId,
+        _role: 'admin',
+      });
+      const { data: isMod } = await supabase.rpc('has_role', {
+        _user_id: targetProfileId,
+        _role: 'moderator',
+      });
+
+      if (!isProfileOwner && !hasPageAccess && !isAdmin && !isMod) {
+        return new Response(
+          JSON.stringify({ error: 'Forbidden: admin or contracts/roles permission required' }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
     }
 
     // Get Discord bot credentials
