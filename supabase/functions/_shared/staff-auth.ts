@@ -140,8 +140,8 @@ export async function requireStaffOrServiceAuth(
   const operatorName =
     profile.nickname || profile.discord_username || profile.username || "Staff";
 
-  // 6. Owner check
-  if (profile.role === "owner") {
+  // 6. Owner / Admin check on profiles.role (protected by BEFORE UPDATE trigger)
+  if (profile.role === "owner" || profile.role === "admin") {
     return {
       ok: true,
       isService: false,
@@ -151,12 +151,14 @@ export async function requireStaffOrServiceAuth(
     };
   }
 
-  // 7. Admin / Moderator role check
+  // 7. Admin / Moderator role check on user_roles
+  // Note: public.app_role enum only contains ('admin', 'moderator', 'user') — never include 'owner' here!
+  const targetUserIds = Array.from(new Set([profile.id, user.id]));
   const { data: roleRows } = await adminClient
     .from("user_roles")
     .select("role")
-    .or(`user_id.eq.${profile.id},user_id.eq.${user.id}`)
-    .in("role", ["owner", "admin", "moderator"]);
+    .in("user_id", targetUserIds)
+    .in("role", ["admin", "moderator"]);
 
   if (roleRows && roleRows.length > 0) {
     return {
@@ -168,20 +170,51 @@ export async function requireStaffOrServiceAuth(
     };
   }
 
-  // 8. Custom page access check
+  // 8. Custom page access check (direct table query first, then RPC fallback)
   if (allowedPages.length > 0) {
-    const { data: hasAccess } = await adminClient.rpc("has_any_page_access", {
-      _user_id: profile.id,
-      _pages: allowedPages,
-    });
-    if (hasAccess) {
-      return {
-        ok: true,
-        isService: false,
-        operatorName,
-        userId: user.id,
-        profileId: profile.id,
-      };
+    const { data: ucpRows } = await adminClient
+      .from("user_custom_permissions")
+      .select("permission_id, custom_permissions(allowed_pages)")
+      .in("user_id", targetUserIds);
+
+    if (ucpRows && ucpRows.length > 0) {
+      const grantedPages = new Set<string>();
+      for (const row of ucpRows as Array<{
+        permission_id?: string | null;
+        custom_permissions?: { allowed_pages?: string[] | null } | null;
+      }>) {
+        const pages = row.custom_permissions?.allowed_pages;
+        if (Array.isArray(pages)) {
+          for (const p of pages) grantedPages.add(p);
+        }
+      }
+
+      if (allowedPages.some((p) => grantedPages.has(p))) {
+        return {
+          ok: true,
+          isService: false,
+          operatorName,
+          userId: user.id,
+          profileId: profile.id,
+        };
+      }
+    }
+
+    // Fallback: RPC check for both profile.id and auth user.id
+    for (const candidateId of targetUserIds) {
+      const { data: hasAccess } = await adminClient.rpc("has_any_page_access", {
+        _user_id: candidateId,
+        _pages: allowedPages,
+      });
+      if (hasAccess) {
+        return {
+          ok: true,
+          isService: false,
+          operatorName,
+          userId: user.id,
+          profileId: profile.id,
+        };
+      }
     }
   }
 
