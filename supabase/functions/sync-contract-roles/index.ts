@@ -35,12 +35,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    // Check Authorization: either Service Role or User with 'contracts' permission
+    // Strict Fail-Closed Authorization: Service Role, Cron Secret, or User with 'contracts' permission
     const authHeader = req.headers.get("Authorization");
+    const cronSecretHeader = req.headers.get("x-cron-secret");
+    const expectedCronSecret = Deno.env.get("CRON_SECRET");
+    const isCronAuthorized = Boolean(expectedCronSecret && cronSecretHeader && cronSecretHeader === expectedCronSecret);
     let operatorName = "ระบบอัตโนมัติ";
 
-    if (authHeader) {
-      const token = authHeader.replace("Bearer ", "");
+    if (!isCronAuthorized) {
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return new Response(
+          JSON.stringify({ error: "Unauthorized - Missing authorization header" }),
+          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const token = authHeader.slice(7).trim();
       if (token !== supabaseServiceKey) {
         const { data: { user }, error: authError } = await adminClient.auth.getUser(token);
         if (authError || !user) {
@@ -50,26 +60,30 @@ Deno.serve(async (req: Request): Promise<Response> => {
           );
         }
 
-        const discordId = user.user_metadata?.discord_id || user.user_metadata?.provider_id;
         const { data: profile } = await adminClient
           .from("profiles")
           .select("id, username, nickname")
           .eq("id", user.id)
           .maybeSingle();
 
-        if (profile) {
-          operatorName = profile.nickname || profile.username || "แอดมิน";
-          const { data: hasAccess } = await adminClient.rpc("has_page_access", {
-            _user_id: profile.id,
-            _page: "contracts",
-          });
+        if (!profile) {
+          return new Response(
+            JSON.stringify({ error: "Access denied - Profile not found" }),
+            { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
 
-          if (!hasAccess) {
-            return new Response(
-              JSON.stringify({ error: "Access denied - No permission for contracts" }),
-              { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-            );
-          }
+        operatorName = profile.nickname || profile.username || "แอดมิน";
+        const { data: hasAccess } = await adminClient.rpc("has_page_access", {
+          _user_id: profile.id,
+          _page: "contracts",
+        });
+
+        if (!hasAccess) {
+          return new Response(
+            JSON.stringify({ error: "Access denied - No permission for contracts" }),
+            { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
         }
       }
     }

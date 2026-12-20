@@ -265,28 +265,49 @@ async function getOrCreateSupabaseSession(params: {
 
   // Use bear-cafe.internal domain — consistent with discord-callback
   const email = `discord_${params.discordUser.id}@bear-cafe.internal`;
-  const password = `discord_auth_${params.discordUser.id}_bear`;
+  // Cryptographically random password (never deterministic / never used for client login)
+  const generateRandomPassword = () =>
+    `${crypto.randomUUID()}-${crypto.randomUUID()}-${crypto.randomUUID()}`;
 
-  // Step 1: Try sign in with existing credentials
-  const { data: signInData, error: signInError } = await supabaseAnon.auth.signInWithPassword({
-    email,
-    password,
-  });
+  const issueMagicLinkSession = async () => {
+    const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
+      type: "magiclink",
+      email,
+    });
+    if (linkError) {
+      return { session: null, user: null, error: linkError };
+    }
+    const hashedToken = linkData?.properties?.hashed_token;
+    if (!hashedToken) {
+      return { session: null, user: null, error: new Error("magiclink_hashed_token_missing") };
+    }
+    const { data: verifyData, error: verifyError } = await supabaseAnon.auth.verifyOtp({
+      token_hash: hashedToken,
+      type: "magiclink",
+    });
+    if (verifyError || !verifyData?.session || !verifyData?.user) {
+      return { session: null, user: null, error: verifyError ?? new Error("otp_session_not_created") };
+    }
+    return { session: verifyData.session, user: verifyData.user, error: null };
+  };
 
-  if (!signInError && signInData.session) {
+  // Step 1: Try issuing a server-side session for an existing auth user via one-time magiclink token
+  const existingSignIn = await issueMagicLinkSession();
+
+  if (!existingSignIn.error && existingSignIn.session && existingSignIn.user) {
     // If target profile exists, verify that auth.users.id matches profiles.id
-    if (!targetUserId || signInData.user?.id === targetUserId) {
-      return { session: signInData.session, userId: signInData.user!.id };
+    if (!targetUserId || existingSignIn.user.id === targetUserId) {
+      return { session: existingSignIn.session, userId: existingSignIn.user.id };
     }
     // Mismatch detected: auth.users.id != profiles.id (legacy or unaligned)
     // Delete the mismatched auth user so we can recreate it with targetUserId
-    await supabaseAdmin.auth.admin.deleteUser(signInData.user!.id);
+    await supabaseAdmin.auth.admin.deleteUser(existingSignIn.user.id);
   }
 
-  // Step 2: Try to create user (specifying targetUserId to match profiles.id)
+  // Step 2: Try to create user (specifying targetUserId to match profiles.id) with random password
   const createPayload: Record<string, unknown> = {
     email,
-    password,
+    password: generateRandomPassword(),
     email_confirm: true,
     user_metadata: {
       discord_id: params.discordUser.id,
@@ -300,13 +321,9 @@ async function getOrCreateSupabaseSession(params: {
   const createResult = await supabaseAdmin.auth.admin.createUser(createPayload as any);
 
   if (!createResult.error && createResult.data.user) {
-    // Sign in with the newly created user
-    const { data: newSignIn, error: newSignInError } = await supabaseAnon.auth.signInWithPassword({
-      email,
-      password,
-    });
-    if (newSignInError || !newSignIn.session) {
-      throw new Error(`auth_sign_in_failed:${newSignInError?.message ?? "session_not_created"}`);
+    const newSignIn = await issueMagicLinkSession();
+    if (newSignIn.error || !newSignIn.session) {
+      throw new Error(`auth_sign_in_failed:${newSignIn.error?.message ?? "session_not_created"}`);
     }
     return { session: newSignIn.session, userId: createResult.data.user.id };
   }
@@ -319,7 +336,7 @@ async function getOrCreateSupabaseSession(params: {
     throw new Error(`auth_create_user_failed:${createMsg}`);
   }
 
-  // Step 3: User exists but password may be wrong or ID mismatched — find and handle
+  // Step 3: User exists but ID may be mismatched — find and align
   let foundUserId: string | null = null;
   let page = 1;
   while (!foundUserId) {
@@ -344,16 +361,15 @@ async function getOrCreateSupabaseSession(params: {
       foundUserId = retryCreate.data.user.id;
     }
   } else {
-    const updateResult = await supabaseAdmin.auth.admin.updateUserById(foundUserId, { password });
-    if (updateResult.error) throw new Error(`auth_update_user_failed:${updateResult.error.message}`);
+    // Rotate any legacy password to a random unguessable secret
+    await supabaseAdmin.auth.admin.updateUserById(foundUserId, {
+      password: generateRandomPassword(),
+    });
   }
 
-  const { data: retrySignIn, error: retryError } = await supabaseAnon.auth.signInWithPassword({
-    email,
-    password,
-  });
-  if (retryError || !retrySignIn.session) {
-    throw new Error(`auth_sign_in_failed:${retryError?.message ?? "session_not_created"}`);
+  const retrySignIn = await issueMagicLinkSession();
+  if (retrySignIn.error || !retrySignIn.session) {
+    throw new Error(`auth_sign_in_failed:${retrySignIn.error?.message ?? "session_not_created"}`);
   }
 
   return { session: retrySignIn.session, userId: foundUserId };

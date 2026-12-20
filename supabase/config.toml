@@ -34,9 +34,6 @@ verify_jwt = false
 [functions.transfer-roles]
 verify_jwt = false
 
-[functions.bdfd-api]
-verify_jwt = false
-
 [functions.trading-history-ingest]
 verify_jwt = false
 

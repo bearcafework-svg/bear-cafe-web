@@ -2,8 +2,17 @@ import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-bot-secret, x-webhook-secret",
 };
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
 
 const CYCLE_SECONDS      = 600;
 const BASE_PER_CYCLE     = 8;
@@ -223,6 +232,24 @@ Deno.serve(async (req): Promise<Response> => {
     if (!supabaseUrl || !supabaseKey) {
       return new Response(JSON.stringify({ error: "Missing env vars" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    // Fail-closed server-to-server authorization: require service_role Bearer or Bot/Webhook shared secret
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    const providedSecret = (req.headers.get("x-bot-secret") || req.headers.get("x-webhook-secret") || "").trim();
+    const expectedSecret = (
+      Deno.env.get("VOICE_POINTS_SECRET") ||
+      Deno.env.get("DISCORD_VOICE_WEBHOOK_SECRET") ||
+      ""
+    ).trim();
+
+    const isServiceCaller = Boolean(bearerToken && timingSafeEqual(bearerToken, supabaseKey));
+    const isSecretCaller = Boolean(expectedSecret && providedSecret && timingSafeEqual(providedSecret, expectedSecret));
+
+    if (!isServiceCaller && !isSecretCaller) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     const db = createClient(supabaseUrl, supabaseKey, {

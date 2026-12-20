@@ -48,32 +48,35 @@ Deno.serve(async (req): Promise<Response> => {
       );
     }
 
-    // Get user's discord_id from metadata to verify they're granting to themselves
-    const userDiscordId = user.user_metadata?.discord_id || user.user_metadata?.provider_id;
-    if (!userDiscordId) {
+    // Security: Always require Admin / Owner / Staff ('contracts' or 'roles' page access)
+    // Never allow arbitrary self-granting of Discord roles.
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('id, role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    const targetProfileId = profile?.id ?? user.id;
+    const isProfileOwner = profile?.role === 'owner';
+
+    const { data: hasPageAccess } = await supabase.rpc('has_any_page_access', {
+      _user_id: targetProfileId,
+      _pages: ['contracts', 'roles'],
+    });
+    const { data: isAdmin } = await supabase.rpc('has_role', {
+      _user_id: targetProfileId,
+      _role: 'admin',
+    });
+    const { data: isMod } = await supabase.rpc('has_role', {
+      _user_id: targetProfileId,
+      _role: 'moderator',
+    });
+
+    if (!isProfileOwner && !hasPageAccess && !isAdmin && !isMod) {
       return new Response(
-        JSON.stringify({ error: 'No Discord ID found in user profile' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        JSON.stringify({ error: 'Forbidden: admin or contracts/roles permission required' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
-    }
-
-    // Security: Only allow users to grant roles to themselves UNLESS caller is admin with contracts/roles page access
-    if (userDiscordId !== discordUserId) {
-      const { data: hasPageAccess } = await supabase.rpc('has_any_page_access', {
-        _user_id: user.id,
-        _pages: ['contracts', 'roles'],
-      });
-      const { data: isAdmin } = await supabase.rpc('has_role', {
-        _user_id: user.id,
-        _role: 'admin',
-      });
-
-      if (!hasPageAccess && !isAdmin) {
-        return new Response(
-          JSON.stringify({ error: 'Cannot grant role to another user' }),
-          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
     }
 
     // Get Discord bot credentials

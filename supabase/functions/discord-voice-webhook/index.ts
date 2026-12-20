@@ -21,12 +21,18 @@ Deno.serve(async (req): Promise<Response> => {
   }
 
   try {
-    // Verify webhook secret (optional but recommended)
-    const webhookSecret = req.headers.get('x-webhook-secret');
-    const expectedSecret = Deno.env.get('DISCORD_VOICE_WEBHOOK_SECRET');
-    
-    if (expectedSecret && webhookSecret !== expectedSecret) {
-      console.error('Invalid webhook secret');
+    // Fail-closed webhook secret verification (or service_role Bearer)
+    const webhookSecret = (req.headers.get('x-webhook-secret') ?? '').trim();
+    const expectedSecret = (Deno.env.get('DISCORD_VOICE_WEBHOOK_SECRET') ?? '').trim();
+    const authHeader = req.headers.get('Authorization') ?? '';
+    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const serviceRoleKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
+
+    const isServiceCaller = Boolean(serviceRoleKey && bearerToken && bearerToken === serviceRoleKey);
+    const isSecretCaller = Boolean(expectedSecret && webhookSecret && webhookSecret === expectedSecret);
+
+    if (!isServiceCaller && !isSecretCaller) {
+      console.error('Unauthorized voice webhook request');
       return new Response(
         JSON.stringify({ error: 'Unauthorized' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

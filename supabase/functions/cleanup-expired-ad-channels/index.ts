@@ -34,23 +34,68 @@ Deno.serve(async (req): Promise<Response> => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    // Optional Auth check if called by user from Dashboard
+    // Strict Fail-Closed Authorization: Service Role, Cron Secret, or Staff with 'contracts' permission
     let operatorName = "ระบบอัตโนมัติ (Cleanup Service)";
     const authHeader = req.headers.get("Authorization");
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      const token = authHeader.replace("Bearer ", "");
-      const { data: { user } } = await adminClient.auth.getUser(token);
-      if (user) {
+    const cronSecretHeader = req.headers.get("x-cron-secret");
+    const expectedCronSecret = Deno.env.get("CRON_SECRET");
+    const isCronAuthorized = Boolean(expectedCronSecret && cronSecretHeader && cronSecretHeader === expectedCronSecret);
+
+    if (!isCronAuthorized) {
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return new Response(
+          JSON.stringify({ error: "Unauthorized - Missing authorization header" }),
+          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const token = authHeader.slice(7).trim();
+      if (token !== supabaseServiceKey) {
+        const { data: { user }, error: authError } = await adminClient.auth.getUser(token);
+        if (authError || !user) {
+          return new Response(
+            JSON.stringify({ error: "Unauthorized - Invalid token" }),
+            { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
         const discordId = user.user_metadata?.discord_id || user.user_metadata?.provider_id;
-        const { data: profile } = await adminClient
+        let { data: profile } = await adminClient
           .from("profiles")
-          .select("id, username, discord_username")
-          .eq("discord_id", discordId)
+          .select("id, username, discord_username, role")
+          .eq("id", user.id)
           .maybeSingle();
 
-        if (profile) {
-          operatorName = profile.discord_username || profile.username || "Admin";
+        if (!profile && discordId) {
+          const fallbackRes = await adminClient
+            .from("profiles")
+            .select("id, username, discord_username, role")
+            .eq("discord_id", discordId)
+            .maybeSingle();
+          profile = fallbackRes.data;
         }
+
+        if (!profile) {
+          return new Response(
+            JSON.stringify({ error: "Forbidden - Profile not found" }),
+            { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const isProfileOwner = profile.role === "owner";
+        const { data: hasAccess } = await adminClient.rpc("has_page_access", {
+          _user_id: profile.id,
+          _page: "contracts",
+        });
+
+        if (!isProfileOwner && !hasAccess) {
+          return new Response(
+            JSON.stringify({ error: "Forbidden - Contracts permission required" }),
+            { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        operatorName = profile.discord_username || profile.username || "Admin";
       }
     }
 

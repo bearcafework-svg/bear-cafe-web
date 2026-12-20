@@ -88,11 +88,20 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
     const resolveRef = useRef<((token: string) => void) | null>(null);
     const rejectRef = useRef<((error: Error) => void) | null>(null);
     const tokenRef = useRef<string | null>(null);
+    const isExecutingRef = useRef(false);
+    const timeoutIdRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [isWidgetReady, setIsWidgetReady] = useState(false);
     const initAttemptedRef = useRef(false);
     const errorCountRef = useRef(0);
     const FALLBACK_THRESHOLD = 1; // Reduced from 2 for faster fallback
     const isDisabled = import.meta.env.VITE_DISABLE_TURNSTILE === 'true';
+
+    const clearPendingTimeout = () => {
+      if (timeoutIdRef.current) {
+        clearTimeout(timeoutIdRef.current);
+        timeoutIdRef.current = null;
+      }
+    };
 
     useEffect(() => {
       if (initAttemptedRef.current) return;
@@ -123,11 +132,14 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
             }
           }
 
+          isExecutingRef.current = true;
           widgetIdRef.current = window.turnstile.render(containerRef.current, {
             sitekey: siteKey,
             size: 'invisible',
             action,
             callback: (token: string) => {
+              clearPendingTimeout();
+              isExecutingRef.current = false;
               tokenRef.current = token;
               errorCountRef.current = 0;
               resolveRef.current?.(token);
@@ -135,6 +147,8 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
               rejectRef.current = null;
             },
             'error-callback': (errorCode?: string) => {
+              clearPendingTimeout();
+              isExecutingRef.current = false;
               console.warn('[Turnstile] Widget error:', errorCode);
               errorCountRef.current++;
               tokenRef.current = null;
@@ -154,6 +168,8 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
               rejectRef.current = null;
             },
             'expired-callback': () => {
+              clearPendingTimeout();
+              isExecutingRef.current = false;
               tokenRef.current = null;
               rejectRef.current?.(new Error('Turnstile expired'));
               resolveRef.current = null;
@@ -166,6 +182,7 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
             onReady?.();
           }
         } catch (error) {
+          isExecutingRef.current = false;
           console.error('[Turnstile] Init error:', error);
           if (mounted) {
             onError?.(error instanceof Error ? error : new Error('Turnstile init failed'));
@@ -180,6 +197,7 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
 
       return () => {
         mounted = false;
+        clearPendingTimeout();
       };
     }, [siteKey, action, onError, onReady]);
 
@@ -220,25 +238,38 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
             resolve('TURNSTILE_BYPASS_DEV');
           };
 
-          try {
-            window.turnstile.execute(widgetIdRef.current);
-          } catch (error) {
-            console.error('[Turnstile] Execute error:', error);
-            // On execute error, use bypass
-            resolve('TURNSTILE_BYPASS_DEV');
+          // Only call execute() if the widget is not already executing from initial render
+          if (!isExecutingRef.current) {
+            try {
+              isExecutingRef.current = true;
+              window.turnstile.reset(widgetIdRef.current);
+              window.turnstile.execute(widgetIdRef.current);
+            } catch (error) {
+              isExecutingRef.current = false;
+              console.error('[Turnstile] Execute error:', error);
+              // On execute error, use bypass
+              resolve('TURNSTILE_BYPASS_DEV');
+              resolveRef.current = null;
+              rejectRef.current = null;
+              return;
+            }
           }
 
-          // Fast timeout after 2 seconds for smooth UX
-          setTimeout(() => {
+          // Wait up to 10 seconds for Turnstile WebGL/browser challenge to finish
+          clearPendingTimeout();
+          timeoutIdRef.current = setTimeout(() => {
             if (resolveRef.current) {
+              isExecutingRef.current = false;
               console.log('[Turnstile] Execution timeout, using bypass');
               resolveRef.current('TURNSTILE_BYPASS_DEV');
               resolveRef.current = null;
               rejectRef.current = null;
             }
-          }, 2000);
+          }, 10000);
         }),
       reset: () => {
+        clearPendingTimeout();
+        isExecutingRef.current = false;
         tokenRef.current = null;
         if (window.turnstile && widgetIdRef.current) {
           try {

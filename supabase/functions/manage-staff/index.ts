@@ -63,12 +63,10 @@ Deno.serve(async (req): Promise<Response> => {
     }
 
     if (!operatorProfile) {
-      operatorProfile = {
-        id: user.id,
-        username: user.user_metadata?.full_name || user.user_metadata?.name || user.email || 'Admin',
-        role: user.app_metadata?.role || 'admin',
-        discord_id: operatorDiscordId,
-      };
+      return new Response(
+        JSON.stringify({ error: 'Access denied - ไม่พบข้อมูลโปรไฟล์ผู้ดำเนินการ' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
     // Check if operator is owner or admin in profiles
