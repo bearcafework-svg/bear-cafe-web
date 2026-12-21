@@ -81,33 +81,48 @@ serve(async (req) => {
       code: string
       reward_type: string
       points?: number | null
+      gacha_coins?: number | null
       role_id?: string | null
     }
 
-    // Get current user points
+    // Get current user points & gacha_coins
     const { data: userRow } = await sb
       .from('user_points')
-      .select('*')
+      .select('points, max_cap, gacha_coins')
       .eq('discord_id', userId)
       .maybeSingle()
 
     let currentPoints = userRow?.points ?? 0
     const currentCap = Math.max(userRow?.max_cap ?? 750, 750)
+    let currentGachaCoins = Number(userRow?.gacha_coins ?? 0)
 
-    const granted: { pointsAdded?: number; roleGranted?: string } = {}
+    const granted: { pointsAdded?: number; gachaCoinsAdded?: number; roleGranted?: string } = {}
+    let shouldUpsertUserPoints = false
 
     // Add points
-    if (codeData.reward_type === 'points' || codeData.reward_type === 'both') {
-      const pointsToAdd = codeData.points ?? 0
+    const pointsToAdd = Number(codeData.points ?? 0)
+    if ((codeData.reward_type === 'points' || codeData.reward_type === 'both') && pointsToAdd > 0) {
       granted.pointsAdded = pointsToAdd
-      const newPoints = Math.min(currentPoints + pointsToAdd, currentCap)
+      currentPoints = Math.min(currentPoints + pointsToAdd, currentCap)
+      shouldUpsertUserPoints = true
+    }
+
+    // Add gacha coins (uncapped, consistent with coinGachaService / starCoin)
+    const coinsToAdd = Number(codeData.gacha_coins ?? 0)
+    if ((codeData.reward_type === 'gacha_coins' || codeData.reward_type === 'both') && coinsToAdd > 0) {
+      granted.gachaCoinsAdded = coinsToAdd
+      currentGachaCoins = currentGachaCoins + coinsToAdd
+      shouldUpsertUserPoints = true
+    }
+
+    if (shouldUpsertUserPoints) {
       await sb.from('user_points').upsert({
         discord_id: userId,
-        points: newPoints,
+        points: currentPoints,
         max_cap: currentCap,
+        gacha_coins: currentGachaCoins,
         updated_at: new Date().toISOString(),
-      })
-      currentPoints = newPoints
+      }, { onConflict: 'discord_id' })
     }
 
     // Role grant
@@ -128,6 +143,7 @@ serve(async (req) => {
       code: codeData.code,
       granted,
       pointsNow: currentPoints,
+      gachaCoinsNow: currentGachaCoins,
     })
   } catch (err: any) {
     return json({ ok: false, error: err.message }, 500)

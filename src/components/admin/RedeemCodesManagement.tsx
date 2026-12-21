@@ -40,13 +40,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
 import { formatThaiDate } from '@/lib/thai-date';
 
-type RewardType = 'points' | 'role' | 'both';
+type RewardType = 'points' | 'gacha_coins' | 'role' | 'both';
 type StatusFilter = 'all' | 'enabled' | 'disabled' | 'expired' | 'not_started';
 
 type RedeemCode = {
   code: string;
   reward_type: string | null;
   points: number | null;
+  gacha_coins?: number | null;
   role_id: string | null;
   max_uses: number | null;
   used_count: number | null;
@@ -68,6 +69,7 @@ type UserPoint = {
   discord_id: string;
   points: number;
   max_cap: number;
+  gacha_coins?: number | null;
   updated_at: string | null;
 };
 
@@ -75,6 +77,7 @@ type FormState = {
   code: string;
   rewardType: RewardType;
   points: string;
+  gachaCoins: string;
   roleId: string;
   startAt: string;
   endAt: string;
@@ -83,7 +86,7 @@ type FormState = {
 };
 
 const defaultForm: FormState = {
-  code: '', rewardType: 'points', points: '0', roleId: '',
+  code: '', rewardType: 'points', points: '0', gachaCoins: '0', roleId: '',
   startAt: '', endAt: '', maxUses: '0', enabled: true,
 };
 
@@ -93,9 +96,18 @@ const REWARD_TYPE_RICH_OPTIONS: RichSelectItem[] = [
     label: 'แต้มสะสม (Points)',
     value: 'points',
     description: 'มอบแต้มสะสมสำหรับใช้แลกซื้อไอเทมหรือบริการในคาเฟ่',
-    icon: '🪙',
+    icon: '🍓',
     badge: 'แต้มคาเฟ่',
     badgeColor: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25',
+  },
+  {
+    id: 'reward-gacha-coins',
+    label: 'เหรียญกาชา (Gacha Coins)',
+    value: 'gacha_coins',
+    description: 'มอบเหรียญกาชาเข้าบัญชีผู้ใช้ (บวกเพิ่มทันทีไม่ติดเพดานแต้ม)',
+    icon: '🪙',
+    badge: 'เหรียญกาชา',
+    badgeColor: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/25',
   },
   {
     id: 'reward-role',
@@ -108,9 +120,9 @@ const REWARD_TYPE_RICH_OPTIONS: RichSelectItem[] = [
   },
   {
     id: 'reward-both',
-    label: 'แต้มสะสม + ยศ Discord (Both)',
+    label: 'แพ็กเกจรวม (แต้ม / เหรียญกาชา / ยศ)',
     value: 'both',
-    description: 'มอบทั้งแต้มสะสมและยศพิเศษในเซิร์ฟเวอร์พร้อมกันในการแลกครั้งเดียว',
+    description: 'มอบหลายรางวัลพร้อมกันในโค้ดเดียว เลือกกรอกเฉพาะช่องที่ต้องการแจกได้',
     icon: '🎁',
     badge: 'แพ็กเกจรวม',
     badgeColor: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
@@ -271,6 +283,7 @@ function CodesTab() {
       code: c.code,
       rewardType: (c.reward_type as RewardType) ?? 'points',
       points: `${c.points ?? 0}`,
+      gachaCoins: `${c.gacha_coins ?? 0}`,
       roleId: c.role_id ?? '',
       startAt: formatDateTimeLocal(c.start_at),
       endAt: formatDateTimeLocal(c.end_at),
@@ -285,13 +298,45 @@ function CodesTab() {
       toast({ title: 'กรุณากรอกโค้ด', variant: 'destructive' });
       return;
     }
+
+    const pointsVal =
+      formState.rewardType === 'points' || formState.rewardType === 'both'
+        ? Math.max(0, Number(formState.points) || 0)
+        : 0;
+    const gachaCoinsVal =
+      formState.rewardType === 'gacha_coins' || formState.rewardType === 'both'
+        ? Math.max(0, Number(formState.gachaCoins) || 0)
+        : 0;
+    const roleIdVal =
+      formState.rewardType === 'role' || formState.rewardType === 'both'
+        ? formState.roleId.trim() || null
+        : null;
+
+    if (formState.rewardType === 'points' && pointsVal <= 0) {
+      toast({ title: 'กรุณากรอกจำนวนแต้มที่มากกว่า 0', variant: 'destructive' });
+      return;
+    }
+    if (formState.rewardType === 'gacha_coins' && gachaCoinsVal <= 0) {
+      toast({ title: 'กรุณากรอกจำนวนเหรียญกาชาที่มากกว่า 0', variant: 'destructive' });
+      return;
+    }
+    if (formState.rewardType === 'role' && !roleIdVal) {
+      toast({ title: 'กรุณาเลือกหรือกรอก Role ID', variant: 'destructive' });
+      return;
+    }
+    if (formState.rewardType === 'both' && pointsVal <= 0 && gachaCoinsVal <= 0 && !roleIdVal) {
+      toast({ title: 'กรุณาระบุรางวัลอย่างน้อย 1 อย่าง (แต้ม, เหรียญกาชา หรือ ยศ)', variant: 'destructive' });
+      return;
+    }
+
     setSaving(true);
     try {
       const upsertData: any = {
         code: formState.code.trim().toUpperCase(),
         reward_type: formState.rewardType,
-        points: formState.rewardType === 'role' ? 0 : Number(formState.points) || 0,
-        role_id: formState.rewardType === 'points' ? null : formState.roleId.trim() || null,
+        points: pointsVal,
+        gacha_coins: gachaCoinsVal,
+        role_id: roleIdVal,
         max_uses: Number(formState.maxUses) || 0,
         is_enabled: formState.enabled,
         start_at: formState.startAt ? new Date(formState.startAt).toISOString() : null,
@@ -366,7 +411,7 @@ function CodesTab() {
       <AdminPageSection
         icon={Ticket}
         title="โค้ดแลกรับ"
-        description="จัดการโค้ดแลกรับแต้มและยศ (Supabase)"
+        description="จัดการโค้ดแลกรับแต้ม เหรียญกาชา และยศ (Supabase)"
         badge={<AdminStatusBadge variant="neutral" size="sm">{filteredCodes.length} โค้ด</AdminStatusBadge>}
         actions={
           <Button onClick={handleOpenCreate} className="h-9 rounded-[var(--admin-radius-control)] gap-2">
@@ -519,7 +564,7 @@ function CodesTab() {
                 className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 sm:col-span-2">
               <RichSelect
                 label="ประเภทของรางวัล (Reward Type)"
                 value={formState.rewardType}
@@ -531,12 +576,24 @@ function CodesTab() {
             </div>
             {(formState.rewardType === 'points' || formState.rewardType === 'both') && (
               <div className="space-y-2">
-                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Points</Label>
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">แต้มสะสม (Points)</Label>
                 <Input
                   type="number"
                   min="0"
                   value={formState.points}
                   onChange={e => setFormState(p => ({ ...p, points: e.target.value }))}
+                  className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                />
+              </div>
+            )}
+            {(formState.rewardType === 'gacha_coins' || formState.rewardType === 'both') && (
+              <div className="space-y-2">
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">เหรียญกาชา (Gacha Coins)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={formState.gachaCoins}
+                  onChange={e => setFormState(p => ({ ...p, gachaCoins: e.target.value }))}
                   className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                 />
               </div>
@@ -873,7 +930,7 @@ function UserPointsTab() {
           </AdminFilterBar>
 
           {loading ? (
-            <AdminSkeletonTable rows={5} cols={6} />
+            <AdminSkeletonTable rows={5} cols={7} />
           ) : filtered.length === 0 ? (
             <AdminEmptyState
               icon={Users}
@@ -888,6 +945,7 @@ function UserPointsTab() {
                     <AdminTableHead>Discord ID</AdminTableHead>
                     <AdminTableHead>Points</AdminTableHead>
                     <AdminTableHead>Max Cap</AdminTableHead>
+                    <AdminTableHead>เหรียญกาชา</AdminTableHead>
                     <AdminTableHead>Progress</AdminTableHead>
                     <AdminTableHead>อัปเดตล่าสุด</AdminTableHead>
                     <AdminTableHead className="text-right">จัดการ</AdminTableHead>
@@ -904,6 +962,9 @@ function UserPointsTab() {
                           {u.points.toLocaleString()}
                         </AdminTableCell>
                         <AdminTableCell>{u.max_cap.toLocaleString()}</AdminTableCell>
+                        <AdminTableCell className="font-semibold text-purple-600 dark:text-purple-400">
+                          🪙 {Number(u.gacha_coins ?? 0).toLocaleString()}
+                        </AdminTableCell>
                         <AdminTableCell className="w-32">
                           <Progress value={percent} className="h-2" />
                         </AdminTableCell>
@@ -1026,9 +1087,24 @@ function getStatusBadgeVariant(s: StatusFilter): 'success' | 'neutral' | 'warnin
 }
 
 function renderReward(c: RedeemCode) {
-  if (c.reward_type === 'both') return `+${formatNumber(c.points ?? 0)} แต้ม + ยศ`;
+  const parts: string[] = [];
+  const pts = Number(c.points ?? 0);
+  const coins = Number(c.gacha_coins ?? 0);
+
+  if ((c.reward_type === 'points' || c.reward_type === 'both') && pts > 0) {
+    parts.push(`+${formatNumber(pts)} แต้ม`);
+  }
+  if ((c.reward_type === 'gacha_coins' || c.reward_type === 'both') && coins > 0) {
+    parts.push(`+${formatNumber(coins)} เหรียญกาชา`);
+  }
+  if ((c.reward_type === 'role' || c.reward_type === 'both') && c.role_id) {
+    parts.push(c.reward_type === 'role' ? `ยศ: ${c.role_id}` : 'ยศ');
+  }
+
+  if (parts.length > 0) return parts.join(' + ');
+  if (c.reward_type === 'gacha_coins') return `+${formatNumber(coins)} เหรียญกาชา`;
   if (c.reward_type === 'role') return `ยศ: ${c.role_id ?? '-'}`;
-  return `+${formatNumber(c.points ?? 0)} แต้ม`;
+  return `+${formatNumber(pts)} แต้ม`;
 }
 
 function renderDateRange(c: RedeemCode) {
@@ -1038,7 +1114,8 @@ function renderDateRange(c: RedeemCode) {
 function formatRewardDetails(details: any): string {
   if (!details) return '-';
   const parts: string[] = [];
-  if (details.pointsAdded) parts.push(`+${details.pointsAdded} แต้ม`);
+  if (details.pointsAdded) parts.push(`+${formatNumber(Number(details.pointsAdded))} แต้ม`);
+  if (details.gachaCoinsAdded) parts.push(`+${formatNumber(Number(details.gachaCoinsAdded))} เหรียญกาชา`);
   if (details.roleGranted) parts.push(`ยศ: ${details.roleGranted}`);
   return parts.length > 0 ? parts.join(', ') : '-';
 }
