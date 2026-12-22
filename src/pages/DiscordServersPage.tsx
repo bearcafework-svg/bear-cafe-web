@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/lib/auth-context';
 import { refreshServerFromDiscord } from '@/lib/discord-server-refresh';
@@ -11,15 +11,21 @@ import { useToast } from '@/hooks/use-toast';
 import { Footer } from '@/components/bear-cafe/Footer';
 import { AnimatedThemeToggler } from '@/components/ui/animated-theme-toggler';
 import { ExpiredServerCard } from '@/components/discord/ExpiredServerCard';
-import { EditLinkDialog } from '@/components/discord/EditLinkDialog';
-import { EditVibeDialog } from '@/components/discord/EditVibeDialog';
-import { FindYourVibeDialog } from '@/components/discord/FindYourVibeDialog';
-import { ShopShowcaseDialog } from '@/components/discord/ShopShowcaseDialog';
-import { AddServerDialog } from '@/components/discord/AddServerDialog';
 import { VibeTraitsDropdown } from '@/components/discord/VibeTraitsDropdown';
-import { ServerReviewsDialog } from '@/components/discord/ServerReviewsDialog';
-import { EditSlugDialog } from '@/components/discord/EditSlugDialog';
-import { OwnerOnboardingTour } from '@/components/discord/OwnerOnboardingTour';
+import type { KumaPublicStats } from '@/components/discord/KumaBotShowcaseModal';
+
+// Lazy-load heavy homepage dialogs/modals so initial JS bundle & mobile LCP stay fast
+const EditLinkDialog = lazy(() => import('@/components/discord/EditLinkDialog').then((m) => ({ default: m.EditLinkDialog })));
+const EditVibeDialog = lazy(() => import('@/components/discord/EditVibeDialog').then((m) => ({ default: m.EditVibeDialog })));
+const FindYourVibeDialog = lazy(() => import('@/components/discord/FindYourVibeDialog').then((m) => ({ default: m.FindYourVibeDialog })));
+const ShopShowcaseDialog = lazy(() => import('@/components/discord/ShopShowcaseDialog').then((m) => ({ default: m.ShopShowcaseDialog })));
+const AddServerDialog = lazy(() => import('@/components/discord/AddServerDialog').then((m) => ({ default: m.AddServerDialog })));
+const ServerReviewsDialog = lazy(() => import('@/components/discord/ServerReviewsDialog').then((m) => ({ default: m.ServerReviewsDialog })));
+const EditSlugDialog = lazy(() => import('@/components/discord/EditSlugDialog').then((m) => ({ default: m.EditSlugDialog })));
+const OwnerOnboardingTour = lazy(() => import('@/components/discord/OwnerOnboardingTour').then((m) => ({ default: m.OwnerOnboardingTour })));
+const KumaBotInviteDialog = lazy(() => import('@/components/discord/KumaBotInviteDialog').then((m) => ({ default: m.KumaBotInviteDialog })));
+const KumaNotifySettingsModal = lazy(() => import('@/components/discord/KumaNotifySettingsModal').then((m) => ({ default: m.KumaNotifySettingsModal })));
+const KumaBotShowcaseModal = lazy(() => import('@/components/discord/KumaBotShowcaseModal').then((m) => ({ default: m.KumaBotShowcaseModal })));
 import {
   DoodleCoffeeCup,
   DoodleUnderline,
@@ -36,10 +42,6 @@ import { Loader2, ArrowUp, Timer, Trash2 } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { playSoftKeyClick } from '@/lib/soft-keyboard-sound';
 import { sanitizeDiscordInviteUrl } from '@/lib/url-sanitizer';
-import { KumaBotInviteDialog } from '@/components/discord/KumaBotInviteDialog';
-import { KumaNotifySettingsModal } from '@/components/discord/KumaNotifySettingsModal';
-import { KumaBotShowcaseModal, type KumaPublicStats } from '@/components/discord/KumaBotShowcaseModal';
-import { ServerEventsManageModal } from '@/components/discord/ServerEventsManageModal';
 import { fetchServerEntitlementsMap, type ServerEntitlement } from '@/lib/server-entitlements';
 import { Doodle } from '@/components/ui/Doodle';
 import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
@@ -2811,11 +2813,23 @@ export default function DiscordServersPage() {
               className="text-2xl sm:text-3xl xl:text-[2.25rem] font-bold text-foreground tracking-tight font-athiti leading-tight"
               style={{ fontFamily: "'Athiti', sans-serif" }}
             >
-              {t('home.hero.titlePrefix')}{' '}
-              <span className="relative inline-block text-primary font-bold">
-                {t('home.hero.titleHighlight')}
-                <DoodleUnderline className="absolute -bottom-1.5 left-0 text-primary/70 pointer-events-none" />
-              </span>
+              {activeCategoryObj ? (
+                <>
+                  รวมกลุ่มดิสคอร์ด{' '}
+                  <span className="relative inline-block text-primary font-bold">
+                    {activeCategoryObj.name}
+                    <DoodleUnderline className="absolute -bottom-1.5 left-0 text-primary/70 pointer-events-none" />
+                  </span>
+                </>
+              ) : (
+                <>
+                  {t('home.hero.titlePrefix')}{' '}
+                  <span className="relative inline-block text-primary font-bold">
+                    {t('home.hero.titleHighlight')}
+                    <DoodleUnderline className="absolute -bottom-1.5 left-0 text-primary/70 pointer-events-none" />
+                  </span>
+                </>
+              )}
             </motion.h1>
 
             <motion.div
@@ -3729,83 +3743,95 @@ export default function DiscordServersPage() {
 
       <Footer />
 
-      {/* Kuma Bot Showcase Modal — Interactive 13-game preview before inviting */}
-      <KumaBotShowcaseModal
-        open={isKumaShowcaseOpen}
-        onOpenChange={setIsKumaShowcaseOpen}
-        stats={kumaPublicStats}
-      />
+      <Suspense fallback={null}>
+        {/* Kuma Bot Showcase Modal — Interactive 13-game preview before inviting */}
+        {isKumaShowcaseOpen && (
+          <KumaBotShowcaseModal
+            open={isKumaShowcaseOpen}
+            onOpenChange={setIsKumaShowcaseOpen}
+            stats={kumaPublicStats}
+          />
+        )}
 
-      {/* Kuma Bot Invite Dialog */}
-      <KumaBotInviteDialog
-        open={isKumaInviteOpen}
-        onOpenChange={setIsKumaInviteOpen}
-        serverName={kumaInviteServer?.name}
-        serverIcon={kumaInviteServer?.icon_url}
-        discordId={kumaInviteServer?.discord_id}
-        hasKumaBot={Boolean(kumaInviteServer?.has_akari_bot)}
-      />
+        {/* Kuma Bot Invite Dialog */}
+        {isKumaInviteOpen && (
+          <KumaBotInviteDialog
+            open={isKumaInviteOpen}
+            onOpenChange={setIsKumaInviteOpen}
+            serverName={kumaInviteServer?.name}
+            serverIcon={kumaInviteServer?.icon_url}
+            discordId={kumaInviteServer?.discord_id}
+            hasKumaBot={Boolean(kumaInviteServer?.has_akari_bot)}
+          />
+        )}
 
-      {/* EditLinkDialog — for owner to update expired invite links (Req 5.3–5.6, 6.1–6.9) */}
-      <EditLinkDialog
-        server={editLinkServer}
-        open={isEditLinkOpen}
-        onOpenChange={(open) => {
-          setIsEditLinkOpen(open);
-          if (!open) setEditLinkServer(null);
-        }}
-        onSuccess={(serverId, updatedData) => {
-          // Update the server in public listing and clear from expired section
-          setServers((prev) =>
-            prev.map((s) =>
-              s.id === serverId
-                ? {
-                    ...s,
-                    invite_status: 'valid' as const,
-                    ...(updatedData || {}),
+        {/* EditLinkDialog — for owner to update expired invite links (Req 5.3–5.6, 6.1–6.9) */}
+        {isEditLinkOpen && (
+          <EditLinkDialog
+            server={editLinkServer}
+            open={isEditLinkOpen}
+            onOpenChange={(open) => {
+              setIsEditLinkOpen(open);
+              if (!open) setEditLinkServer(null);
+            }}
+            onSuccess={(serverId, updatedData) => {
+              // Update the server in public listing and clear from expired section
+              setServers((prev) =>
+                prev.map((s) =>
+                  s.id === serverId
+                    ? {
+                        ...s,
+                        invite_status: 'valid' as const,
+                        ...(updatedData || {}),
                   }
                 : s
             )
           );
-          setOwnerExpiredServers((prev) => prev.filter((s) => s.id !== serverId));
-          setEditLinkServer(null);
-        }}
-      />
+            setOwnerExpiredServers((prev) => prev.filter((s) => s.id !== serverId));
+            setEditLinkServer(null);
+          }}
+          />
+        )}
 
-      {/* EditVibeDialog — for owner to configure Server Vibe Profile & Traits */}
-      <EditVibeDialog
-        server={editVibeServer}
-        open={isEditVibeOpen}
-        onOpenChange={(open) => {
-          setIsEditVibeOpen(open);
-          if (!open) setEditVibeServer(null);
-        }}
-        onSuccess={(serverId, updatedData) => {
-          setServers((prev) =>
-            prev.map((s) =>
-              s.id === serverId
-                ? {
-                    ...s,
-                    traits: updatedData.traits,
-                    server_profile: updatedData.server_profile,
-                  }
-                : s
-            )
-          );
-          setEditVibeServer(null);
-        }}
-      />
+        {/* EditVibeDialog — for owner to configure Server Vibe Profile & Traits */}
+        {isEditVibeOpen && (
+          <EditVibeDialog
+            server={editVibeServer}
+            open={isEditVibeOpen}
+            onOpenChange={(open) => {
+              setIsEditVibeOpen(open);
+              if (!open) setEditVibeServer(null);
+            }}
+            onSuccess={(serverId, updatedData) => {
+              setServers((prev) =>
+                prev.map((s) =>
+                  s.id === serverId
+                    ? {
+                        ...s,
+                        traits: updatedData.traits,
+                        server_profile: updatedData.server_profile,
+                      }
+                    : s
+                )
+              );
+              setEditVibeServer(null);
+            }}
+          />
+        )}
 
-      {/* Kuma Notify Settings Modal — Configure Join & Review notifications on Web */}
-      <KumaNotifySettingsModal
-        server={kumaNotifyServer}
-        open={isKumaNotifyOpen}
-        onOpenChange={(open) => {
-          setIsKumaNotifyOpen(open);
-          if (!open) setKumaNotifyServer(null);
-        }}
-        onBotStatusSynced={handleKumaBotStatusSynced}
-      />
+        {/* Kuma Notify Settings Modal — Configure Join & Review notifications on Web */}
+        {isKumaNotifyOpen && (
+          <KumaNotifySettingsModal
+            server={kumaNotifyServer}
+            open={isKumaNotifyOpen}
+            onOpenChange={(open) => {
+              setIsKumaNotifyOpen(open);
+              if (!open) setKumaNotifyServer(null);
+            }}
+            onBotStatusSynced={handleKumaBotStatusSynced}
+          />
+        )}
+      </Suspense>
 
       {/* Delete Confirmation Dialog (Owner only) */}
       <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!isDeleting && !open) setDeleteTarget(null); }}>
@@ -3846,69 +3872,76 @@ export default function DiscordServersPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Add Server Dialog (Progressive Disclosure) */}
-      <AddServerDialog
-        open={isAddOpen}
-        onOpenChange={setIsAddOpen}
-        categories={categories}
-        user={user}
-        onSuccess={fetchData}
-        initialInviteUrl={addInitialInvite}
-        initialCategoryId={addInitialCategory}
-      />
+      <Suspense fallback={null}>
+        {/* Add Server Dialog (Progressive Disclosure) */}
+        {isAddOpen && (
+          <AddServerDialog
+            open={isAddOpen}
+            onOpenChange={setIsAddOpen}
+            categories={categories}
+            user={user}
+            onSuccess={fetchData}
+            initialInviteUrl={addInitialInvite}
+            initialCategoryId={addInitialCategory}
+          />
+        )}
 
-      {/* Find Your Vibe Matchmaker Dialog (Phase 3) */}
-      <FindYourVibeDialog
-        open={isVibeOpen}
-        onOpenChange={setIsVibeOpen}
-        servers={servers}
-        onJoinServer={handleClickJoin}
-      />
+        {/* Find Your Vibe Matchmaker Dialog (Phase 3) */}
+        {isVibeOpen && (
+          <FindYourVibeDialog
+            open={isVibeOpen}
+            onOpenChange={setIsVibeOpen}
+            servers={servers}
+            onJoinServer={handleClickJoin}
+          />
+        )}
 
-      {/* Shop Showcase Dialog (Demo) */}
-      <ShopShowcaseDialog
-        open={isShopShowcaseOpen}
-        onOpenChange={setIsShopShowcaseOpen}
-        server={shopShowcaseServer}
-        isOwner={Boolean(user && shopShowcaseServer && shopShowcaseServer.owner_id === user.discord_id) || true}
-        onJoinDiscord={handleClickJoin}
-      />
+        {/* Shop Showcase Dialog (Demo) */}
+        {isShopShowcaseOpen && (
+          <ShopShowcaseDialog
+            open={isShopShowcaseOpen}
+            onOpenChange={setIsShopShowcaseOpen}
+            server={shopShowcaseServer}
+            isOwner={Boolean(user && shopShowcaseServer && shopShowcaseServer.owner_id === user.discord_id) || true}
+            onJoinDiscord={handleClickJoin}
+          />
+        )}
 
-      {/* Edit Custom Slug Dialog (Kuma Premium) */}
-      <EditSlugDialog
-        open={isEditSlugOpen}
-        onOpenChange={setIsEditSlugOpen}
-        server={editSlugServer}
-        onSaved={handleSlugSaved}
-      />
+        {/* Edit Custom Slug Dialog (Kuma Premium) */}
+        {isEditSlugOpen && (
+          <EditSlugDialog
+            open={isEditSlugOpen}
+            onOpenChange={setIsEditSlugOpen}
+            server={editSlugServer}
+            onSaved={handleSlugSaved}
+          />
+        )}
 
-      {/* Temporarily hidden: Server Events Calendar Management Modal */}
-      {/* <ServerEventsManageModal
-        server={eventsManageServer}
-        open={isEventsManageOpen}
-        onOpenChange={setIsEventsManageOpen}
-      /> */}
+        {/* Community Server Reviews Dialog */}
+        {isReviewDialogOpen && (
+          <ServerReviewsDialog
+            open={isReviewDialogOpen}
+            onOpenChange={handleCloseReviews}
+            server={reviewTargetServer}
+            user={user}
+            categoryName={reviewTargetServer ? getCategoryName(reviewTargetServer.category_id) || undefined : undefined}
+            onReviewUpdated={handleReviewUpdated}
+          />
+        )}
 
-      {/* Community Server Reviews Dialog */}
-      <ServerReviewsDialog
-        open={isReviewDialogOpen}
-        onOpenChange={handleCloseReviews}
-        server={reviewTargetServer}
-        user={user}
-        categoryName={reviewTargetServer ? getCategoryName(reviewTargetServer.category_id) || undefined : undefined}
-        onReviewUpdated={handleReviewUpdated}
-      />
-
-      {/* Owner Onboarding & Product Tour */}
-      <OwnerOnboardingTour
-        open={isOwnerTourOpen}
-        onClose={handleCloseOwnerTour}
-        approvedServers={myApprovedServers}
-        onEnableMyOnly={() => {
-          setShowMyOnly(true);
-          setShowSavedOnly(false);
-        }}
-      />
+        {/* Owner Onboarding & Product Tour */}
+        {isOwnerTourOpen && (
+          <OwnerOnboardingTour
+            open={isOwnerTourOpen}
+            onClose={handleCloseOwnerTour}
+            approvedServers={myApprovedServers}
+            onEnableMyOnly={() => {
+              setShowMyOnly(true);
+              setShowSavedOnly(false);
+            }}
+          />
+        )}
+      </Suspense>
 
       {/* Full Server Description Dialog (Cozy Café Note Card) */}
       <Dialog open={!!descriptionTarget} onOpenChange={(open) => !open && setDescriptionTarget(null)}>

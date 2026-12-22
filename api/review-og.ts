@@ -4,9 +4,9 @@ export const config = {
   runtime: 'edge',
 };
 
-const DEFAULT_TITLE = 'Bear Café';
+const DEFAULT_TITLE = 'Bear Café — รวมกลุ่มดิสคอร์ดไทย หาเพื่อนคุย และเซิร์ฟเวอร์น่าอยู่';
 const DEFAULT_DESCRIPTION =
-  'มาจิบโกโก้ร้อน พร้อมกับหาเพื่อนแบบเป็นมิตร ที่นี่สนับสนุนเพศทางเลือก มาคุยเล่น ทำความรู้จัก แล้วหาเพื่อนใหม่กันเถอะ! 🐻🍯🌱';
+  'ค้นหาเซิร์ฟเวอร์ Discord คนไทยทั้งสายคุย เล่นเกม และคอมมูนิตี้หลากหลายสไตล์ พร้อมรีวิวจากสมาชิกจริง โปรโมทเซิร์ฟเวอร์และชวนบอทมินิเกมคุมะฟรี! 🐻☕';
 const DEFAULT_THEME_COLOR = '#8C6239';
 
 function escapeHtml(str: string): string {

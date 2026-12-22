@@ -1,6 +1,5 @@
 import { motion } from 'framer-motion';
 import { Wrench, Clock } from 'lucide-react';
-import bearMascot from '@/assets/bear-mascot.png';
 import { t } from '@/content';
 
 interface MaintenancePageProps {
@@ -30,7 +29,7 @@ export default function MaintenancePage({ message }: MaintenancePageProps) {
           onDragStart={(e) => e.preventDefault()}
         >
           <img
-            src={bearMascot}
+            src="/logo.png"
             alt={t('maintenance.mascotAlt')}
             draggable={false}
             className="w-full h-full object-contain drop-shadow-lg protect-img"

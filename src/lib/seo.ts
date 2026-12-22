@@ -8,9 +8,9 @@ export const SITE_NAME = 'Bear Café';
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-preview.png`;
 
 export const DEFAULT_SEO_TITLE =
-  'Bear Café — รวมกลุ่มดิสคอร์ดไทย หาเพื่อนเข้าดิสคอร์ด และเซิร์ฟเวอร์น่าอยู่';
+  'Bear Café — รวมกลุ่มดิสคอร์ดไทย หาเพื่อนคุย และเซิร์ฟเวอร์น่าอยู่';
 export const DEFAULT_SEO_DESCRIPTION =
-  'แพลตฟอร์มรวมกลุ่ม Discord ไทย หาเพื่อนคุย ดิสคอร์ดเกมไทย คอมมูนิตี้พูดคุยและห้องเสียงสด ค้นหาเซิร์ฟเวอร์ดิสคอร์ดที่ใช่และโปรโมทเซิร์ฟเวอร์ฟรีที่ Bear Café';
+  'ค้นหาเซิร์ฟเวอร์ Discord คนไทยทั้งสายคุย เล่นเกม และคอมมูนิตี้หลากหลายสไตล์ พร้อมรีวิวจากสมาชิกจริง โปรโมทเซิร์ฟเวอร์และชวนบอทมินิเกมคุมะฟรี! 🐻☕';
 
 export interface SeoMetaOptions {
   title: string;
