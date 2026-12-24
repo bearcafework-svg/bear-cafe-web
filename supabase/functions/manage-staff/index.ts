@@ -72,13 +72,13 @@ Deno.serve(async (req): Promise<Response> => {
     // Check if operator is owner or admin in profiles
     let isOwnerOrAdmin = operatorProfile.role === 'owner' || operatorProfile.role === 'admin';
 
-    // Also check user_roles table
+    // Also check user_roles table (app_role enum: 'admin' | 'moderator' | 'user')
     if (!isOwnerOrAdmin) {
       const { data: userRole } = await adminClient
         .from('user_roles')
         .select('role')
         .or(`user_id.eq.${operatorProfile.id},user_id.eq.${user.id}`)
-        .in('role', ['admin', 'moderator', 'owner'])
+        .in('role', ['admin', 'moderator'])
         .maybeSingle();
       if (userRole) {
         isOwnerOrAdmin = true;

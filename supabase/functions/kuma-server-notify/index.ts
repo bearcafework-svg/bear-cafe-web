@@ -104,14 +104,7 @@ serve(async (req) => {
       (typeof user.user_metadata?.provider_id === "string" ? user.user_metadata.provider_id : null) ??
       null;
 
-    const { data: ownerRole } = await sb
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", user.id)
-      .eq("role", "owner")
-      .maybeSingle();
-
-    const isSiteOwner = Boolean(ownerRole || profile?.role === "owner");
+    const isSiteOwner = profile?.role === "owner";
     if (profileErr || !userDiscordId) {
       return json({ ok: false, error: "ไม่พบข้อมูลบัญชี Discord ของคุณ" }, 403);
     }

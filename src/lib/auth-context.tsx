@@ -99,6 +99,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const lastProfileFetchAtRef = useRef<number>(0);
   // Circuit-breaker if get_my_allowed_pages RPC is missing (404 / PGRST202)
   const rpcAllowedPagesUnavailableRef = useRef<boolean>(false);
+  // Prevent infinite 401 session recovery loops
+  const authRecoveryOpVersionRef = useRef<number>(-1);
 
   useEffect(() => {
     userRef.current = user;
@@ -135,6 +137,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq('id', sessionUser.id)
       .maybeSingle();
 
+    const isProfileAuthError =
+      profileResult.status === 401 ||
+      profileResult.error?.code === 'PGRST303' ||
+      profileResult.error?.code === 'PGRST301' ||
+      profileResult.error?.message?.includes('JWT expired');
+
+    if (profileResult.error && isProfileAuthError) {
+      console.error('[Auth] Profile fetch auth error (401):', profileResult.error);
+      const authErr = Object.assign(new Error(profileResult.error.message || 'Unauthorized'), profileResult.error, {
+        status: profileResult.status || 401,
+      });
+      throw authErr;
+    }
+
     const discordId = sessionUser.user_metadata?.discord_id;
     if (!profileResult.data && discordId) {
       console.warn('[Auth] Profile not found by session id, trying discord_id:', discordId);
@@ -147,7 +163,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (profileResult.error) {
       console.error('[Auth] Profile fetch error:', profileResult.error);
-      throw profileResult.error;
+      const errWithStatus = Object.assign(new Error(profileResult.error.message || 'Profile fetch error'), profileResult.error, {
+        status: profileResult.status,
+      });
+      throw errWithStatus;
     }
 
     const profile = profileResult.data as (ProfileRow & { role?: string | null }) | null;
@@ -288,8 +307,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error('[Auth] Failed to fetch user profile:', error);
         if (!isMounted || opVersion !== authOpVersionRef.current) return;
         // Do NOT create fallback user if failure was caused by expired JWT / 401 Unauthorized
-        const isAuthError = error?.code === 'PGRST303' || error?.message?.includes('JWT expired') || error?.status === 401;
-        if (!isAuthError) {
+        const isAuthError =
+          error?.code === 'PGRST303' ||
+          error?.code === 'PGRST301' ||
+          error?.message?.includes('JWT expired') ||
+          error?.status === 401;
+        if (isAuthError) {
+          if (authRecoveryOpVersionRef.current !== opVersion) {
+            authRecoveryOpVersionRef.current = opVersion;
+            console.warn('[Auth] 401/JWT error while loading profile — attempting session refresh...');
+            supabase.auth
+              .refreshSession()
+              .then(({ data, error: refreshError }) => {
+                if (!isMounted || opVersion !== authOpVersionRef.current) return;
+                if (!refreshError && data.session?.user) {
+                  setSession(data.session);
+                  loadedUserIdRef.current = data.session.user.id;
+                  fetchUserProfile(data.session.user)
+                    .then((retryProfile) => {
+                      if (!isMounted || opVersion !== authOpVersionRef.current) return;
+                      if (retryProfile) setUser(retryProfile);
+                      if (setLoading) setIsLoading(false);
+                    })
+                    .catch(() => {
+                      if (!isMounted || opVersion !== authOpVersionRef.current) return;
+                      if (setLoading) setIsLoading(false);
+                    });
+                } else {
+                  console.warn('[Auth] Session refresh failed after 401 — clearing stale local session so public data works.');
+                  supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+                  Object.keys(localStorage).forEach((key) => {
+                    if (key.startsWith('sb-')) localStorage.removeItem(key);
+                  });
+                  loadedUserIdRef.current = null;
+                  setUser(null);
+                  setSession(null);
+                  if (setLoading) setIsLoading(false);
+                }
+              })
+              .catch(() => {
+                if (!isMounted || opVersion !== authOpVersionRef.current) return;
+                if (setLoading) setIsLoading(false);
+              });
+            return;
+          }
+        } else {
           setUser(prev => prev ?? buildFallbackUser(sessionUser));
         }
         if (setLoading) setIsLoading(false);

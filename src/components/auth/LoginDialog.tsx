@@ -69,14 +69,31 @@ export function LoginDialog() {
 
     try {
       let token = 'TURNSTILE_BYPASS_DEV';
+      const isTurnstileDisabled = import.meta.env.VITE_DISABLE_TURNSTILE === 'true';
 
-      if (siteKey && turnstileRef.current?.isReady()) {
+      if (siteKey && !isTurnstileDisabled) {
+        if (!turnstileRef.current?.isReady()) {
+          toast.error('ระบบยืนยันความปลอดภัยกำลังโหลด กรุณารอสักครู่แล้วกดเข้าสู่ระบบอีกครั้ง');
+          setIsSubmitting(false);
+          return;
+        }
         try {
           const turnstileToken = await turnstileRef.current.execute();
-          if (turnstileToken) token = turnstileToken;
+          if (!turnstileToken) {
+            throw new Error('Empty Turnstile token');
+          }
+          token = turnstileToken;
         } catch (err) {
           console.warn('[LoginDialog] Turnstile error:', err);
           turnstileRef.current?.reset();
+          const errMsg = err instanceof Error ? err.message : '';
+          if (errMsg.includes('200100')) {
+            toast.error('ยืนยันความปลอดภัยไม่ผ่าน (200100) กรุณาตรวจสอบวันที่และเวลาของเครื่องให้ตรงกับปัจจุบัน แล้วรีเฟรชหน้าเว็บ');
+          } else {
+            toast.error('การยืนยันความปลอดภัยไม่สำเร็จ กรุณารีเฟรชหน้าเว็บแล้วลองใหม่อีกครั้ง');
+          }
+          setIsSubmitting(false);
+          return;
         }
       }
 

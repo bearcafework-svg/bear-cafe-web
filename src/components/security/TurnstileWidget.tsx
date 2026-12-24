@@ -93,7 +93,10 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
     const [isWidgetReady, setIsWidgetReady] = useState(false);
     const initAttemptedRef = useRef(false);
     const errorCountRef = useRef(0);
-    const FALLBACK_THRESHOLD = 1; // Reduced from 2 for faster fallback
+    const lastErrorCodeRef = useRef<string | null>(null);
+    const FALLBACK_THRESHOLD = 2;
+    const isDevBypassAllowed =
+      import.meta.env.DEV || import.meta.env.VITE_DISABLE_TURNSTILE === 'true';
     const isDisabled = import.meta.env.VITE_DISABLE_TURNSTILE === 'true';
 
     const clearPendingTimeout = () => {
@@ -149,20 +152,21 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
             'error-callback': (errorCode?: string) => {
               clearPendingTimeout();
               isExecutingRef.current = false;
-              console.warn('[Turnstile] Widget error:', errorCode);
+              const codeStr = errorCode ? String(errorCode) : 'unknown';
+              console.warn('[Turnstile] Widget error:', codeStr);
               errorCountRef.current++;
+              lastErrorCodeRef.current = codeStr;
               tokenRef.current = null;
-              
-              // Error 110200 is common in iframe/preview environments
-              // After 1 error, we'll allow bypass immediately for faster login
-              if (errorCountRef.current >= FALLBACK_THRESHOLD) {
-                console.log('[Turnstile] Error threshold reached, using fallback mode');
+
+              if (isDevBypassAllowed && errorCountRef.current >= FALLBACK_THRESHOLD) {
+                console.log('[Turnstile] Dev bypass enabled after widget error');
                 setIsWidgetReady(true);
                 onReady?.();
-                // Immediately resolve pending promise with bypass token
                 resolveRef.current?.('TURNSTILE_BYPASS_DEV');
               } else {
-                rejectRef.current?.(new Error(`Turnstile error: ${errorCode || 'unknown'}`));
+                setIsWidgetReady(true);
+                onReady?.();
+                rejectRef.current?.(new Error(`Turnstile error: ${codeStr}`));
               }
               resolveRef.current = null;
               rejectRef.current = null;
@@ -198,12 +202,24 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
       return () => {
         mounted = false;
         clearPendingTimeout();
+        isExecutingRef.current = false;
+        resolveRef.current = null;
+        rejectRef.current = null;
+        if (widgetIdRef.current && window.turnstile) {
+          try {
+            window.turnstile.remove(widgetIdRef.current);
+          } catch {
+            // Ignore removal errors on unmount
+          }
+          widgetIdRef.current = null;
+        }
+        initAttemptedRef.current = false;
       };
-    }, [siteKey, action, onError, onReady]);
+    }, [siteKey, action, onError, onReady, isDisabled, isDevBypassAllowed]);
 
     useImperativeHandle(ref, () => ({
       execute: () =>
-        new Promise((resolve) => {
+        new Promise((resolve, reject) => {
           // If Turnstile is disabled in dev, immediately return bypass token
           if (isDisabled) {
             resolve('TURNSTILE_BYPASS_DEV');
@@ -212,33 +228,40 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
 
           // If token was already obtained from initial invisible render, return immediately
           if (tokenRef.current) {
-            resolve(tokenRef.current);
+            const cachedToken = tokenRef.current;
+            tokenRef.current = null; // Turnstile tokens are single-use
+            resolve(cachedToken);
             return;
           }
 
-          // If widget had errors, use a development bypass token immediately
-          if (errorCountRef.current >= FALLBACK_THRESHOLD) {
-            console.log('[Turnstile] Using bypass token due to widget errors');
-            // Return a special token that the server should recognize as bypass
+          // Only use dev bypass token in development mode
+          if (isDevBypassAllowed && errorCountRef.current >= FALLBACK_THRESHOLD) {
+            console.log('[Turnstile] Using dev bypass token due to widget errors');
             resolve('TURNSTILE_BYPASS_DEV');
             return;
           }
 
           if (!window.turnstile || !widgetIdRef.current) {
-            // Fallback: if turnstile isn't available, use bypass
-            console.log('[Turnstile] Widget not available, using bypass');
-            resolve('TURNSTILE_BYPASS_DEV');
+            if (isDevBypassAllowed) {
+              console.log('[Turnstile] Widget not available, using dev bypass');
+              resolve('TURNSTILE_BYPASS_DEV');
+              return;
+            }
+            reject(new Error('Turnstile widget not ready'));
             return;
           }
 
           resolveRef.current = resolve;
           rejectRef.current = (error: Error) => {
             console.error('[Turnstile] Execute error:', error);
-            // On execute error, use bypass
-            resolve('TURNSTILE_BYPASS_DEV');
+            if (isDevBypassAllowed) {
+              resolve('TURNSTILE_BYPASS_DEV');
+            } else {
+              reject(error);
+            }
           };
 
-          // Only call execute() if the widget is not already executing from initial render
+          // Always reset and re-execute if not currently executing (allows recovery after transient error)
           if (!isExecutingRef.current) {
             try {
               isExecutingRef.current = true;
@@ -247,23 +270,34 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>
             } catch (error) {
               isExecutingRef.current = false;
               console.error('[Turnstile] Execute error:', error);
-              // On execute error, use bypass
-              resolve('TURNSTILE_BYPASS_DEV');
               resolveRef.current = null;
               rejectRef.current = null;
+              if (isDevBypassAllowed) {
+                resolve('TURNSTILE_BYPASS_DEV');
+              } else {
+                reject(error instanceof Error ? error : new Error('Turnstile execute failed'));
+              }
               return;
             }
           }
 
-          // Wait up to 10 seconds for Turnstile WebGL/browser challenge to finish
+          // Wait up to 10 seconds for Turnstile challenge to finish
           clearPendingTimeout();
           timeoutIdRef.current = setTimeout(() => {
-            if (resolveRef.current) {
+            if (resolveRef.current || rejectRef.current) {
               isExecutingRef.current = false;
-              console.log('[Turnstile] Execution timeout, using bypass');
-              resolveRef.current('TURNSTILE_BYPASS_DEV');
+              const lastCode = lastErrorCodeRef.current;
+              const pendingResolve = resolveRef.current;
+              const pendingReject = rejectRef.current;
               resolveRef.current = null;
               rejectRef.current = null;
+              if (isDevBypassAllowed) {
+                console.log('[Turnstile] Execution timeout, using dev bypass');
+                pendingResolve?.('TURNSTILE_BYPASS_DEV');
+              } else {
+                console.warn('[Turnstile] Execution timeout');
+                pendingReject?.(new Error(lastCode ? `Turnstile error: ${lastCode}` : 'Turnstile timeout'));
+              }
             }
           }, 10000);
         }),
