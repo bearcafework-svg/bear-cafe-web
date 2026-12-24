@@ -178,6 +178,60 @@ export const MINIGAME_CONFIGS: Record<number, MinigameConfig> = {
     desc: 'โจทย์ความหมายไทย ➔ เติมคำศัพท์ภาษาอังกฤษลงในประโยคที่มีช่องว่าง {1}, {2}...',
     discordNote: 'บอทจะส่งการ์ดโจทย์พร้อมปุ่มคำศัพท์ให้ผู้เล่นกดเรียงลำดับให้ถูกต้องใน Discord',
   },
+  15: {
+    id: 15,
+    name: 'ทายธงประเทศ',
+    icon: '🚩',
+    tag: 'ธงชาติ (Auto)',
+    categoryGroup: 'choice_3',
+    desc: 'ดูภาพธงชาติแล้วเลือกชื่อประเทศให้ถูกต้องจากตัวเลือก 3 ข้อ',
+    discordNote: 'สุ่มประเทศและภาพธงอัตโนมัติจากโค้ดบอท',
+  },
+  16: {
+    id: 16,
+    name: 'นับจำนวนอีโมจิ',
+    icon: '🔢',
+    tag: 'นับอีโมจิ (Auto)',
+    categoryGroup: 'choice_3',
+    desc: 'นับอีโมจิเป้าหมายในตารางแล้วเลือกจำนวนที่ถูกต้อง',
+    discordNote: 'สร้างตารางและสุ่มคำตอบอัตโนมัติจากโค้ดบอท',
+  },
+  17: {
+    id: 17,
+    name: 'แก้สมการ & ลำดับคณิต',
+    icon: '🧮',
+    tag: 'สมการ/อนุกรม (Auto)',
+    categoryGroup: 'math',
+    desc: 'แก้สมการหาค่า x, ลำดับอนุกรม, PEMDAS, ยกกำลัง, รากที่สอง, ร้อยละ/เศษส่วน',
+    discordNote: 'รองรับ 3 ระดับความยาก (easy / medium / hard) และคำตอบจำนวนเต็มลบ',
+  },
+  18: {
+    id: 18,
+    name: 'สำนวนไทย & สุภาษิต',
+    icon: '📜',
+    tag: 'สำนวน/สุภาษิต',
+    categoryGroup: 'choice_3',
+    desc: 'ทายความหมายของสำนวน สุภาษิต และคำพังเพยไทย จากตัวเลือก 3 ข้อ',
+    discordNote: 'สุ่มความหมายหลอก 2 ข้ออัตโนมัติจากคลังสำนวนในระบบ',
+  },
+  19: {
+    id: 19,
+    name: 'ทายจังหวัดไทย',
+    icon: '📍',
+    tag: 'จังหวัดไทย',
+    categoryGroup: 'hint_3',
+    desc: 'สุ่มคำใบ้สถานที่ ของขึ้นชื่อ หรือคำขวัญ แล้วพิมพ์ตอบชื่อจังหวัด (ครบ 77 จังหวัด)',
+    discordNote: 'รองรับการพิมพ์ตอบทั้งมี/ไม่มีคำว่า "จังหวัด" และชื่อย่อ (กทม/กรุงเทพ)',
+  },
+  20: {
+    id: 20,
+    name: 'ทายสีจากการผสม',
+    icon: '🎨',
+    tag: 'ผสมสี Canvas (Auto)',
+    categoryGroup: 'choice_3',
+    desc: 'ดูภาพผสมสี 2–3 สี แล้วกดเลือกสีผลลัพธ์ที่ถูกต้อง (1 / 2 / 3)',
+    discordNote: 'สร้างภาพ Canvas ธีมคุมะอัตโนมัติจากสูตรสี 40 สูตรในโค้ดบอท',
+  },
 };
 
 const MINIGAME_RICH_OPTIONS: RichSelectItem[] = [
@@ -430,7 +484,10 @@ interface MinigameSetting {
   is_enabled: boolean;
   min_points: number;
   max_points: number;
+  difficulty_mode?: 'all' | 'easy' | 'medium' | 'hard';
 }
+
+const DIFFICULTY_SUPPORTED_GAME_IDS = new Set([3, 4, 5, 6, 7, 8, 9, 11, 13, 17]);
 
 interface Question {
   id: number;
@@ -1359,10 +1416,11 @@ export function MinigamesManagement() {
         .upsert({
           game_id: game.game_id,
           game_name: game.game_name,
-          channel_id: game.channel_id,
+          channel_id: String(game.channel_id || '').trim(),
           is_enabled: game.is_enabled,
           min_points: minP,
           max_points: maxP,
+          difficulty_mode: game.difficulty_mode || 'all',
           updated_at: new Date().toISOString(),
         });
 
@@ -3525,140 +3583,204 @@ export function MinigamesManagement() {
         </TabsContent>
 
         {/* TAB 3: GAME SETTINGS & CHANNELS */}
-        <TabsContent value="settings" className="space-y-6">
+        <TabsContent value="settings" className="space-y-5">
           <AdminPageSection
             icon={Sparkles}
-            title="ตั้งค่าห้อง Channel ID & แต้มรางวัล (ครบ 13 มินิเกม)"
-            description="กำหนดห้อง Discord Channel ID, ช่วงแต้มรางวัล Min/Max Points ที่ผู้เล่นจะได้รับเมื่อตอบถูก, และเปิด/ปิดการทำงานของแต่ละเกมได้ทันที"
-            contentClassName="p-4"
+            title={`ตั้งค่าห้อง Channel / Thread ID, ระดับความยาก & แต้มรางวัล (ครบ ${Object.keys(MINIGAME_CONFIGS).length} มินิเกม)`}
+            description="กรอก Discord Channel ID หรือ Thread ID ได้ทุกประเภทห้อง, ปรับช่วงแต้มรางวัล Min–Max, เลือกระดับความยาก (เฉพาะเกมที่รองรับ) และซิงค์สถานะล่าสุดจากฐานข้อมูล"
+            actions={
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs font-bold gap-1.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] cursor-pointer"
+                onClick={() => {
+                  fetchSettings();
+                  toast({ title: 'ซิงค์ข้อมูลแล้ว', description: 'โหลดการตั้งค่าห้องล่าสุดจาก Supabase เรียบร้อยครับ' });
+                }}
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> ซิงค์จาก DB
+              </Button>
+            }
+            contentClassName="p-4 space-y-4"
           >
-              <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] overflow-hidden bg-[var(--admin-surface-card)]">
-                <Table>
-                  <TableHeader className="bg-[var(--admin-surface-subtle)]">
-                    <TableRow className="h-9">
-                      <TableHead className="w-14 text-xs font-bold">ID</TableHead>
-                      <TableHead className="w-48 text-xs font-bold">ชื่อมินิเกม</TableHead>
-                      <TableHead className="text-xs font-bold">Discord Channel ID</TableHead>
-                      <TableHead className="w-44 text-xs font-bold">แต้มรางวัล (Min - Max)</TableHead>
-                      <TableHead className="w-32 text-xs font-bold">สถานะบอท</TableHead>
-                      <TableHead className="text-right w-24 text-xs font-bold">การจัดการ</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {Object.values(MINIGAME_CONFIGS).map((conf) => {
-                      const gameSetting = settings.find((s) => s.game_id === conf.id) || {
-                        game_id: conf.id,
-                        game_name: conf.name,
-                        channel_id: '',
-                        is_enabled: true,
-                        min_points: 3,
-                        max_points: 6,
-                      };
-                      return (
-                        <TableRow key={conf.id} className="h-10 text-xs hover:bg-[var(--admin-surface-subtle)]/40 dark:hover:bg-[var(--admin-surface-subtle)]/40 transition-colors">
-                          <TableCell className="font-bold">
-                            <Badge variant="outline" className="text-xs font-mono font-bold">#{conf.id}</Badge>
-                          </TableCell>
-                          <TableCell className="font-semibold text-xs">
-                            <div className="flex items-center gap-2">
-                              <span className="text-base">{conf.icon}</span>
-                              <div>
-                                <span className="block font-bold">{conf.name}</span>
-                                <span className="text-xs text-muted-foreground block">{conf.tag}</span>
-                              </div>
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <Input
-                              className="w-56 text-xs h-8 font-mono rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]"
-                              placeholder="กรอก Discord Channel ID..."
-                              value={gameSetting.channel_id}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setSettings((prev) => {
-                                  const exists = prev.some((item) => item.game_id === conf.id);
-                                  if (exists) {
-                                    return prev.map((item) => (item.game_id === conf.id ? { ...item, channel_id: val } : item));
-                                  } else {
-                                    return [...prev, { ...gameSetting, channel_id: val }];
-                                  }
-                                });
-                              }}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-1.5">
-                              <Input
-                                type="number"
-                                min={1}
-                                max={50}
-                                className="w-16 text-xs h-8 text-center rounded-xl border-[var(--admin-border-default)]"
-                                value={gameSetting.min_points}
-                                onChange={(e) => {
-                                  const val = Number(e.target.value);
-                                  setSettings((prev) => {
-                                    const exists = prev.some((item) => item.game_id === conf.id);
-                                    if (exists) {
-                                      return prev.map((item) => (item.game_id === conf.id ? { ...item, min_points: val } : item));
-                                    } else {
-                                      return [...prev, { ...gameSetting, min_points: val }];
-                                    }
-                                  });
-                                }}
-                              />
-                              <span className="text-muted-foreground font-bold">-</span>
-                              <Input
-                                type="number"
-                                min={1}
-                                max={100}
-                                className="w-16 text-xs h-8 text-center rounded-xl border-[var(--admin-border-default)]"
-                                value={gameSetting.max_points}
-                                onChange={(e) => {
-                                  const val = Number(e.target.value);
-                                  setSettings((prev) => {
-                                    const exists = prev.some((item) => item.game_id === conf.id);
-                                    if (exists) {
-                                      return prev.map((item) => (item.game_id === conf.id ? { ...item, max_points: val } : item));
-                                    } else {
-                                      return [...prev, { ...gameSetting, max_points: val }];
-                                    }
-                                  });
-                                }}
-                              />
-                              <span className="text-xs text-muted-foreground">แต้ม</span>
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Switch
-                                checked={gameSetting.is_enabled}
-                                onCheckedChange={(val) => {
-                                  setSettings((prev) => {
-                                    const exists = prev.some((item) => item.game_id === conf.id);
-                                    if (exists) {
-                                      return prev.map((item) => (item.game_id === conf.id ? { ...item, is_enabled: val } : item));
-                                    } else {
-                                      return [...prev, { ...gameSetting, is_enabled: val }];
-                                    }
-                                  });
-                                }}
-                              />
-                              <span className={cn("text-xs font-semibold", gameSetting.is_enabled ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
-                                {gameSetting.is_enabled ? 'เปิดเล่น' : 'ปิดพัก'}
-                              </span>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Button size="sm" variant="outline" className="h-8 text-xs font-bold gap-1 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-subtle)] cursor-pointer" onClick={() => handleSettingUpdate(gameSetting)}>
-                              <Save className="w-3.5 h-3.5 text-primary" /> บันทึก
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
+            {/* Quick Summary KPI Row */}
+            {(() => {
+              const allConfigs = Object.values(MINIGAME_CONFIGS);
+              const enabledCnt = allConfigs.filter((c) => {
+                const s = settings.find((x) => x.game_id === c.id);
+                return s ? s.is_enabled : true;
+              }).length;
+              const disabledCnt = allConfigs.length - enabledCnt;
+              const withChannelCnt = allConfigs.filter((c) => {
+                const s = settings.find((x) => x.game_id === c.id);
+                return Boolean(s?.channel_id && s.channel_id.trim());
+              }).length;
+              return (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-xl border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)] px-3.5 py-2.5">
+                    <p className="text-[11px] font-semibold text-muted-foreground">มินิเกมทั้งหมด</p>
+                    <p className="text-lg font-black text-[var(--admin-text-heading)]">{allConfigs.length} เกม</p>
+                  </div>
+                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3.5 py-2.5">
+                    <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">เปิดเล่นอยู่</p>
+                    <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">{enabledCnt} เกม</p>
+                  </div>
+                  <div className="rounded-xl border border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)] px-3.5 py-2.5">
+                    <p className="text-[11px] font-semibold text-muted-foreground">ผูกห้อง/เธรดแล้ว</p>
+                    <p className="text-lg font-black text-[var(--admin-text-heading)]">{withChannelCnt} / {allConfigs.length}</p>
+                  </div>
+                  <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3.5 py-2.5">
+                    <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">ปรับระดับได้</p>
+                    <p className="text-lg font-black text-amber-600 dark:text-amber-400">{DIFFICULTY_SUPPORTED_GAME_IDS.size} เกม (พัก {disabledCnt})</p>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Modern Responsive Card Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              {Object.values(MINIGAME_CONFIGS).map((conf) => {
+                const gameSetting: MinigameSetting = settings.find((s) => s.game_id === conf.id) || {
+                  game_id: conf.id,
+                  game_name: conf.name,
+                  channel_id: '',
+                  is_enabled: true,
+                  min_points: 3,
+                  max_points: 6,
+                  difficulty_mode: 'all',
+                };
+                const hasDiff = DIFFICULTY_SUPPORTED_GAME_IDS.has(conf.id);
+                const diffMode = gameSetting.difficulty_mode || 'all';
+                const updateField = (patch: Partial<MinigameSetting>) => {
+                  setSettings((prev) => {
+                    const exists = prev.some((item) => item.game_id === conf.id);
+                    if (exists) {
+                      return prev.map((item) => (item.game_id === conf.id ? { ...item, ...patch } : item));
+                    }
+                    return [...prev, { ...gameSetting, ...patch }];
+                  });
+                };
+
+                return (
+                  <div
+                    key={conf.id}
+                    className={cn(
+                      "rounded-2xl border p-4 flex flex-col gap-3 transition-all bg-[var(--admin-surface-card)]",
+                      gameSetting.is_enabled
+                        ? "border-[var(--admin-border-default)] hover:border-primary/40 shadow-xs"
+                        : "border-dashed border-[var(--admin-border-default)] opacity-75"
+                    )}
+                  >
+                    {/* Header: ID + Icon + Title + Switch */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-default)] flex items-center justify-center text-xl shrink-0">
+                          {conf.icon}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant="outline" className="text-[10px] font-mono font-bold px-1.5 py-0">#{conf.id}</Badge>
+                            {conf.id >= 17 && (
+                              <Badge className="text-[10px] px-1.5 py-0 bg-primary/15 text-primary border-primary/25 hover:bg-primary/15">ใหม่</Badge>
+                            )}
+                          </div>
+                          <p className="text-sm font-bold text-[var(--admin-text-heading)] truncate mt-0.5">{conf.name}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                        <Switch
+                          checked={gameSetting.is_enabled}
+                          onCheckedChange={(val) => updateField({ is_enabled: val })}
+                        />
+                        <span className={cn("text-[11px] font-bold w-11", gameSetting.is_enabled ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+                          {gameSetting.is_enabled ? 'เปิดเล่น' : 'ปิดพัก'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Channel / Thread ID Input */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-semibold text-muted-foreground">Channel / Thread ID</label>
+                        <span className="text-[10px] text-muted-foreground">รองรับทุกห้องรวม Thread</span>
+                      </div>
+                      <Input
+                        className="w-full text-xs h-8 font-mono rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]"
+                        placeholder="วาง Discord Channel หรือ Thread ID..."
+                        value={gameSetting.channel_id}
+                        onChange={(e) => updateField({ channel_id: e.target.value })}
+                      />
+                    </div>
+
+                    {/* Points Min-Max */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-muted-foreground">แต้มรางวัล (Min - Max)</span>
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          type="number"
+                          min={1}
+                          max={50}
+                          className="w-14 text-xs h-8 text-center rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]"
+                          value={gameSetting.min_points}
+                          onChange={(e) => updateField({ min_points: Number(e.target.value) })}
+                        />
+                        <span className="text-muted-foreground font-bold text-xs">-</span>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={100}
+                          className="w-14 text-xs h-8 text-center rounded-xl border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]"
+                          value={gameSetting.max_points}
+                          onChange={(e) => updateField({ max_points: Number(e.target.value) })}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Difficulty Mode Selector (only for supported games) */}
+                    {hasDiff ? (
+                      <div className="space-y-1.5">
+                        <span className="text-[11px] font-semibold text-muted-foreground block">ระดับความยากของโจทย์</span>
+                        <div className="grid grid-cols-4 gap-1">
+                          {([
+                            { value: 'all', label: 'สุ่มรวม' },
+                            { value: 'easy', label: 'ง่าย' },
+                            { value: 'medium', label: 'ปานกลาง' },
+                            { value: 'hard', label: 'ยาก' },
+                          ] as const).map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => updateField({ difficulty_mode: opt.value })}
+                              className={cn(
+                                "h-7 rounded-lg text-[11px] font-bold border transition-all cursor-pointer",
+                                diffMode === opt.value
+                                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                                  : "bg-[var(--admin-surface-subtle)] text-muted-foreground border-[var(--admin-border-default)] hover:text-foreground"
+                              )}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="h-[52px] rounded-xl border border-dashed border-[var(--admin-border-default)]/70 bg-[var(--admin-surface-subtle)]/40 flex items-center justify-center">
+                        <span className="text-[11px] text-muted-foreground">เกมนี้สุ่มรวมอัตโนมัติ (ไม่แยกความยาก)</span>
+                      </div>
+                    )}
+
+                    {/* Save Button */}
+                    <Button
+                      size="sm"
+                      className="w-full h-8 text-xs font-bold gap-1.5 rounded-xl cursor-pointer mt-auto"
+                      onClick={() => handleSettingUpdate(gameSetting)}
+                    >
+                      <Save className="w-3.5 h-3.5" /> บันทึกการตั้งค่า
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
           </AdminPageSection>
         </TabsContent>
 
