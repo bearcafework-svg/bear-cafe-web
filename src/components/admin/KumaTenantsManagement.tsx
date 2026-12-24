@@ -150,7 +150,7 @@ const GAME_NAMES: Record<number, { name: string; icon: string; short: string }> 
   15: { name: 'ทายธงประเทศ', icon: '🚩', short: 'ทายธง' },
   16: { name: 'นับจำนวนอีโมจิ', icon: '🔢', short: 'นับอีโมจิ' },
   17: { name: 'แก้สมการ & ลำดับคณิต', icon: '🧮', short: 'แก้สมการ' },
-  18: { name: 'ทายสำนวนไทย', icon: '📜', short: 'สำนวนไทย' },
+  18: { name: 'สำนวนไทย & สุภาษิต', icon: '📜', short: 'สำนวน/สุภาษิต' },
   19: { name: 'ทายจังหวัดไทย', icon: '📍', short: 'จังหวัดไทย' },
   20: { name: 'ทายสีจากการผสม', icon: '🎨', short: 'ผสมสี' },
 };
