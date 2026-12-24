@@ -81,6 +81,9 @@ const KUMA_GAME_LABELS: Record<string, string> = {
   game_15: 'ทายธงประเทศ',
   game_16: 'นับจำนวนอีโมจิ',
   game_17: 'แก้สมการ & ลำดับคณิต',
+  game_18: 'ทายสำนวนไทย',
+  game_19: 'ทายจังหวัดไทย',
+  game_20: 'ทายสีจากการผสม',
 };
 
 function formatShortDate(dateStr: string) {
