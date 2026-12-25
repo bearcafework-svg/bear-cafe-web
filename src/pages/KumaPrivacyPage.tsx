@@ -1052,7 +1052,7 @@ export default function KumaPrivacyPage() {
 
                 {/* Discord Community */}
                 <a
-                  href="https://discord.gg/EHHybsbHxD"
+                  href="https://discord.gg/K6EZkuHfQC"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="p-4 rounded-2xl border border-border/70 bg-card hover:bg-secondary/40 hover:border-honey/40 transition-all flex items-center gap-3.5 group shadow-xs cursor-pointer"
