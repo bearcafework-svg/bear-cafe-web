@@ -20,6 +20,7 @@ import {
   Bot,
   Crown,
   CheckCircle2,
+  ClipboardCheck,
 } from 'lucide-react';
 import { NavItem } from '@/components/ui/dropdown-navigation';
 
@@ -143,6 +144,12 @@ export function getAdminNavTree(
               label: 'เควสประจำวัน',
               description: 'จัดการเควสและดูสถิติภารกิจประจำวัน',
               icon: Target,
+            },
+            {
+              id: 'exams',
+              label: 'จัดการแบบทดสอบ',
+              description: 'สร้างชุดข้อสอบ นำเข้า JSON รันรหัส 6 หลัก และดูผลสอบสด',
+              icon: ClipboardCheck,
             },
           ],
         },

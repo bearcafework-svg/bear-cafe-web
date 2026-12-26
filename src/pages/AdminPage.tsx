@@ -41,7 +41,7 @@ import {
 import {
   ArrowLeft, Users, User, FolderOpen, Flag, Search, Ban, Shield, ShieldCheck,
   Eye, CheckCircle, XCircle, Clock, Palette, Image as ImageIcon, Ticket, Heart, Home,
-  ClipboardList, AlertTriangle, ChevronRight, ChevronDown, Settings, LayoutDashboard, RefreshCw, ShoppingCart,
+  ClipboardList, ClipboardCheck, AlertTriangle, ChevronRight, ChevronDown, Settings, LayoutDashboard, RefreshCw, ShoppingCart,
   Key, ArrowLeftRight, ShieldBan, Coffee, Send, CalendarCheck, Layers, Pin, Wrench, Menu,
   Copy, Target, Sparkles, Trash2, Bot, Gift,
   MessageSquareHeart,
@@ -97,6 +97,7 @@ import { GiftClaimsManagement } from '@/components/admin/GiftClaimsManagement';
 import { AIAssistantManagement } from '@/components/admin/AIAssistantManagement';
 import { KumaTenantsManagement } from '@/components/admin/KumaTenantsManagement';
 import { CoinGachaManagement } from '@/components/admin/CoinGachaManagement';
+import { ExamsManagement } from '@/components/admin/ExamsManagement';
 
 type Profile = Tables<'profiles'>;
 type Report = Tables<'reports'>;
@@ -152,6 +153,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
   'gift': Gift,
   'gift-claims': CheckCircle,
   'kuma-tenants': Bot,
+  'exams': ClipboardCheck,
 };
 
 const LEGACY_ROUTE_PARENT: Record<string, string> = {
@@ -368,6 +370,7 @@ function AdminPageContent() {
         case 'gift-claims': return canAccessPage('gift-claims') ? <GiftClaimsManagement /> : null;
         case 'ai-assistant': return canAccessPage('ai-assistant') ? <AIAssistantManagement /> : null;
         case 'kuma-tenants': return canAccessPage('kuma-tenants') ? <KumaTenantsManagement /> : null;
+        case 'exams': return canAccessPage('exams') ? <ExamsManagement /> : null;
 
         default: return null;
       }

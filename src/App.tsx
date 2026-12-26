@@ -28,6 +28,7 @@ const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 const KumaTermsPage = lazy(() => import("./pages/KumaTermsPage"));
 const KumaPrivacyPage = lazy(() => import("./pages/KumaPrivacyPage"));
 const TarotPage = lazy(() => import("./pages/TarotPage"));
+const ExamPage = lazy(() => import("./pages/ExamPage"));
 
 const queryClient = new QueryClient();
 
@@ -192,6 +193,7 @@ export function AppRoutes() {
         <Route path="/discord-server" element={<Navigate to="/" replace />} />
         <Route path="/admin" element={<ProtectedRoute><Navigate to="/admin/overview" replace /></ProtectedRoute>} />
         <Route path="/admin/:section" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
+        <Route path="/exam" element={<ProtectedRoute><ExamPage /></ProtectedRoute>} />
         <Route path="/tarot" element={<OwnerRoute><TarotPage /></OwnerRoute>} />
 
         <Route path="*" element={<NotFound />} />

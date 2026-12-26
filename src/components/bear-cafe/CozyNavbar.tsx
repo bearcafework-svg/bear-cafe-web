@@ -22,6 +22,7 @@ import { ChristmasTileStrip } from '@/components/christmas/ChristmasTileStrip';
 import { useChristmasTheme } from '@/lib/seasonal-theme';
 import { cn } from '@/lib/utils';
 import { t } from '@/content';
+import { ClipboardCheck } from 'lucide-react';
 
 interface NavLinkItem {
   label: string;
@@ -157,6 +158,13 @@ export function CozyNavbar() {
 
                 {/* Navigation Links */}
                 <div className="space-y-0.5">
+                  <DropdownMenuItem
+                    onClick={() => navigate('/exam')}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer"
+                  >
+                    <ClipboardCheck className="w-5 h-5 text-primary shrink-0" />
+                    <span className="flex-1">ทำแบบทดสอบ</span>
+                  </DropdownMenuItem>
 
                   <DropdownMenuItem
                     onClick={() => navigate('/terms')}
