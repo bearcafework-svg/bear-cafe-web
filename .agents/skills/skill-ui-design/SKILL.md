@@ -458,4 +458,45 @@ Skill นี้ถูกออกแบบมาให้พัฒนาคว�
    - แถวที่ 1: Search Input + Compact Sort Dropdown (`Select`) + Switch สลับมุมมอง ("ของฉัน" / "ที่บันทึกไว้")
    - แถวที่ 2: Category Chips พร้อมระบบปัดเลื่อนแนวนอนบนหน้าจอมือถือ
 
+---
+
+## ✏️ ระบบออกแบบปัจจุบัน (2026 Unified Design System)
+
+Bear Café แบ่งระบบออกแบบชัดเจนเป็น **2 โซน** เพื่อให้หน้าสาธารณะน่ารักอบอุ่นสไตล์วาดมือ และหน้าแอดมินอ่านง่ายทำงานไว:
+
+### 1. โซนหน้าหลัก / สมาชิก — **Doodle Cozy + Seasonal Theme**
+ใช้สำหรับหน้า `/` , `/servers/*`, `/exam`, `/terms`, `/privacy` และ `LoginDialog`
+- **ลายเส้นและเงา:** เส้นขอบหนาชัดเจน `border-2 border-[#2C211B] dark:border-[#F4EFE6]/85` คู่กับเงาทึบเยื้องลงขวาไม่เบลอ (`shadow-[4px_4px_0_#D3CEC5] dark:shadow-[4px_4px_0_#0F0D0C]` หรือ `shadow-[5px_5px_0_...]`) และสีพื้นแบนสบายตา
+- **พาเลตต์สีหลัก (Light / Dark):**
+  - พื้นหลังหน้าเว็บ: `#F5F3EF` (สว่าง) / `#1E1916` (มืด)
+  - การ์ด: `#FFFFFF` หรือ `#FFFDF8` (สว่าง) / `#2A2521` (มืด)
+  - เส้น doodle / ตัวอักษรหลัก: `#2C211B` หรือ `#1A1A1A` (สว่าง) / `#F4EFE6` (มืด)
+  - สีเน้นเทศกาล (`html.theme-christmas` ใน `src/styles/doodle-christmas.css`):
+    - แดง (`--doodle-xmas-red`): `#E06B6B` / `#E57A7A`
+    - เขียว (`--doodle-xmas-green`): `#6FA883` / `#7DC296`
+    - เหลือง (`--doodle-xmas-gold`): `#F2C96B` / `#F6D57D`
+    - น้ำตาลหมี (`--doodle-xmas-bear`): `#B87D56` / `#C8916B`
+    - ฟ้าหิมะ (`--doodle-xmas-snow`): `#D9E6EE`
+- **คอมโพเนนต์ภาพวาดมือ:** ใช้ `<Doodle name="..." />` (`@/components/ui/Doodle`) และเมื่อ `useChristmasTheme()` เป็น `true` ให้ตกแต่งเสริมด้วย `<ChristmasDoodle name="..." />` (`xmas-bear-scarf-empty`, `xmas-santa-hat`, `xmas-fairy-lights`, `xmas-jingle-bell`, `xmas-books`)
+- **ฟอนต์:** `Anuphan` เป็นหลัก และสามารถใช้ `Mali` สำหรับหัวข้อสไตล์ลายมือในธีมเทศกาล
+
+### 2. โซนหลังบ้าน — **Bear Café Admin Design System (`admin-tokens.css`)**
+ใช้สำหรับทุกหน้าภายใต้ `/admin/*` (ครอบด้วย `.admin-theme` ใน `src/styles/admin-tokens.css`)
+- **ห้ามใช้สี Generic shadcn หรือ Tailwind สีเย็นลอย ๆ** — ให้ใช้ CSS Variables `--admin-*` เสมอ:
+  - พื้นผิว: `--admin-surface-section`, `--admin-surface-card`, `--admin-surface-subtle`
+  - ขอบ: `--admin-border-default`, `--admin-border-subtle`
+  - ตัวอักษร: `--admin-text-heading`, `--admin-text-body`, `--admin-text-muted`
+  - สีสถานะ: `--admin-accent-amber`, `--admin-status-success`, `--admin-status-warning`, `--admin-status-danger`, `--admin-status-info`
+  - มุมโค้ง & ความสูงมาตรฐาน: `rounded-[var(--admin-radius-control)]` (12px), `rounded-[var(--admin-radius-card)]` (16px), `rounded-[var(--admin-radius-modal)]` (20px), ช่องกรอกและปุ่ม `h-9`
+- **คอมโพเนนต์มาตรฐาน (`@/components/admin/ui`):**
+  - `AdminPageSection` (พร้อม `icon` เป็น `React.ElementType`)
+  - `AdminFilterBar`, `AdminDataTable` + `AdminTable*`, `AdminStatusBadge` (`success | warning | danger | info | neutral`)
+  - `AdminSkeletonCards` / `AdminSkeletonTable` (แทน spinner กลางจอ)
+  - `AdminEmptyState` (ส่ง `icon={IconComponent}` เป็น ElementType ห้ามส่ง JSX)
+  - `AdminConfirmDialog` สำหรับการลบหรือการกระทำสำคัญ
+- **กฎภาษาไทยธรรมชาติ (Anti-AI Copywriting Rule):**
+  - ห้ามใส่คำภาษาอังกฤษในวงเล็บที่ไม่จำเป็นในชื่อหน้า/แท็บ/ป้าย (เช่น ห้ามเขียน `จัดการแบบทดสอบ (Exam System)`, `รหัส & Live`, `Audit Log` — ให้ใช้ `จัดการแบบทดสอบ`, `เปิดรหัสสอบ`, `ประวัติการแก้ไข`)
+  - ห้ามแสดง raw JSON (`JSON.stringify(...)`) ให้ผู้ใช้หรือทีมงานอ่านในตารางประวัติ ให้แปลงเป็นประโยคภาษาไทยสั้น ๆ ที่เข้าใจได้ทันทีเสมอ
+
+
 

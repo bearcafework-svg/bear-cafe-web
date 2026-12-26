@@ -754,7 +754,7 @@ serve(async (req: Request) => {
           .order("id", { ascending: true }),
         sb
           .from("exam_attempts")
-          .select("id, session_id, exam_set_id, user_id, discord_id, username, discord_username, avatar_url, status, current_question_index, total_questions, violation_count, started_at, expires_at, last_active_at")
+          .select("id, session_id, exam_set_id, user_id, discord_id, username, discord_username, avatar_url, status, current_question_index, total_questions, violation_count, violation_events, started_at, expires_at, last_active_at")
           .eq("status", "in_progress")
           .order("started_at", { ascending: false }),
         sb.from("exam_sets").select("id, title"),
@@ -765,6 +765,30 @@ serve(async (req: Request) => {
 
       const sessionsList = (activeSessions ?? []) as ActiveSessionRow[];
       const codesMap = await computeSlotCodesMap(sessionsList, slot);
+
+      // Map session_id -> proctor_name & session_label (including stopped sessions if takers are still finishing)
+      const sessionMetaMap = new Map<string, { proctor_name: string; session_label: string | null }>();
+      for (const s of sessionsList) {
+        sessionMetaMap.set(s.id, {
+          proctor_name: s.started_by_name || "ทีมงาน",
+          session_label: s.session_label,
+        });
+      }
+      const missingSessionIds = Array.from(
+        new Set((liveAttempts ?? []).map((a) => a.session_id).filter((id) => id && !sessionMetaMap.has(id))),
+      );
+      if (missingSessionIds.length > 0) {
+        const { data: extraSessions } = await sb
+          .from("exam_sessions")
+          .select("id, started_by_name, session_label")
+          .in("id", missingSessionIds);
+        for (const s of extraSessions ?? []) {
+          sessionMetaMap.set(s.id, {
+            proctor_name: s.started_by_name || "ทีมงาน",
+            session_label: s.session_label,
+          });
+        }
+      }
 
       // Count participants per active session
       const sessionIds = sessionsList.map((s) => s.id);
@@ -788,64 +812,150 @@ serve(async (req: Request) => {
           exam_set_id: s.exam_set_id,
           exam_title: setTitleMap.get(s.exam_set_id) ?? "ชุดข้อสอบ",
           session_label: s.session_label,
-          started_by_name: s.started_by_name,
+          started_by_name: s.started_by_name || "ทีมงาน",
           started_at: s.started_at,
           current_code: codesMap.get(s.id) ?? "000000",
           participant_count: participantCountMap.get(s.id) ?? 0,
         })),
-        live_attempts: (liveAttempts ?? []).map((a) => ({
-          ...a,
-          exam_title: setTitleMap.get(a.exam_set_id) ?? "ชุดข้อสอบ",
-        })),
+        live_attempts: (liveAttempts ?? []).map((a) => {
+          const meta = sessionMetaMap.get(a.session_id);
+          const events = Array.isArray(a.violation_events) ? a.violation_events : [];
+          const latestEvent = events.length > 0 ? events[events.length - 1] : null;
+          return {
+            ...a,
+            exam_title: setTitleMap.get(a.exam_set_id) ?? "ชุดข้อสอบ",
+            proctor_name: meta?.proctor_name ?? "ทีมงาน",
+            session_label: meta?.session_label ?? null,
+            latest_violation_type: latestEvent?.type ?? null,
+          };
+        }),
       });
     }
 
-    // 11. Get summary & attempt history
+    // 11. Get summary & attempt history (full DB summary with exam_set / proctor / date filters)
     if (action === "admin_get_results") {
       const examSetId = typeof body.exam_set_id === "string" && body.exam_set_id && body.exam_set_id !== "all"
         ? body.exam_set_id
         : null;
-      const limit = Math.max(1, Math.min(200, Number(body.limit ?? 100)));
+      const proctorFilter = typeof body.proctor_name === "string" && body.proctor_name && body.proctor_name !== "all"
+        ? body.proctor_name.trim()
+        : null;
+      const dateFrom = typeof body.date_from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date_from)
+        ? `${body.date_from}T00:00:00+07:00`
+        : null;
+      const dateTo = typeof body.date_to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date_to)
+        ? `${body.date_to}T23:59:59.999+07:00`
+        : null;
+      const limit = Math.max(1, Math.min(200, Number(body.limit ?? 150)));
 
-      let query = sb
-        .from("exam_attempts")
-        .select("id, session_id, exam_set_id, user_id, discord_id, username, discord_username, avatar_url, status, total_questions, score, percentage, passed, violation_count, started_at, submitted_at")
-        .neq("status", "in_progress")
-        .order("submitted_at", { ascending: false })
-        .limit(limit);
-
-      if (examSetId) {
-        query = query.eq("exam_set_id", examSetId);
-      }
-
-      const [{ data: attempts, error }, { data: sets }] = await Promise.all([
-        query,
+      const [{ data: sets }, { data: allSessions }] = await Promise.all([
         sb.from("exam_sets").select("id, title"),
+        sb.from("exam_sessions").select("id, started_by_name, session_label"),
       ]);
-      if (error) return json({ error: error.message }, 500);
 
       const setTitleMap = new Map<string, string>();
       for (const s of sets ?? []) setTitleMap.set(s.id, s.title);
 
-      const rows = (attempts ?? []).map((a) => ({
-        ...a,
-        exam_title: setTitleMap.get(a.exam_set_id) ?? "ชุดข้อสอบ",
-      }));
+      const sessionMetaMap = new Map<string, { proctor_name: string; session_label: string | null }>();
+      const proctorSet = new Set<string>();
+      const matchingProctorSessionIds: string[] = [];
 
-      const totalAttempts = rows.length;
-      const passedCount = rows.filter((r) => r.passed === true).length;
-      const violationSubmitCount = rows.filter((r) => r.status === "auto_submitted_violation").length;
-      const avgPercentage = totalAttempts > 0
-        ? Math.round((rows.reduce((sum, r) => sum + Number(r.percentage ?? 0), 0) / totalAttempts) * 100) / 100
-        : 0;
+      for (const s of allSessions ?? []) {
+        const proctorName = (s.started_by_name || "ทีมงาน").trim();
+        proctorSet.add(proctorName);
+        sessionMetaMap.set(s.id, { proctor_name: proctorName, session_label: s.session_label });
+        if (proctorFilter && proctorName === proctorFilter) {
+          matchingProctorSessionIds.push(s.id);
+        }
+      }
+
+      const proctors = Array.from(proctorSet).sort((a, b) => a.localeCompare(b, "th"));
+
+      if (proctorFilter && matchingProctorSessionIds.length === 0) {
+        return json({
+          proctors,
+          summary: {
+            total_attempts: 0,
+            passed_count: 0,
+            failed_count: 0,
+            pass_rate: 0,
+            violation_auto_submit_count: 0,
+            avg_duration_seconds: 0,
+          },
+          results: [],
+        });
+      }
+
+      const applyFilters = (q: any) => {
+        let next = q.neq("status", "in_progress");
+        if (examSetId) next = next.eq("exam_set_id", examSetId);
+        if (proctorFilter) next = next.in("session_id", matchingProctorSessionIds);
+        if (dateFrom) next = next.gte("submitted_at", dateFrom);
+        if (dateTo) next = next.lte("submitted_at", dateTo);
+        return next;
+      };
+
+      const [summaryRes, rowsRes] = await Promise.all([
+        applyFilters(
+          sb.from("exam_attempts").select("passed, status, started_at, submitted_at"),
+        ),
+        applyFilters(
+          sb
+            .from("exam_attempts")
+            .select("id, session_id, exam_set_id, user_id, discord_id, username, discord_username, avatar_url, status, total_questions, score, percentage, passed, violation_count, started_at, submitted_at"),
+        )
+          .order("submitted_at", { ascending: false })
+          .limit(limit),
+      ]);
+
+      if (summaryRes.error) return json({ error: summaryRes.error.message }, 500);
+      if (rowsRes.error) return json({ error: rowsRes.error.message }, 500);
+
+      const allMatching = summaryRes.data ?? [];
+      const totalAttempts = allMatching.length;
+      const passedCount = allMatching.filter((r: any) => r.passed === true).length;
+      const failedCount = totalAttempts - passedCount;
+      const violationSubmitCount = allMatching.filter(
+        (r: any) => r.status === "auto_submitted_violation",
+      ).length;
+
+      let durationSum = 0;
+      let durationCount = 0;
+      for (const r of allMatching) {
+        if (r.started_at && r.submitted_at) {
+          const secs = Math.max(
+            0,
+            Math.round((new Date(r.submitted_at).getTime() - new Date(r.started_at).getTime()) / 1000),
+          );
+          durationSum += secs;
+          durationCount += 1;
+        }
+      }
+      const avgDurationSeconds = durationCount > 0 ? Math.round(durationSum / durationCount) : 0;
+
+      const rows = (rowsRes.data ?? []).map((a: any) => {
+        const meta = sessionMetaMap.get(a.session_id);
+        const durationSeconds = a.started_at && a.submitted_at
+          ? Math.max(0, Math.round((new Date(a.submitted_at).getTime() - new Date(a.started_at).getTime()) / 1000))
+          : null;
+        return {
+          ...a,
+          exam_title: setTitleMap.get(a.exam_set_id) ?? "ชุดข้อสอบ",
+          proctor_name: meta?.proctor_name ?? "ทีมงาน",
+          session_label: meta?.session_label ?? null,
+          duration_seconds: durationSeconds,
+        };
+      });
 
       return json({
+        proctors,
         summary: {
           total_attempts: totalAttempts,
           passed_count: passedCount,
+          failed_count: failedCount,
           pass_rate: totalAttempts > 0 ? Math.round((passedCount / totalAttempts) * 10000) / 100 : 0,
-          avg_percentage: avgPercentage,
           violation_auto_submit_count: violationSubmitCount,
+          avg_duration_seconds: avgDurationSeconds,
         },
         results: rows,
       });

@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { DateTimePicker } from '@/components/ui/date-picker';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
@@ -54,6 +55,9 @@ type RedeemCode = {
   start_at: string | null;
   end_at: string | null;
   is_enabled: boolean | null;
+  channel_id?: string | null;
+  reply_message?: string | null;
+  reaction_emoji?: string | null;
   created_at: string | null;
 };
 
@@ -83,11 +87,15 @@ type FormState = {
   endAt: string;
   maxUses: string;
   enabled: boolean;
+  channelId: string;
+  replyMessage: string;
+  reactionEmoji: string;
 };
 
 const defaultForm: FormState = {
   code: '', rewardType: 'points', points: '0', gachaCoins: '0', roleId: '',
   startAt: '', endAt: '', maxUses: '0', enabled: true,
+  channelId: '', replyMessage: '', reactionEmoji: '',
 };
 
 const REWARD_TYPE_RICH_OPTIONS: RichSelectItem[] = [
@@ -209,8 +217,37 @@ function CodesTab() {
   const [actionCode, setActionCode] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [pendingDeleteCode, setPendingDeleteCode] = useState<RedeemCode | null>(null);
+  const [deleteExpiredDialogOpen, setDeleteExpiredDialogOpen] = useState(false);
+  const [deletingExpired, setDeletingExpired] = useState(false);
   const [discordRoles, setDiscordRoles] = useState<{ discord_role_id: string; display_name: string; emoji: string | null; color: string | null }[]>([]);
   const [discordRolesLoading, setDiscordRolesLoading] = useState(false);
+  const replyInputRef = useRef<HTMLInputElement | null>(null);
+
+  const REPLY_VARIABLES = [
+    { token: '{user}', label: 'ผู้แลก' },
+    { token: '{code}', label: 'รหัสโค้ด' },
+    { token: '{points}', label: 'แต้ม' },
+    { token: '{coins}', label: 'เหรียญกาชา' },
+    { token: '{role}', label: 'ยศ' },
+  ];
+
+  const insertReplyVariable = (token: string) => {
+    const input = replyInputRef.current;
+    const current = formState.replyMessage;
+    if (!input) {
+      setFormState(p => ({ ...p, replyMessage: `${p.replyMessage}${token}` }));
+      return;
+    }
+    const start = input.selectionStart ?? current.length;
+    const end = input.selectionEnd ?? current.length;
+    const nextValue = `${current.slice(0, start)}${token}${current.slice(end)}`;
+    setFormState(p => ({ ...p, replyMessage: nextValue }));
+    window.requestAnimationFrame(() => {
+      input.focus();
+      const cursor = start + token.length;
+      input.setSelectionRange(cursor, cursor);
+    });
+  };
 
   useEffect(() => { fetchCodes(); }, []);
 
@@ -289,6 +326,9 @@ function CodesTab() {
       endAt: formatDateTimeLocal(c.end_at),
       maxUses: `${c.max_uses ?? 0}`,
       enabled: c.is_enabled ?? true,
+      channelId: c.channel_id ?? '',
+      replyMessage: c.reply_message ?? '',
+      reactionEmoji: c.reaction_emoji ?? '',
     });
     setDialogOpen(true);
   };
@@ -341,6 +381,9 @@ function CodesTab() {
         is_enabled: formState.enabled,
         start_at: formState.startAt ? new Date(formState.startAt).toISOString() : null,
         end_at: formState.endAt ? new Date(formState.endAt).toISOString() : null,
+        channel_id: formState.channelId.trim() || null,
+        reply_message: formState.replyMessage.trim() || null,
+        reaction_emoji: formState.reactionEmoji.trim() || null,
       };
 
       // If editing, don't change used_count
@@ -400,6 +443,31 @@ function CodesTab() {
     }
   };
 
+  const expiredCodes = useMemo(
+    () => codes.filter(c => getStatus(c) === 'expired'),
+    [codes],
+  );
+
+  const handleDeleteExpired = async () => {
+    if (expiredCodes.length === 0) return;
+    setDeletingExpired(true);
+    try {
+      const codeList = expiredCodes.map(c => c.code);
+      const { error } = await supabase
+        .from('redeem_codes')
+        .delete()
+        .in('code', codeList);
+      if (error) throw error;
+      await fetchCodes();
+      toast({ title: `ลบโค้ดหมดอายุเรียบร้อย ${codeList.length} โค้ด` });
+    } catch {
+      toast({ title: 'ลบโค้ดหมดอายุไม่สำเร็จ', variant: 'destructive' });
+    } finally {
+      setDeletingExpired(false);
+      setDeleteExpiredDialogOpen(false);
+    }
+  };
+
   const hasCodeFilters = Boolean(searchQuery.trim() || statusFilter !== 'all');
   const resetCodeFilters = () => {
     setSearchQuery('');
@@ -411,13 +479,25 @@ function CodesTab() {
       <AdminPageSection
         icon={Ticket}
         title="โค้ดแลกรับ"
-        description="จัดการโค้ดแลกรับแต้ม เหรียญกาชา และยศ (Supabase)"
+        description="จัดการโค้ดแลกรับแต้ม เหรียญกาชา และยศ"
         badge={<AdminStatusBadge variant="neutral" size="sm">{filteredCodes.length} โค้ด</AdminStatusBadge>}
         actions={
-          <Button onClick={handleOpenCreate} className="h-9 rounded-[var(--admin-radius-control)] gap-2">
-            <Plus className="w-4 h-4" />
-            เพิ่มโค้ดใหม่
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {expiredCodes.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => setDeleteExpiredDialogOpen(true)}
+                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-status-danger-border)] text-[var(--admin-status-danger)] hover:bg-[var(--admin-status-danger-bg)] gap-1.5"
+              >
+                <Trash2 className="w-4 h-4" />
+                ลบโค้ดหมดอายุ ({expiredCodes.length})
+              </Button>
+            )}
+            <Button onClick={handleOpenCreate} className="h-9 rounded-[var(--admin-radius-control)] gap-2">
+              <Plus className="w-4 h-4" />
+              เพิ่มโค้ดใหม่
+            </Button>
+          </div>
         }
       >
         <div className="space-y-4">
@@ -479,16 +559,24 @@ function CodesTab() {
                     return (
                       <AdminTableRow key={c.code}>
                         <AdminTableCell>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-semibold text-[var(--admin-text-heading)]">{c.code}</span>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]"
-                              onClick={() => { navigator.clipboard.writeText(c.code); toast({ title: 'คัดลอกแล้ว' }); }}
-                            >
-                              <Copy className="w-3.5 h-3.5" />
-                            </Button>
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-semibold text-[var(--admin-text-heading)]">{c.code}</span>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-text-muted)] hover:text-[var(--admin-text-heading)]"
+                                onClick={() => { navigator.clipboard.writeText(c.code); toast({ title: 'คัดลอกแล้ว' }); }}
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                            {(c.channel_id || c.reaction_emoji) && (
+                              <div className="text-[11px] text-[var(--admin-text-muted)] flex flex-wrap gap-2">
+                                {c.channel_id && <span>ห้อง: <code className="font-mono">{c.channel_id}</code></span>}
+                                {c.reaction_emoji && <span>React: <code className="font-mono">{c.reaction_emoji}</code></span>}
+                              </div>
+                            )}
                           </div>
                         </AdminTableCell>
                         <AdminTableCell>{renderReward(c)}</AdminTableCell>
@@ -548,131 +636,219 @@ function CodesTab() {
 
       {/* Create/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
           <DialogHeader>
-            <DialogTitle className="text-[var(--admin-text-heading)]">{editingCode ? 'แก้ไขโค้ด' : 'เพิ่มโค้ดใหม่'}</DialogTitle>
-            <DialogDescription className="text-[var(--admin-text-muted)]">กรอกข้อมูลโค้ดแลกรับให้ครบถ้วน</DialogDescription>
+            <DialogTitle className="text-[var(--admin-text-heading)]">
+              {editingCode ? 'แก้ไขโค้ดแลกรับ' : 'เพิ่มโค้ดใหม่'}
+            </DialogTitle>
+            <DialogDescription className="text-[var(--admin-text-muted)]">
+              ตั้งค่ารหัสโค้ด รางวัล ช่วงเวลา และการตอบกลับใน Discord
+            </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2 sm:col-span-2">
-              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Code</Label>
-              <Input
-                value={formState.code}
-                onChange={e => setFormState(p => ({ ...p, code: e.target.value }))}
-                placeholder="WELCOME2026"
-                disabled={!!editingCode}
-                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
-              />
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <RichSelect
-                label="ประเภทของรางวัล (Reward Type)"
-                value={formState.rewardType}
-                onValueChange={v => setFormState(p => ({ ...p, rewardType: v as RewardType }))}
-                data={REWARD_TYPE_RICH_OPTIONS}
-                placeholder="เลือกประเภทรางวัล..."
-                triggerClassName="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
-              />
-            </div>
-            {(formState.rewardType === 'points' || formState.rewardType === 'both') && (
-              <div className="space-y-2">
-                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">แต้มสะสม (Points)</Label>
-                <Input
-                  type="number"
-                  min="0"
-                  value={formState.points}
-                  onChange={e => setFormState(p => ({ ...p, points: e.target.value }))}
-                  className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
-                />
-              </div>
-            )}
-            {(formState.rewardType === 'gacha_coins' || formState.rewardType === 'both') && (
-              <div className="space-y-2">
-                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">เหรียญกาชา (Gacha Coins)</Label>
-                <Input
-                  type="number"
-                  min="0"
-                  value={formState.gachaCoins}
-                  onChange={e => setFormState(p => ({ ...p, gachaCoins: e.target.value }))}
-                  className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
-                />
-              </div>
-            )}
-            {(formState.rewardType === 'role' || formState.rewardType === 'both') && (
-              <div className="space-y-2 sm:col-span-2">
-                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Discord Role</Label>
-                {discordRolesLoading ? (
-                  <div className="flex items-center gap-2 text-sm text-[var(--admin-text-muted)] py-2"><Loader2 className="w-4 h-4 animate-spin" />กำลังโหลดยศ...</div>
-                ) : discordRoles.length === 0 ? (
-                  <div>
+
+          <div className="space-y-4">
+            {/* Section 1: Code & Reward */}
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-subtle)] bg-[var(--admin-surface-subtle)]/35 p-4 space-y-3.5">
+              <p className="text-xs font-bold text-[var(--admin-text-heading)]">ข้อมูลโค้ดและรางวัล</p>
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">รหัสโค้ด *</Label>
+                  <Input
+                    value={formState.code}
+                    onChange={e => setFormState(p => ({ ...p, code: e.target.value }))}
+                    placeholder="เช่น WELCOME2026"
+                    disabled={!!editingCode}
+                    className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] font-mono"
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <RichSelect
+                    label="ประเภทรางวัล"
+                    value={formState.rewardType}
+                    onValueChange={v => setFormState(p => ({ ...p, rewardType: v as RewardType }))}
+                    data={REWARD_TYPE_RICH_OPTIONS}
+                    placeholder="เลือกประเภทรางวัล..."
+                    triggerClassName="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                  />
+                </div>
+                {(formState.rewardType === 'points' || formState.rewardType === 'both') && (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">แต้มสะสม</Label>
                     <Input
-                      value={formState.roleId}
-                      onChange={e => setFormState(p => ({ ...p, roleId: e.target.value }))}
-                      placeholder="กรอก Role ID"
+                      type="number"
+                      min="0"
+                      value={formState.points}
+                      onChange={e => setFormState(p => ({ ...p, points: e.target.value }))}
                       className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
                     />
                   </div>
-                ) : (
-                  <RoleCombobox roles={discordRoles} value={formState.roleId} onSelect={roleId => setFormState(p => ({ ...p, roleId }))} />
+                )}
+                {(formState.rewardType === 'gacha_coins' || formState.rewardType === 'both') && (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">เหรียญกาชา</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={formState.gachaCoins}
+                      onChange={e => setFormState(p => ({ ...p, gachaCoins: e.target.value }))}
+                      className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                    />
+                  </div>
+                )}
+                {(formState.rewardType === 'role' || formState.rewardType === 'both') && (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ยศ Discord</Label>
+                    {discordRolesLoading ? (
+                      <div className="flex items-center gap-2 text-sm text-[var(--admin-text-muted)] py-2"><Loader2 className="w-4 h-4 animate-spin" />กำลังโหลดยศ...</div>
+                    ) : discordRoles.length === 0 ? (
+                      <Input
+                        value={formState.roleId}
+                        onChange={e => setFormState(p => ({ ...p, roleId: e.target.value }))}
+                        placeholder="กรอก Role ID"
+                        className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                      />
+                    ) : (
+                      <RoleCombobox roles={discordRoles} value={formState.roleId} onSelect={roleId => setFormState(p => ({ ...p, roleId }))} />
+                    )}
+                  </div>
                 )}
               </div>
-            )}
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Start At</Label>
-              <Input
-                type="datetime-local"
-                value={formState.startAt}
-                onChange={e => setFormState(p => ({ ...p, startAt: e.target.value }))}
-                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
-              />
             </div>
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">End At</Label>
-              <Input
-                type="datetime-local"
-                value={formState.endAt}
-                onChange={e => setFormState(p => ({ ...p, endAt: e.target.value }))}
-                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
-              />
+
+            {/* Section 2: Schedule & Limits */}
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-subtle)] bg-[var(--admin-surface-subtle)]/35 p-4 space-y-3.5">
+              <p className="text-xs font-bold text-[var(--admin-text-heading)]">ช่วงเวลาและจำนวนสิทธิ์</p>
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">วันเวลาเริ่ม</Label>
+                  <DateTimePicker
+                    value={formState.startAt}
+                    onChange={val => setFormState(p => ({ ...p, startAt: val }))}
+                    placeholder="เริ่มใช้งานได้ทันที"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">วันเวลาหมดอายุ</Label>
+                  <DateTimePicker
+                    value={formState.endAt}
+                    onChange={val => setFormState(p => ({ ...p, endAt: val }))}
+                    placeholder="ไม่มีวันหมดอายุ"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">จำนวนสิทธิ์</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={formState.maxUses}
+                    onChange={e => setFormState(p => ({ ...p, maxUses: e.target.value }))}
+                    className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                  />
+                  <p className="text-[11px] text-[var(--admin-text-muted)]">ใส่ 0 = ไม่จำกัดจำนวนคน</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">สถานะ</Label>
+                  <div className="flex items-center gap-3 h-9 px-3 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]">
+                    <Switch checked={formState.enabled} onCheckedChange={checked => setFormState(p => ({ ...p, enabled: checked }))} />
+                    <span className="text-sm text-[var(--admin-text-body)]">
+                      {formState.enabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Max Uses (0 = ไม่จำกัด)</Label>
-              <Input
-                type="number"
-                min="0"
-                value={formState.maxUses}
-                onChange={e => setFormState(p => ({ ...p, maxUses: e.target.value }))}
-                className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">Enabled</Label>
-              <div className="flex items-center gap-3 pt-1">
-                <Switch checked={formState.enabled} onCheckedChange={checked => setFormState(p => ({ ...p, enabled: checked }))} />
-                <span className="text-sm text-[var(--admin-text-muted)]">{formState.enabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span>
+
+            {/* Section 3: Discord Settings */}
+            <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-subtle)] bg-[var(--admin-surface-subtle)]/35 p-4 space-y-3.5">
+              <p className="text-xs font-bold text-[var(--admin-text-heading)]">การตั้งค่าใน Discord</p>
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ห้องที่ใช้ได้</Label>
+                  <Input
+                    value={formState.channelId}
+                    onChange={e => setFormState(p => ({ ...p, channelId: e.target.value }))}
+                    placeholder="เช่น 1524124134387224828"
+                    className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] font-mono text-xs"
+                  />
+                  <p className="text-[11px] text-[var(--admin-text-muted)]">เว้นว่าง = ทุกห้อง • หลายห้องคั่นด้วย ,</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">อิโมจิตอบกลับ</Label>
+                  <Input
+                    value={formState.reactionEmoji}
+                    onChange={e => setFormState(p => ({ ...p, reactionEmoji: e.target.value }))}
+                    placeholder="เช่น 1358584609087946867 หรือ 🎉"
+                    className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                  />
+                  <p className="text-[11px] text-[var(--admin-text-muted)]">Emoji ID หรืออิโมจิทั่วไป • เว้นว่าง = ไม่ใส่</p>
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ข้อความตอบกลับ</Label>
+                    <span className="text-[11px] text-[var(--admin-text-muted)]">ลบอัตโนมัติใน 10 วิ • เว้นว่าง = ไม่ส่ง</span>
+                  </div>
+                  <Input
+                    ref={replyInputRef}
+                    value={formState.replyMessage}
+                    onChange={e => setFormState(p => ({ ...p, replyMessage: e.target.value }))}
+                    placeholder="เช่น ยินดีด้วย {user} รับ +{points} แต้ม จากโค้ด {code} เรียบร้อยค่ะ!"
+                    className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-[11px] font-medium text-[var(--admin-text-muted)] mr-1">คลิกแทรกตัวแปร:</span>
+                    {REPLY_VARIABLES.map(v => (
+                      <button
+                        key={v.token}
+                        type="button"
+                        onClick={() => insertReplyVariable(v.token)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:border-[var(--admin-accent-amber)] hover:bg-[var(--admin-accent-amber-soft)] text-xs transition-colors cursor-pointer"
+                      >
+                        <code className="font-mono font-bold text-[var(--admin-accent-amber)]">{v.token}</code>
+                        <span className="text-[11px] text-[var(--admin-text-muted)]">{v.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-          <DialogFooter className="mt-4 gap-2">
+
+          <DialogFooter className="mt-2 gap-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving} className="h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)]">ยกเลิก</Button>
             <Button onClick={handleSubmit} disabled={saving} className="h-9 rounded-[var(--admin-radius-control)]">{saving ? 'กำลังบันทึก...' : 'บันทึกโค้ด'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Delete Dialog */}
+      {/* Delete Single Code Dialog */}
       <AdminConfirmDialog
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
         title="ยืนยันการลบโค้ด"
         description={
           <>
-            โค้ด <strong>{pendingDeleteCode?.code}</strong> จะถูกลบอย่างถาวร
+            โค้ด <strong>{pendingDeleteCode?.code}</strong> จะถูกลบอย่างถาวร (ประวัติการแลกเดิมจะยังถูกเก็บไว้)
           </>
         }
         confirmLabel="ลบโค้ดถาวร"
         onConfirm={handleDelete}
         loading={Boolean(actionCode && actionCode === pendingDeleteCode?.code)}
+        variant="destructive"
+      />
+
+      {/* Delete All Expired Codes Dialog */}
+      <AdminConfirmDialog
+        open={deleteExpiredDialogOpen}
+        onOpenChange={setDeleteExpiredDialogOpen}
+        title="ยืนยันลบโค้ดหมดอายุทั้งหมด"
+        description={
+          <>
+            ระบบจะลบโค้ดที่หมดอายุไปแล้วจำนวน <strong>{expiredCodes.length} โค้ด</strong> ออกอย่างถาวร โดยจะเก็บประวัติการแลกเดิมไว้ทั้งหมด
+          </>
+        }
+        confirmLabel={`ลบ ${expiredCodes.length} โค้ด`}
+        onConfirm={handleDeleteExpired}
+        loading={deletingExpired}
         variant="destructive"
       />
     </>
@@ -690,6 +866,46 @@ function LogsTab() {
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState('');
   const [matchedDiscordIds, setMatchedDiscordIds] = useState<string[]>([]);
+  const [pendingDeleteLog, setPendingDeleteLog] = useState<RedeemLog | null>(null);
+  const [deletingLog, setDeletingLog] = useState(false);
+
+  const handleDeleteLog = async () => {
+    if (!pendingDeleteLog) return;
+    setDeletingLog(true);
+    try {
+      const { error: delError } = await supabase
+        .from('redeem_logs')
+        .delete()
+        .eq('id', pendingDeleteLog.id);
+      if (delError) throw delError;
+
+      // Decrement used_count on the code so it can be redeemed again for testing
+      if (pendingDeleteLog.code) {
+        const { data: codeRow } = await supabase
+          .from('redeem_codes')
+          .select('used_count')
+          .eq('code', pendingDeleteLog.code)
+          .maybeSingle();
+        if (codeRow && (codeRow.used_count ?? 0) > 0) {
+          await supabase
+            .from('redeem_codes')
+            .update({ used_count: Math.max(0, (codeRow.used_count ?? 1) - 1) })
+            .eq('code', pendingDeleteLog.code);
+        }
+      }
+
+      await fetchLogs();
+      toast({
+        title: 'ลบประวัติการแลกแล้ว',
+        description: 'ลดจำนวนการใช้งานโค้ดลง 1 แล้ว สามารถทดสอบแลกโค้ดนี้ซ้ำได้ทันที',
+      });
+    } catch {
+      toast({ title: 'ลบประวัติการแลกไม่สำเร็จ', variant: 'destructive' });
+    } finally {
+      setDeletingLog(false);
+      setPendingDeleteLog(null);
+    }
+  };
 
   useEffect(() => {
     const trimmed = search.trim();
@@ -782,6 +998,7 @@ function LogsTab() {
                   <AdminTableHead>Code</AdminTableHead>
                   <AdminTableHead>Reward</AdminTableHead>
                   <AdminTableHead>เวลาแลก</AdminTableHead>
+                  <AdminTableHead className="text-right">จัดการ</AdminTableHead>
                 </AdminTableRow>
               </AdminTableHeader>
               <AdminTableBody>
@@ -791,6 +1008,18 @@ function LogsTab() {
                     <AdminTableCell className="font-medium text-[var(--admin-text-heading)]">{l.code ?? '-'}</AdminTableCell>
                     <AdminTableCell className="text-sm">{formatRewardDetails(l.reward_details)}</AdminTableCell>
                     <AdminTableCell className="text-sm text-[var(--admin-text-muted)]">{formatThaiDate(l.redeemed_at)}</AdminTableCell>
+                    <AdminTableCell className="text-right">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 rounded-[var(--admin-radius-control)] text-[var(--admin-status-danger)] hover:bg-[var(--admin-status-danger-bg)]"
+                        onClick={() => setPendingDeleteLog(l)}
+                        title="ลบประวัติเพื่อทดสอบแลกซ้ำ"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </AdminTableCell>
                   </AdminTableRow>
                 ))}
               </AdminTableBody>
@@ -804,6 +1033,25 @@ function LogsTab() {
           onPageChange={(p) => setPage(p - 1)}
           totalItems={total}
           itemLabel="รายการ"
+        />
+
+        <AdminConfirmDialog
+          open={Boolean(pendingDeleteLog)}
+          onOpenChange={(open) => {
+            if (!open) setPendingDeleteLog(null);
+          }}
+          title="ลบประวัติการแลกโค้ด"
+          description={
+            <>
+              ต้องการลบประวัติการแลกโค้ด <strong>{pendingDeleteLog?.code ?? '-'}</strong> ของ{' '}
+              <span className="font-mono">{pendingDeleteLog?.discord_id ?? '-'}</span> ใช่หรือไม่?
+              ระบบจะลดจำนวนการใช้งานโค้ดลง 1 (ไม่ดึงรางวัลคืน) เพื่อให้ทดสอบแลกซ้ำได้
+            </>
+          }
+          confirmLabel="ลบประวัติ"
+          onConfirm={handleDeleteLog}
+          loading={deletingLog}
+          variant="destructive"
         />
       </div>
     </AdminPageSection>

@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
 import {
   Select,
   SelectContent,
@@ -20,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { AdminStatusBadge } from '@/components/admin/ui';
 import {
   Upload,
   Copy,
@@ -53,6 +53,12 @@ interface ExamJsonImportDialogProps {
   onImported: (createdSetId?: string) => void;
 }
 
+const controlInputClass =
+  'h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-body)]';
+
+const outlineBtnClass =
+  'h-9 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-[var(--admin-text-body)] hover:bg-[var(--admin-surface-subtle)]';
+
 export function ExamJsonImportDialog({
   open,
   onOpenChange,
@@ -68,11 +74,42 @@ export function ExamJsonImportDialog({
   const [rawJson, setRawJson] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
 
-  // AI prompt customizer inputs
   const [promptTopic, setPromptTopic] = useState('กฎและมารยาทคอมมูนิตี้ Bear Café');
   const [promptCount, setPromptCount] = useState('10');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dialogContentRef = useRef<HTMLDivElement | null>(null);
+
+  const copyTextReliably = async (text: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard && window.isSecureContext && document.hasFocus()) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Fall through to execCommand fallback
+    }
+
+    try {
+      const container = dialogContentRef.current || document.body;
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.top = '0';
+      textarea.style.left = '0';
+      textarea.style.opacity = '0';
+      container.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      textarea.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      container.removeChild(textarea);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
 
   const aiPromptText = useMemo(() => {
     const parsedCount = Math.max(1, Math.min(100, Number(promptCount) || 10));
@@ -85,20 +122,20 @@ export function ExamJsonImportDialog({
   }, [rawJson, mode]);
 
   const handleCopyPrompt = async () => {
-    try {
-      await navigator.clipboard.writeText(aiPromptText);
-      toast.success('คัดลอก Prompt + แม่แบบ JSON สำหรับ AI เรียบร้อยแล้ว');
-    } catch {
-      toast.error('ไม่สามารถคัดลอกได้ กรุณาเลือกข้อความแล้วกด Ctrl+C');
+    const ok = await copyTextReliably(aiPromptText);
+    if (ok) {
+      toast.success('คัดลอกแม่แบบสำหรับ AI แล้ว');
+    } else {
+      toast.error('คัดลอกอัตโนมัติไม่ได้ กรุณาคลิกในกล่องข้อความแล้วกด Ctrl+A และ Ctrl+C');
     }
   };
 
   const handleCopySampleJson = async () => {
-    try {
-      await navigator.clipboard.writeText(SAMPLE_EXAM_JSON_STRING);
+    const ok = await copyTextReliably(SAMPLE_EXAM_JSON_STRING);
+    if (ok) {
       toast.success('คัดลอกตัวอย่าง JSON แล้ว');
-    } catch {
-      toast.error('ไม่สามารถคัดลอกได้');
+    } else {
+      toast.error('ไม่สามารถคัดลอกได้ กรุณาเลือกข้อความแล้วกด Ctrl+C');
     }
   };
 
@@ -122,7 +159,7 @@ export function ExamJsonImportDialog({
     const reader = new FileReader();
     reader.onload = () => {
       setRawJson(String(reader.result ?? ''));
-      toast.success(`อ่านไฟล์ ${file.name} เรียบร้อยแล้ว`);
+      toast.success(`อ่านไฟล์ ${file.name} แล้ว`);
     };
     reader.onerror = () => {
       toast.error('ไม่สามารถอ่านไฟล์ได้');
@@ -168,7 +205,7 @@ export function ExamJsonImportDialog({
         return;
       }
 
-      toast.success(`นำเข้าคำถามเรียบร้อย ${data?.imported_count ?? 0} ข้อ`);
+      toast.success(`นำเข้าคำถามแล้ว ${data?.imported_count ?? 0} ข้อ`);
       setRawJson('');
       onOpenChange(false);
       onImported(data?.set?.id);
@@ -186,26 +223,35 @@ export function ExamJsonImportDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        ref={dialogContentRef}
+        className="max-w-3xl max-h-[90vh] overflow-y-auto rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]"
+      >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileJson className="w-5 h-5 text-primary" />
-            นำเข้าชุดข้อสอบแบบ JSON / แม่แบบ AI
+          <DialogTitle className="flex items-center gap-2 text-[var(--admin-text-heading)]">
+            <FileJson className="w-5 h-5 text-[var(--admin-accent-amber)]" />
+            นำเข้าข้อสอบจาก JSON
           </DialogTitle>
-          <DialogDescription>
-            คัดลอกแม่แบบ Prompt ไปให้ AI (ChatGPT / Gemini / Claude) ช่วยออกข้อสอบ แล้วนำไฟล์หรือโค้ด JSON มาอัปโหลดที่นี่ได้ทันที
+          <DialogDescription className="text-[var(--admin-text-muted)]">
+            คัดลอกแม่แบบไปให้ AI ช่วยออกข้อสอบ แล้วนำไฟล์หรือข้อความ JSON มาวางที่นี่
           </DialogDescription>
         </DialogHeader>
 
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'import' | 'template')}>
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="import" className="gap-1.5">
+          <TabsList className="grid w-full grid-cols-2 h-auto gap-1 p-1 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] border border-[var(--admin-border-subtle)]">
+            <TabsTrigger
+              value="import"
+              className="gap-1.5 py-2 text-xs sm:text-sm font-medium rounded-[10px] text-[var(--admin-text-muted)] data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-text-heading)]"
+            >
               <Upload className="w-4 h-4" />
-              อัปโหลด / วาง JSON
+              วาง / อัปโหลด JSON
             </TabsTrigger>
-            <TabsTrigger value="template" className="gap-1.5">
+            <TabsTrigger
+              value="template"
+              className="gap-1.5 py-2 text-xs sm:text-sm font-medium rounded-[10px] text-[var(--admin-text-muted)] data-[state=active]:bg-[var(--admin-surface-card)] data-[state=active]:text-[var(--admin-text-heading)]"
+            >
               <Sparkles className="w-4 h-4" />
-              แม่แบบ Prompt สำหรับ AI
+              แม่แบบสำหรับ AI
             </TabsTrigger>
           </TabsList>
 
@@ -213,18 +259,15 @@ export function ExamJsonImportDialog({
           <TabsContent value="import" className="space-y-4 pt-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>โหมดการนำเข้า</Label>
-                <Select
-                  value={mode}
-                  onValueChange={(v) => setMode(v as ExamJsonImportMode)}
-                >
-                  <SelectTrigger>
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">รูปแบบการนำเข้า</Label>
+                <Select value={mode} onValueChange={(v) => setMode(v as ExamJsonImportMode)}>
+                  <SelectTrigger className={controlInputClass}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="new_set">สร้างชุดข้อสอบใหม่ทั้งชุด</SelectItem>
                     <SelectItem value="append_questions" disabled={existingSets.length === 0}>
-                      เพิ่มคำถามเข้าชุดข้อสอบที่มีอยู่
+                      เพิ่มคำถามเข้าชุดข้อสอบเดิม
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -232,9 +275,9 @@ export function ExamJsonImportDialog({
 
               {mode === 'append_questions' && (
                 <div className="space-y-1.5">
-                  <Label>เลือกชุดข้อสอบปลายทาง</Label>
+                  <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ชุดข้อสอบปลายทาง</Label>
                   <Select value={targetSetId} onValueChange={setTargetSetId}>
-                    <SelectTrigger>
+                    <SelectTrigger className={controlInputClass}>
                       <SelectValue placeholder="เลือกชุดข้อสอบ..." />
                     </SelectTrigger>
                     <SelectContent>
@@ -261,6 +304,7 @@ export function ExamJsonImportDialog({
                 type="button"
                 variant="outline"
                 size="sm"
+                className={outlineBtnClass}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload className="w-4 h-4 mr-1.5" />
@@ -270,6 +314,7 @@ export function ExamJsonImportDialog({
                 type="button"
                 variant="ghost"
                 size="sm"
+                className="h-9 rounded-[var(--admin-radius-control)] text-xs"
                 onClick={() => setRawJson(SAMPLE_EXAM_JSON_STRING)}
               >
                 ใส่ตัวอย่าง JSON
@@ -278,32 +323,32 @@ export function ExamJsonImportDialog({
                 type="button"
                 variant="ghost"
                 size="sm"
+                className="h-9 rounded-[var(--admin-radius-control)] text-xs"
                 onClick={() => setActiveTab('template')}
               >
-                <Sparkles className="w-4 h-4 mr-1.5 text-amber-500" />
-                ดูแม่แบบ AI Prompt
+                <Sparkles className="w-4 h-4 mr-1.5 text-[var(--admin-accent-amber)]" />
+                ดูแม่แบบสำหรับ AI
               </Button>
             </div>
 
             <div className="space-y-1.5">
-              <Label>วางโค้ด JSON ที่ได้จาก AI หรือแก้ไขที่นี่</Label>
+              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">ข้อความ JSON</Label>
               <Textarea
                 value={rawJson}
                 onChange={(e) => setRawJson(e.target.value)}
                 rows={9}
                 placeholder='วาง JSON ที่นี่ (รองรับทั้งแบบมี ```json ... ``` ครอบอยู่)'
-                className="font-mono text-xs"
+                className="font-mono text-xs rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
               />
             </div>
 
-            {/* Validation Status */}
             {validation && !validation.valid && (
-              <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3.5 space-y-1.5">
-                <div className="flex items-center gap-2 text-sm font-semibold text-destructive">
+              <div className="rounded-[var(--admin-radius-control)] border border-[var(--admin-status-danger-border)] bg-[var(--admin-status-danger-bg)] p-3.5 space-y-1.5">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[var(--admin-status-danger)]">
                   <AlertCircle className="w-4 h-4 shrink-0" />
-                  พบข้อผิดพลาดใน JSON ({validation.errors.length} รายการ)
+                  พบข้อผิดพลาด ({validation.errors.length} รายการ)
                 </div>
-                <ul className="list-disc pl-5 text-xs text-destructive/90 space-y-1 max-h-36 overflow-y-auto">
+                <ul className="list-disc pl-5 text-xs text-[var(--admin-status-danger)] space-y-1 max-h-36 overflow-y-auto">
                   {validation.errors.map((err, i) => (
                     <li key={i}>{err}</li>
                   ))}
@@ -312,35 +357,36 @@ export function ExamJsonImportDialog({
             )}
 
             {validation?.valid && (
-              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 space-y-2.5">
+              <div className="rounded-[var(--admin-radius-control)] border border-[var(--admin-status-success-border)] bg-[var(--admin-status-success-bg)] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[var(--admin-status-success)]">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    ตรวจสอบผ่านพร้อมนำเข้า ({previewQuestions.length} ข้อ)
+                    พร้อมนำเข้า ({previewQuestions.length} ข้อ)
                   </div>
                   {mode === 'new_set' && validation.parsedSet && (
                     <div className="flex flex-wrap gap-1.5">
-                      <Badge variant="secondary">{validation.parsedSet.title}</Badge>
-                      <Badge variant="outline">
+                      <AdminStatusBadge variant="neutral" size="sm" showDefaultIcon={false}>
+                        {validation.parsedSet.title}
+                      </AdminStatusBadge>
+                      <AdminStatusBadge variant="neutral" size="sm" showDefaultIcon={false}>
                         {validation.parsedSet.time_limit_minutes
                           ? `${validation.parsedSet.time_limit_minutes} นาที`
                           : 'ไม่จำกัดเวลา'}
-                      </Badge>
-                      <Badge variant="outline">
-                        เกณฑ์ผ่าน {validation.parsedSet.pass_percentage ?? 70}%
-                      </Badge>
+                      </AdminStatusBadge>
+                      <AdminStatusBadge variant="warning" size="sm" showDefaultIcon={false}>
+                        ผ่าน {validation.parsedSet.pass_percentage ?? 70}%
+                      </AdminStatusBadge>
                     </div>
                   )}
                 </div>
 
-                {/* Preview first 3 questions */}
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                   {previewQuestions.slice(0, 3).map((q, idx) => (
                     <div
                       key={idx}
-                      className="rounded-lg bg-background/80 border border-border/60 p-2.5 text-xs space-y-1.5"
+                      className="rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-card)] border border-[var(--admin-border-subtle)] p-2.5 text-xs space-y-1.5"
                     >
-                      <p className="font-semibold text-foreground">
+                      <p className="font-semibold text-[var(--admin-text-body)]">
                         {idx + 1}. {q.question_text}
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
@@ -349,8 +395,8 @@ export function ExamJsonImportDialog({
                             key={cIdx}
                             className={`px-2 py-1 rounded border text-[11px] ${
                               cIdx === q.correct_index
-                                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold'
-                                : 'border-border/50 text-muted-foreground'
+                                ? 'border-[var(--admin-status-success-border)] bg-[var(--admin-status-success-bg)] text-[var(--admin-status-success)] font-semibold'
+                                : 'border-[var(--admin-border-subtle)] text-[var(--admin-text-muted)]'
                             }`}
                           >
                             {['A', 'B', 'C', 'D'][cIdx]}. {c}
@@ -361,7 +407,7 @@ export function ExamJsonImportDialog({
                     </div>
                   ))}
                   {previewQuestions.length > 3 && (
-                    <p className="text-[11px] text-muted-foreground text-center">
+                    <p className="text-[11px] text-[var(--admin-text-muted)] text-center">
                       ...และอีก {previewQuestions.length - 3} ข้อ
                     </p>
                   )}
@@ -374,66 +420,88 @@ export function ExamJsonImportDialog({
           <TabsContent value="template" className="space-y-4 pt-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2 space-y-1.5">
-                <Label>หัวข้อที่ต้องการให้ AI ออกข้อสอบ</Label>
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">หัวข้อข้อสอบ</Label>
                 <Input
                   value={promptTopic}
                   onChange={(e) => setPromptTopic(e.target.value)}
                   placeholder="เช่น กฎการดูแลห้องเสียง, มารยาททีมงาน"
+                  className={controlInputClass}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>จำนวนข้อ</Label>
+                <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">จำนวนข้อ</Label>
                 <Input
                   type="number"
                   min={1}
                   max={100}
                   value={promptCount}
                   onChange={(e) => setPromptCount(e.target.value)}
+                  className={controlInputClass}
                 />
               </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={handleCopyPrompt}>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 rounded-[var(--admin-radius-control)]"
+                onClick={handleCopyPrompt}
+              >
                 <Copy className="w-4 h-4 mr-1.5" />
-                คัดลอก Prompt + แม่แบบสำหรับ AI
+                คัดลอกแม่แบบสำหรับ AI
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handleCopySampleJson}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className={outlineBtnClass}
+                onClick={handleCopySampleJson}
+              >
                 <Copy className="w-4 h-4 mr-1.5" />
-                คัดลอกเฉพาะ JSON ตัวอย่าง
+                คัดลอกตัวอย่าง JSON
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handleDownloadSample}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className={outlineBtnClass}
+                onClick={handleDownloadSample}
+              >
                 <Download className="w-4 h-4 mr-1.5" />
-                ดาวน์โหลดไฟล์ตัวอย่าง (.json)
+                ดาวน์โหลดไฟล์ตัวอย่าง
               </Button>
             </div>
 
             <div className="space-y-1.5">
-              <Label>ข้อความ Prompt พร้อมนำไปวางใน ChatGPT / Gemini / Claude</Label>
+              <Label className="text-xs font-semibold text-[var(--admin-text-muted)]">
+                ข้อความสำหรับนำไปวางใน ChatGPT / Gemini / Claude
+              </Label>
               <Textarea
                 readOnly
                 value={aiPromptText}
-                rows={13}
-                className="font-mono text-xs bg-muted/40"
+                rows={12}
+                className="font-mono text-xs rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-subtle)]/50"
               />
             </div>
 
-            <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground space-y-1">
-              <p className="font-semibold text-foreground">หมายเหตุโครงสร้าง JSON:</p>
+            <div className="rounded-[var(--admin-radius-control)] border border-[var(--admin-border-subtle)] bg-[var(--admin-surface-subtle)]/40 p-3 text-xs text-[var(--admin-text-muted)] space-y-1">
+              <p className="font-semibold text-[var(--admin-text-body)]">โครงสร้างที่รองรับ:</p>
               <p>• <code>choices</code> ต้องมีครบ 4 ตัวเลือกเสมอ</p>
-              <p>• <code>correct_index</code> นับเริ่มจาก 0 (0 = ตัวเลือกแรก, 1 = ตัวเลือกที่สอง, 2 = ตัวเลือกที่สาม, 3 = ตัวเลือกที่สี่)</p>
+              <p>• <code>correct_index</code> ใช้เลข 0–3 (0 = ข้อ A, 1 = ข้อ B, 2 = ข้อ C, 3 = ข้อ D)</p>
               <p>• <code>time_limit_minutes</code> ใส่จำนวนนาที หรือ <code>null</code> หากไม่จำกัดเวลา</p>
             </div>
           </TabsContent>
         </Tabs>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="outline" className={outlineBtnClass} onClick={() => onOpenChange(false)}>
             ปิด
           </Button>
           {activeTab === 'import' && (
             <Button
               type="button"
+              className="h-9 rounded-[var(--admin-radius-control)]"
               disabled={!validation?.valid || submitting || (mode === 'append_questions' && !targetSetId)}
               onClick={handleImport}
             >

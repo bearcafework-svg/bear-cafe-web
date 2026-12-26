@@ -148,7 +148,7 @@ export function getAdminNavTree(
             {
               id: 'exams',
               label: 'จัดการแบบทดสอบ',
-              description: 'สร้างชุดข้อสอบ นำเข้า JSON รันรหัส 6 หลัก และดูผลสอบสด',
+              description: 'จัดการชุดข้อสอบ รันรหัสเข้าสอบ และตรวจผลสอบสมาชิก',
               icon: ClipboardCheck,
             },
           ],

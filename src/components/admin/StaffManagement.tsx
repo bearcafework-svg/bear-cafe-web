@@ -144,6 +144,22 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
     status: 'Active' as StaffMember['status'],
     level_change_reason: ''
   });
+  const [internExtendDays, setInternExtendDays] = useState('');
+
+  const handleExtendInternEndDate = (daysToAdd: number) => {
+    if (!Number.isFinite(daysToAdd) || daysToAdd <= 0) return;
+    let baseDate = new Date();
+    if (memberForm.intern_end_at && /^\d{4}-\d{2}-\d{2}$/.test(memberForm.intern_end_at)) {
+      const [y, m, d] = memberForm.intern_end_at.split('-').map(Number);
+      baseDate = new Date(y, m - 1, d);
+    }
+    baseDate.setDate(baseDate.getDate() + Math.floor(daysToAdd));
+    const yyyy = baseDate.getFullYear();
+    const mm = String(baseDate.getMonth() + 1).padStart(2, '0');
+    const dd = String(baseDate.getDate()).padStart(2, '0');
+    setMemberForm(prev => ({ ...prev, intern_end_at: `${yyyy}-${mm}-${dd}` }));
+    toast({ title: `เพิ่มวันสิ้นสุดฝึกงาน +${Math.floor(daysToAdd)} วันแล้ว` });
+  };
 
   const [posForm, setPosForm] = useState({
     id: '',
@@ -1363,7 +1379,7 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">วันเริ่มฝึกงาน</Label>
                 <DatePicker
@@ -1371,12 +1387,53 @@ export function StaffManagement({ currentUser, isOwner }: { currentUser: any; is
                   onChange={date => setMemberForm(prev => ({ ...prev, intern_start_at: date }))}
                 />
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label className="text-xs">วันสิ้นสุดฝึกงาน</Label>
                 <DatePicker
                   value={memberForm.intern_end_at}
                   onChange={date => setMemberForm(prev => ({ ...prev, intern_end_at: date }))}
                 />
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  {[7, 14, 30].map(d => (
+                    <Button
+                      key={d}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleExtendInternEndDate(d)}
+                      className="h-7 px-2 text-[11px] rounded-lg border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-subtle)]"
+                    >
+                      +{d} วัน
+                    </Button>
+                  ))}
+                  <div className="flex items-center gap-1">
+                    <Input
+                      type="number"
+                      min="1"
+                      max="3650"
+                      value={internExtendDays}
+                      onChange={e => setInternExtendDays(e.target.value)}
+                      placeholder="วัน"
+                      className="h-7 w-16 px-2 text-xs rounded-lg border-[var(--admin-border-default)] bg-[var(--admin-surface-card)]"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!internExtendDays || Number(internExtendDays) <= 0}
+                      onClick={() => {
+                        const n = Number(internExtendDays);
+                        if (n > 0) {
+                          handleExtendInternEndDate(n);
+                          setInternExtendDays('');
+                        }
+                      }}
+                      className="h-7 px-2 text-[11px] rounded-lg border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-subtle)]"
+                    >
+                      + เพิ่ม
+                    </Button>
+                  </div>
+                </div>
               </div>
             </div>
 

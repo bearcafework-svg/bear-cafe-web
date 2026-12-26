@@ -1,6 +1,6 @@
 import * as React from "react";
 import { format, parse, isValid } from "date-fns";
-import { Calendar as CalendarIcon } from "lucide-react";
+import { Calendar as CalendarIcon, Clock, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -136,5 +136,178 @@ export function DatePicker({ value, onChange, placeholder = "วว/ดด/ป�
         </PopoverContent>
       </Popover>
     </div>
+  );
+}
+
+interface DateTimePickerProps {
+  value?: string; // YYYY-MM-DDTHH:mm
+  onChange?: (dateTime: string) => void;
+  placeholder?: string;
+  className?: string;
+  disabled?: boolean;
+}
+
+export function DateTimePicker({
+  value = "",
+  onChange,
+  placeholder = "เลือกวันและเวลา",
+  className,
+  disabled,
+}: DateTimePickerProps) {
+  const [popoverOpen, setPopoverOpen] = React.useState(false);
+
+  const parsed = React.useMemo(() => {
+    if (!value) return { date: undefined as Date | undefined, hour: "00", minute: "00" };
+    const [datePart, timePart = "00:00"] = value.split("T");
+    const parts = datePart.split("-");
+    if (parts.length !== 3) return { date: undefined as Date | undefined, hour: "00", minute: "00" };
+    const year = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10) - 1;
+    const day = parseInt(parts[2], 10);
+    const d = new Date(year, month, day);
+    const [hh = "00", mm = "00"] = timePart.split(":");
+    return {
+      date: isValid(d) ? d : undefined,
+      hour: hh.padStart(2, "0").slice(0, 2),
+      minute: mm.padStart(2, "0").slice(0, 2),
+    };
+  }, [value]);
+
+  const emitValue = (d: Date, hour: string, minute: string) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    onChange?.(`${year}-${month}-${day}T${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`);
+  };
+
+  const displayText = React.useMemo(() => {
+    if (!parsed.date) return "";
+    return `${format(parsed.date, "dd/MM/yyyy")} ${parsed.hour}:${parsed.minute}`;
+  }, [parsed]);
+
+  const hours = React.useMemo(() => Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0")), []);
+  const minutes = React.useMemo(() => Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0")), []);
+
+  return (
+    <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+      <div className={cn("relative flex items-center w-full", className)}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={disabled}
+            className={cn(
+              "w-full h-9 justify-between px-3 font-normal rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-subtle)]/60 text-sm",
+              !displayText && "text-[var(--admin-text-muted)]",
+            )}
+          >
+            <span className="truncate">{displayText || placeholder}</span>
+            <CalendarIcon className="h-4 w-4 shrink-0 text-[var(--admin-accent-amber)] ml-2" />
+          </Button>
+        </PopoverTrigger>
+        {value && !disabled && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChange?.("");
+            }}
+            className="absolute right-8 p-1 rounded-md text-[var(--admin-text-muted)] hover:text-[var(--admin-text-body)] hover:bg-[var(--admin-surface-subtle)]"
+            title="ล้างวันเวลา"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
+      <PopoverContent
+        className="w-auto p-0 rounded-[var(--admin-radius-card)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] shadow-xl"
+        align="start"
+      >
+        <Calendar
+          mode="single"
+          selected={parsed.date}
+          onSelect={(selectedDate) => {
+            if (selectedDate) {
+              emitValue(selectedDate, parsed.hour, parsed.minute);
+            }
+          }}
+          initialFocus
+        />
+        <div className="border-t border-[var(--admin-border-subtle)] px-3 py-2.5 flex items-center justify-between gap-2 bg-[var(--admin-surface-subtle)]/40">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--admin-text-muted)]">
+            <Clock className="h-3.5 w-3.5 text-[var(--admin-accent-amber)]" />
+            <span>เวลา</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <select
+              aria-label="ชั่วโมง"
+              value={parsed.hour}
+              onChange={(e) => {
+                const baseDate = parsed.date ?? new Date();
+                emitValue(baseDate, e.target.value, parsed.minute);
+              }}
+              className="h-8 px-2 rounded-lg border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-xs font-mono text-[var(--admin-text-body)] focus:outline-none"
+            >
+              {hours.map((h) => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs font-bold text-[var(--admin-text-muted)]">:</span>
+            <select
+              aria-label="นาที"
+              value={parsed.minute}
+              onChange={(e) => {
+                const baseDate = parsed.date ?? new Date();
+                emitValue(baseDate, parsed.hour, e.target.value);
+              }}
+              className="h-8 px-2 rounded-lg border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] text-xs font-mono text-[var(--admin-text-body)] focus:outline-none"
+            >
+              {minutes.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="border-t border-[var(--admin-border-subtle)] p-2 flex items-center gap-2 bg-[var(--admin-surface-subtle)]/20 rounded-b-[var(--admin-radius-card)]">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="flex-1 h-8 text-xs font-semibold text-[var(--admin-accent-amber)] hover:bg-[var(--admin-surface-subtle)] rounded-lg"
+            onClick={() => {
+              const now = new Date();
+              emitValue(now, String(now.getHours()).padStart(2, "0"), String(now.getMinutes()).padStart(2, "0"));
+            }}
+          >
+            ตอนนี้
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 text-xs text-[var(--admin-text-muted)] hover:bg-[var(--admin-surface-subtle)] rounded-lg"
+            onClick={() => {
+              onChange?.("");
+              setPopoverOpen(false);
+            }}
+          >
+            ล้างค่า
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 text-xs rounded-lg px-3"
+            onClick={() => setPopoverOpen(false)}
+          >
+            ตกลง
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
