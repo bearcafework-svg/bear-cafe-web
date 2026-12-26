@@ -65,6 +65,8 @@ import {
   Loader2,
   Volume2,
   VolumeX,
+  Eye,
+  XCircle,
 } from 'lucide-react';
 
 interface ExamSet {
@@ -161,6 +163,42 @@ interface AuditLogRow {
   target_label: string | null;
   details: Record<string, unknown>;
   created_at: string;
+}
+
+interface AttemptDetailItem {
+  number: number;
+  question_id: string;
+  question_text: string;
+  image_url: string | null;
+  choices: string[];
+  selected_original_index: number | null;
+  selected_text: string | null;
+  correct_index: number | null;
+  correct_text: string | null;
+  is_correct: boolean;
+  unanswered: boolean;
+}
+
+interface AttemptDetailData {
+  attempt: {
+    id: string;
+    exam_title: string;
+    proctor_name: string;
+    session_label: string | null;
+    username: string;
+    discord_username: string | null;
+    discord_id: string | null;
+    avatar_url: string | null;
+    status: string;
+    score: number | null;
+    total_questions: number;
+    percentage: number | null;
+    passed: boolean | null;
+    violation_count: number;
+    duration_seconds: number | null;
+    submitted_at: string | null;
+  };
+  items: AttemptDetailItem[];
 }
 
 const ACTION_LABELS: Record<string, { label: string; variant: AdminStatusBadgeVariant }> = {
@@ -420,6 +458,12 @@ export function ExamsManagement() {
   // Audit Logs
   const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([]);
   const [loadingAudit, setLoadingAudit] = useState(false);
+
+  // Attempt Detail Modal (view wrong/right answers + correct answer key)
+  const [detailDialogOpen, setDetailDialogOpen] = useState(false);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [attemptDetail, setAttemptDetail] = useState<AttemptDetailData | null>(null);
+  const [detailFilter, setDetailFilter] = useState<'wrong' | 'all'>('wrong');
 
   const invokeExamApi = useCallback(async (body: Record<string, unknown>) => {
     const { data, error } = await supabase.functions.invoke('exam-api', { body });
@@ -864,6 +908,27 @@ export function ExamsManagement() {
       toast.success(`คัดลอกรหัส ${code} แล้ว`);
     } else {
       toast.error('ไม่สามารถคัดลอกได้');
+    }
+  };
+
+  const openAttemptDetail = async (attemptId: string) => {
+    setDetailDialogOpen(true);
+    setLoadingDetail(true);
+    setAttemptDetail(null);
+    try {
+      const data = await invokeExamApi({
+        action: 'admin_get_attempt_detail',
+        attempt_id: attemptId,
+      });
+      const detail = data as AttemptDetailData;
+      setAttemptDetail(detail);
+      const wrongCount = (detail.items ?? []).filter((it) => !it.is_correct).length;
+      setDetailFilter(wrongCount > 0 ? 'wrong' : 'all');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'โหลดรายละเอียดคำตอบไม่สำเร็จ');
+      setDetailDialogOpen(false);
+    } finally {
+      setLoadingDetail(false);
     }
   };
 
@@ -1633,6 +1698,7 @@ export function ExamsManagement() {
                     <AdminTableHead>เตือนโกง</AdminTableHead>
                     <AdminTableHead>การส่ง</AdminTableHead>
                     <AdminTableHead>ส่งเมื่อ</AdminTableHead>
+                    <AdminTableHead className="text-right">คำตอบ</AdminTableHead>
                   </AdminTableRow>
                 </AdminTableHeader>
                 <AdminTableBody>
@@ -1709,6 +1775,18 @@ export function ExamsManagement() {
                       </AdminTableCell>
                       <AdminTableCell className="text-xs text-[var(--admin-text-muted)] whitespace-nowrap">
                         {formatDateTime(r.submitted_at)}
+                      </AdminTableCell>
+                      <AdminTableCell className="text-right">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openAttemptDetail(r.id)}
+                          className="h-8 px-2.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] hover:bg-[var(--admin-surface-subtle)] text-xs gap-1.5"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" />
+                          ดูคำตอบ
+                        </Button>
                       </AdminTableCell>
                     </AdminTableRow>
                   ))}
@@ -2036,6 +2114,175 @@ export function ExamsManagement() {
         loading={deleting}
         onConfirm={handleConfirmDelete}
       />
+
+      {/* Attempt Answer Detail Dialog (Wrong/Right + Answer Key) */}
+      <Dialog open={detailDialogOpen} onOpenChange={setDetailDialogOpen}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto rounded-[var(--admin-radius-modal)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]">
+          <DialogHeader>
+            <DialogTitle className="text-[var(--admin-text-heading)]">
+              รายละเอียดคำตอบรายข้อ
+            </DialogTitle>
+            <DialogDescription className="text-[var(--admin-text-muted)]">
+              ตรวจสอบข้อที่ผู้เข้าสอบตอบผิด คำตอบที่เลือก และเฉลยที่ถูกต้อง
+            </DialogDescription>
+          </DialogHeader>
+
+          {loadingDetail || !attemptDetail ? (
+            <div className="py-10 flex items-center justify-center gap-2 text-sm text-[var(--admin-text-muted)]">
+              <Loader2 className="w-5 h-5 animate-spin text-[var(--admin-accent-amber)]" />
+              กำลังโหลดรายละเอียดคำตอบ...
+            </div>
+          ) : (() => {
+            const att = attemptDetail.attempt;
+            const wrongItems = attemptDetail.items.filter((it) => !it.is_correct);
+            const shownItems = detailFilter === 'wrong' ? wrongItems : attemptDetail.items;
+            return (
+              <div className="space-y-4">
+                {/* Summary Header */}
+                <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-border-default)] bg-[var(--admin-surface-card)] p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Avatar className="w-10 h-10 shrink-0">
+                      <AvatarImage src={att.avatar_url || undefined} />
+                      <AvatarFallback>{att.username?.slice(0, 2) || 'U'}</AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm text-[var(--admin-text-heading)] truncate">
+                        {att.discord_username || att.username}
+                      </p>
+                      <p className="text-xs text-[var(--admin-text-muted)] truncate">
+                        {att.exam_title} • ผู้คุมสอบ: {att.proctor_name} • ใช้เวลา {formatDurationThai(att.duration_seconds)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AdminStatusBadge variant={att.passed ? 'success' : 'danger'} size="sm">
+                      {att.score ?? 0} / {att.total_questions} ({Number(att.percentage ?? 0).toFixed(0)}%) •{' '}
+                      {att.passed ? 'ผ่าน' : 'ไม่ผ่าน'}
+                    </AdminStatusBadge>
+                    {att.violation_count > 0 && (
+                      <AdminStatusBadge variant="warning" size="sm" icon={<ShieldAlert className="w-3 h-3" />}>
+                        เตือนโกง {att.violation_count} ครั้ง
+                      </AdminStatusBadge>
+                    )}
+                  </div>
+                </div>
+
+                {/* Filter Toggle: Wrong Only vs All */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={detailFilter === 'wrong' ? 'default' : 'outline'}
+                    onClick={() => setDetailFilter('wrong')}
+                    className={`h-8 rounded-[var(--admin-radius-control)] text-xs ${
+                      detailFilter !== 'wrong' ? outlineBtnClass : ''
+                    }`}
+                  >
+                    เฉพาะข้อที่ผิด ({wrongItems.length})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={detailFilter === 'all' ? 'default' : 'outline'}
+                    onClick={() => setDetailFilter('all')}
+                    className={`h-8 rounded-[var(--admin-radius-control)] text-xs ${
+                      detailFilter !== 'all' ? outlineBtnClass : ''
+                    }`}
+                  >
+                    ทั้งหมด ({attemptDetail.items.length})
+                  </Button>
+                </div>
+
+                {/* Questions List */}
+                {shownItems.length === 0 ? (
+                  <div className="rounded-[var(--admin-radius-card)] border border-[var(--admin-status-success-border)] bg-[var(--admin-status-success-bg)] p-6 text-center text-sm font-semibold text-[var(--admin-status-success)]">
+                    ตอบถูกครบทุกข้อ ไม่มีข้อที่ผิด!
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-[52vh] overflow-y-auto pr-1">
+                    {shownItems.map((item) => (
+                      <div
+                        key={item.question_id + item.number}
+                        className={`rounded-[var(--admin-radius-card)] border p-4 space-y-2.5 ${
+                          item.is_correct
+                            ? 'border-[var(--admin-border-subtle)] bg-[var(--admin-surface-card)]'
+                            : 'border-[var(--admin-status-danger-border)] bg-[var(--admin-status-danger-bg)]/40'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-semibold text-[var(--admin-text-body)] leading-relaxed">
+                            <span className="text-[var(--admin-text-heading)] mr-1.5">ข้อ {item.number}.</span>
+                            {item.question_text}
+                          </p>
+                          {item.is_correct ? (
+                            <AdminStatusBadge variant="success" size="sm">
+                              ถูก
+                            </AdminStatusBadge>
+                          ) : item.unanswered ? (
+                            <AdminStatusBadge variant="neutral" size="sm" showDefaultIcon={false}>
+                              ไม่ได้ตอบ
+                            </AdminStatusBadge>
+                          ) : (
+                            <AdminStatusBadge variant="danger" size="sm">
+                              ผิด
+                            </AdminStatusBadge>
+                          )}
+                        </div>
+
+                        {item.image_url && (
+                          <img
+                            src={item.image_url}
+                            alt={`ข้อ ${item.number}`}
+                            className="max-h-32 rounded-[var(--admin-radius-control)] border border-[var(--admin-border-default)] object-contain bg-[var(--admin-surface-card)]"
+                          />
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          <div
+                            className={`rounded-[var(--admin-radius-control)] border px-3 py-2 flex items-start gap-2 ${
+                              item.is_correct
+                                ? 'border-[var(--admin-status-success-border)] bg-[var(--admin-status-success-bg)] text-[var(--admin-status-success)]'
+                                : 'border-[var(--admin-status-danger-border)] bg-[var(--admin-status-danger-bg)] text-[var(--admin-status-danger)]'
+                            }`}
+                          >
+                            {item.is_correct ? (
+                              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                            ) : (
+                              <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                            )}
+                            <div>
+                              <p className="font-bold">คำตอบที่ผู้สอบเลือก</p>
+                              <p className="mt-0.5">
+                                {item.unanswered || !item.selected_text
+                                  ? 'ไม่ได้เลือกคำตอบ'
+                                  : item.selected_text}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="rounded-[var(--admin-radius-control)] border border-[var(--admin-status-success-border)] bg-[var(--admin-status-success-bg)] text-[var(--admin-status-success)] px-3 py-2 flex items-start gap-2">
+                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                            <div>
+                              <p className="font-bold">เฉลยที่ถูกต้อง</p>
+                              <p className="mt-0.5">{item.correct_text ?? '-'}</p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          <DialogFooter>
+            <Button variant="outline" className={outlineBtnClass} onClick={() => setDetailDialogOpen(false)}>
+              ปิด
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminPageSection>
   );
 }

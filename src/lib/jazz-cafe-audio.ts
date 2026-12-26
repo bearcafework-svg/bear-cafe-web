@@ -202,6 +202,10 @@ class JazzCafeAudioEngine {
    */
   public async initAutoStart() {
     if (typeof window === 'undefined') return;
+    if (window.location.pathname.startsWith('/exam')) {
+      this.pause();
+      return;
+    }
     if (this.state.isMuted || this.state.isPlaying) return;
 
     await this.checkCustomMp3();
@@ -223,6 +227,7 @@ class JazzCafeAudioEngine {
       window.removeEventListener('keydown', onGesture, true);
       this.gestureBound = false;
 
+      if (window.location.pathname.startsWith('/exam')) return;
       if (!this.state.isMuted && !this.state.isPlaying) {
         await this.play();
       }

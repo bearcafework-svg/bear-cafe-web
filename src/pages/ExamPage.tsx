@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth-context';
 import { useSeoMeta } from '@/lib/seo';
 import { useChristmasTheme } from '@/lib/seasonal-theme';
+import { jazzCafeAudio } from '@/lib/jazz-cafe-audio';
 import { supabase } from '@/integrations/supabase/client';
 import { getEdgeFunctionErrorMessage } from '@/lib/edge-error';
 import { CozyNavbar } from '@/components/bear-cafe/CozyNavbar';
@@ -132,6 +133,11 @@ export default function ExamPage() {
   const { user } = useAuth();
   const isChristmas = useChristmasTheme();
 
+  // Pause background cafe BGM immediately upon entering /exam
+  useEffect(() => {
+    jazzCafeAudio.pause();
+  }, []);
+
   const [screen, setScreen] = useState<ExamScreen>('loading');
   const [code, setCode] = useState('');
   const [joining, setJoining] = useState(false);
@@ -148,6 +154,7 @@ export default function ExamPage() {
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
 
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [fiveMinWarningOpen, setFiveMinWarningOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitReason, setSubmitReason] = useState<SubmitReason>('manual');
 
@@ -157,6 +164,7 @@ export default function ExamPage() {
   const lastViolationTsRef = useRef<number>(0);
   const fullscreenEnforcedRef = useRef<boolean>(false);
   const autoSubmittingRef = useRef<boolean>(false);
+  const fiveMinWarningShownForRef = useRef<string | null>(null);
 
   useEffect(() => {
     attemptRef.current = attempt;
@@ -373,7 +381,19 @@ export default function ExamPage() {
       const approxServerNow = Date.now() + serverOffsetMs;
       const secs = Math.max(0, Math.ceil((expiresMs - approxServerNow) / 1000));
       setRemainingSeconds(secs);
+
+      // Show 5-minute last-call clock popup once per attempt
+      if (
+        secs > 0 &&
+        secs <= 300 &&
+        fiveMinWarningShownForRef.current !== attempt.attempt_id
+      ) {
+        fiveMinWarningShownForRef.current = attempt.attempt_id;
+        setFiveMinWarningOpen(true);
+      }
+
       if (secs <= 0 && !autoSubmittingRef.current) {
+        setFiveMinWarningOpen(false);
         toast.warning('หมดเวลาทำข้อสอบ ระบบกำลังส่งคำตอบอัตโนมัติ...');
         submitExam('timeout');
       }
@@ -976,6 +996,38 @@ export default function ExamPage() {
           </div>
         </div>
       </main>
+
+      {/* 5-Minute Last-Call Clock Warning Popup */}
+      <AlertDialog open={fiveMinWarningOpen} onOpenChange={setFiveMinWarningOpen}>
+        <AlertDialogContent className="max-w-sm rounded-2xl border-2 border-[#2C211B] dark:border-[#F4EFE6]/85 bg-[#FFFDF8] dark:bg-[#2A2521] shadow-[5px_5px_0_#D3CEC5] dark:shadow-[5px_5px_0_#0F0D0C] text-center">
+          <AlertDialogHeader className="items-center text-center space-y-3">
+            <div className="mx-auto w-16 h-16 rounded-2xl border-2 border-[#2C211B] dark:border-[#F4EFE6]/80 bg-[#F2C96B] text-[#1A1A1A] flex items-center justify-center shadow-[3px_3px_0_#2C211B] dark:shadow-[3px_3px_0_#0F0D0C]">
+              <Clock className="w-9 h-9 animate-pulse" />
+            </div>
+            <AlertDialogTitle className="text-xl font-black text-[#2C211B] dark:text-[#F4EFE6]">
+              เหลือเวลา 5 นาทีสุดท้าย!
+            </AlertDialogTitle>
+            {remainingSeconds !== null && (
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border-2 border-[#2C211B] dark:border-[#F4EFE6]/80 bg-[#E06B6B] text-[#1A1A1A] font-mono text-2xl font-black">
+                <Clock className="w-5 h-5" />
+                {formatCountdown(remainingSeconds)}
+              </div>
+            )}
+            <AlertDialogDescription className="text-xs sm:text-sm text-[#574E47] dark:text-[#CFC5BC] leading-relaxed">
+              กรุณาตรวจสอบคำตอบให้ครบถ้วน (ขณะนี้ตอบแล้ว {answeredCount}/{totalQuestions} ข้อ)
+              เมื่อหมดเวลาระบบจะส่งคำตอบอัตโนมัติทันที
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="sm:justify-center pt-1">
+            <AlertDialogAction
+              className={`w-full h-11 ${doodlePrimaryBtnClass}`}
+              onClick={() => setFiveMinWarningOpen(false)}
+            >
+              รับทราบ ทำข้อสอบต่อ
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Confirm Submit Dialog */}
       <AlertDialog open={confirmSubmitOpen} onOpenChange={setConfirmSubmitOpen}>

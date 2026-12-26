@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Doodle, type DoodleName } from '@/components/ui/Doodle';
 import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
 import { useChristmasSnow, useChristmasTheme } from '@/lib/seasonal-theme';
@@ -8,15 +9,20 @@ import { jazzCafeAudio, type BgmState } from '@/lib/jazz-cafe-audio';
 import { cn } from '@/lib/utils';
 
 export function CafeBgmControl() {
+  const location = useLocation();
   const [bgm, setBgm] = useState<BgmState>(() => jazzCafeAudio.getState());
   const isChristmas = useChristmasTheme();
   const [snowEnabled, setSnowEnabled] = useChristmasSnow();
 
   useEffect(() => {
     const unsubscribe = jazzCafeAudio.subscribe(setBgm);
-    jazzCafeAudio.initAutoStart();
+    if (location.pathname.startsWith('/exam')) {
+      jazzCafeAudio.pause();
+    } else {
+      jazzCafeAudio.initAutoStart();
+    }
     return unsubscribe;
-  }, []);
+  }, [location.pathname]);
 
   const volumePercent = Math.round((bgm.isMuted ? 0 : bgm.volume) * 100);
   const isAudible = bgm.isPlaying && !bgm.isMuted && bgm.volume > 0;

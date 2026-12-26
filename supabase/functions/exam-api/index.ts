@@ -961,6 +961,113 @@ serve(async (req: Request) => {
       });
     }
 
+    // 11b. Get single attempt answer breakdown (wrong/right + correct answer key — admin only)
+    if (action === "admin_get_attempt_detail") {
+      const attemptId = String(body.attempt_id ?? "").trim();
+      if (!attemptId) return json({ error: "Missing attempt_id" }, 400);
+
+      const { data: attempt, error: attErr } = await sb
+        .from("exam_attempts")
+        .select("*")
+        .eq("id", attemptId)
+        .maybeSingle();
+      if (attErr) return json({ error: attErr.message }, 500);
+      if (!attempt) return json({ error: "ไม่พบข้อมูลผลสอบ" }, 404);
+
+      const [{ data: examSet }, { data: session }, { data: questions }] = await Promise.all([
+        sb.from("exam_sets").select("id, title, pass_percentage").eq("id", attempt.exam_set_id).maybeSingle(),
+        sb.from("exam_sessions").select("id, started_by_name, session_label").eq("id", attempt.session_id).maybeSingle(),
+        sb.from("exam_questions").select("id, question_text, image_url, choices, correct_index").eq("exam_set_id", attempt.exam_set_id),
+      ]);
+
+      const qById = new Map<string, any>();
+      for (const q of questions ?? []) qById.set(q.id, q);
+
+      const questionOrder: string[] = Array.isArray(attempt.question_order)
+        ? attempt.question_order
+        : Array.from(qById.keys());
+      const choiceOrders: Record<string, number[]> =
+        attempt.choice_orders && typeof attempt.choice_orders === "object"
+          ? attempt.choice_orders
+          : {};
+      const answers: Record<string, number> =
+        attempt.answers && typeof attempt.answers === "object"
+          ? attempt.answers
+          : {};
+
+      const items = questionOrder.map((qid, idx) => {
+        const q = qById.get(qid);
+        if (!q) {
+          return {
+            number: idx + 1,
+            question_id: qid,
+            question_text: "(คำถามนี้ถูกลบออกจากชุดข้อสอบแล้ว)",
+            image_url: null,
+            choices: [],
+            selected_original_index: null,
+            selected_text: null,
+            correct_index: null,
+            correct_text: null,
+            is_correct: false,
+            unanswered: true,
+          };
+        }
+
+        const rawChoices: string[] = Array.isArray(q.choices) ? q.choices : [];
+        const order = Array.isArray(choiceOrders[qid]) && choiceOrders[qid].length === 4
+          ? choiceOrders[qid]
+          : [0, 1, 2, 3];
+        const selectedDisplayIdx = answers[qid];
+        const hasAnswer =
+          typeof selectedDisplayIdx === "number" &&
+          selectedDisplayIdx >= 0 &&
+          selectedDisplayIdx <= 3;
+        const selectedOrigIdx = hasAnswer ? order[selectedDisplayIdx] : null;
+        const correctIdx = Number(q.correct_index);
+        const isCorrect = selectedOrigIdx !== null && selectedOrigIdx === correctIdx;
+
+        return {
+          number: idx + 1,
+          question_id: q.id,
+          question_text: q.question_text,
+          image_url: q.image_url ?? null,
+          choices: rawChoices,
+          selected_original_index: selectedOrigIdx,
+          selected_text: selectedOrigIdx !== null ? (rawChoices[selectedOrigIdx] ?? null) : null,
+          correct_index: correctIdx,
+          correct_text: rawChoices[correctIdx] ?? null,
+          is_correct: isCorrect,
+          unanswered: !hasAnswer,
+        };
+      });
+
+      const durationSeconds = attempt.started_at && attempt.submitted_at
+        ? Math.max(0, Math.round((new Date(attempt.submitted_at).getTime() - new Date(attempt.started_at).getTime()) / 1000))
+        : null;
+
+      return json({
+        attempt: {
+          id: attempt.id,
+          exam_title: examSet?.title ?? "ชุดข้อสอบ",
+          proctor_name: session?.started_by_name ?? "ทีมงาน",
+          session_label: session?.session_label ?? null,
+          username: attempt.username,
+          discord_username: attempt.discord_username,
+          discord_id: attempt.discord_id,
+          avatar_url: attempt.avatar_url,
+          status: attempt.status,
+          score: attempt.score,
+          total_questions: attempt.total_questions,
+          percentage: attempt.percentage,
+          passed: attempt.passed,
+          violation_count: attempt.violation_count,
+          duration_seconds: durationSeconds,
+          submitted_at: attempt.submitted_at,
+        },
+        items,
+      });
+    }
+
     // 12. Get audit logs
     if (action === "admin_get_audit_logs") {
       const limit = Math.max(1, Math.min(200, Number(body.limit ?? 100)));
