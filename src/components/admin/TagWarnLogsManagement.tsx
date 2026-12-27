@@ -602,7 +602,8 @@ export function TagWarnLogsManagement() {
       const { data: logs, error: logsErr } = await supabase
         .from('tag_warn_logs')
         .select('id, log_timestamp, created_at, sequence, barista_id, member_id, message, punish, image_url, image_url_2, is_spoiler, is_spoiler_2')
-        .order('sequence', { ascending: false });
+        .order('sequence', { ascending: false })
+        .limit(1000);
       if (logsErr) throw logsErr;
 
       const { data: cancelReqs } = await supabase
@@ -642,12 +643,12 @@ export function TagWarnLogsManagement() {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  // auto-refresh every 2m (120s) when active to save egress
+  // auto-refresh every 5m (300s) when active to save egress & log ingestion
   useEffect(() => {
     const id = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       fetchData();
-    }, 120_000);
+    }, 300_000);
     return () => clearInterval(id);
   }, [fetchData]);
 
@@ -711,12 +712,16 @@ export function TagWarnLogsManagement() {
 
     try {
       const uploadUrl = async (file: File, idx: number): Promise<string> => {
-        const compressed = await imageCompression(file, { maxSizeMB: 1, maxWidthOrHeight: 1920, useWebWorker: true });
-        const ext = file.name.split('.').pop() ?? 'jpg';
-        const path = `tag-warn/${Date.now()}-${idx}.${ext}`;
-        const contentType = compressed.type || (ext.toLowerCase() === 'png' ? 'image/png' : 'image/jpeg');
+        const compressed = await imageCompression(file, {
+          maxSizeMB: 0.35,
+          maxWidthOrHeight: 1600,
+          fileType: 'image/webp',
+          useWebWorker: true,
+        });
+        const path = `tag-warn/${Date.now()}-${idx}.webp`;
         const { error: upErr } = await supabase.storage.from('warn-images').upload(path, compressed, {
-          contentType,
+          contentType: 'image/webp',
+          cacheControl: '31536000',
           upsert: false,
         });
         if (upErr) throw upErr;

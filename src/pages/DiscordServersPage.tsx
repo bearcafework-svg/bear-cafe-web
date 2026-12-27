@@ -973,8 +973,9 @@ function useImpressionObserver(serverId: string) {
     observerCallbacks.set(el, () => {
       if (!sessionViewedServers.has(serverId)) {
         sessionViewedServers.add(serverId);
+        // Batch impression counts via increment_impressions_batch RPC only
+        // (avoid firing 1 POST /server_discovery_events per card on scroll)
         queueImpression(serverId);
-        trackDiscoveryEvent({ event_type: 'impression', server_id: serverId });
       }
     });
 

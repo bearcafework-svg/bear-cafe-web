@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import imageCompression from 'browser-image-compression';
 import { supabase } from '@/integrations/supabase/client';
 import { getEdgeFunctionErrorMessage } from '@/lib/edge-error';
 import { toast } from 'sonner';
@@ -795,11 +796,20 @@ export function ExamsManagement() {
     }
     setUploadingImage(true);
     try {
-      const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
-      const filePath = `questions/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const compressed = await imageCompression(file, {
+        maxSizeMB: 0.4,
+        maxWidthOrHeight: 1600,
+        fileType: 'image/webp',
+        useWebWorker: true,
+      });
+      const filePath = `questions/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
       const { error: uploadError } = await supabase.storage
         .from('exam-images')
-        .upload(filePath, file, { cacheControl: '3600', upsert: false });
+        .upload(filePath, compressed, {
+          contentType: 'image/webp',
+          cacheControl: '31536000',
+          upsert: false,
+        });
       if (uploadError) throw uploadError;
 
       const { data: pub } = supabase.storage.from('exam-images').getPublicUrl(filePath);
