@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Outlet } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { trackSitePageView } from "@/lib/site-analytics";
-import { isChristmasThemeActive } from "@/lib/seasonal-theme";
+import { isCafeDoodleThemeActive, isChristmasThemeActive } from "@/lib/seasonal-theme";
 import { ThemeProvider } from "next-themes";
 import { LoadingPage } from "@/components/bear-cafe/LoadingBear";
 import { CozyAppShell } from "@/components/bear-cafe/CozyAppShell";
@@ -107,22 +107,28 @@ function CozyGateLayout() {
 function SeasonalThemeController() {
   const location = useLocation();
   const isChristmas = isChristmasThemeActive();
+  const isCafeDoodle = isCafeDoodleThemeActive();
 
   useEffect(() => {
     const root = document.documentElement;
     const isAdminPath = location.pathname.startsWith('/admin');
 
-    if (isChristmas && !isAdminPath) {
-      import('@/styles/doodle-christmas.css');
-      root.classList.add('theme-christmas');
-    } else {
-      root.classList.remove('theme-christmas');
+    root.classList.remove('theme-christmas', 'theme-cafe');
+
+    if (!isAdminPath) {
+      if (isChristmas) {
+        import('@/styles/doodle-christmas.css');
+        root.classList.add('theme-christmas');
+      } else if (isCafeDoodle) {
+        import('@/styles/doodle-cafe.css');
+        root.classList.add('theme-cafe');
+      }
     }
 
     return () => {
-      root.classList.remove('theme-christmas');
+      root.classList.remove('theme-christmas', 'theme-cafe');
     };
-  }, [isChristmas, location.pathname]);
+  }, [isChristmas, isCafeDoodle, location.pathname]);
 
   return null;
 }

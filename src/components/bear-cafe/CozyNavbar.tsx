@@ -19,10 +19,11 @@ import {
 import { Doodle } from '@/components/ui/Doodle';
 import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
 import { ChristmasTileStrip } from '@/components/christmas/ChristmasTileStrip';
-import { useChristmasTheme } from '@/lib/seasonal-theme';
+import { CafeDoodle } from '@/components/cafe/CafeDoodle';
+import { CafeTileStrip } from '@/components/cafe/CafeTileStrip';
+import { useCafeDoodleTheme, useChristmasTheme } from '@/lib/seasonal-theme';
 import { cn } from '@/lib/utils';
 import { t } from '@/content';
-import { ClipboardCheck } from 'lucide-react';
 
 interface NavLinkItem {
   label: string;
@@ -36,6 +37,7 @@ export function CozyNavbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const isChristmas = useChristmasTheme();
+  const isCafeDoodle = useCafeDoodleTheme();
 
   const hasAdminAccess =
     Boolean(user?.is_admin ||
@@ -49,12 +51,17 @@ export function CozyNavbar() {
         <Link to="/" className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 group focus-visible:outline-none">
           <span className="relative inline-flex shrink-0">
             <BearLogo size="sm" noFloat />
-            {isChristmas && (
+            {isChristmas ? (
               <ChristmasDoodle
                 name="xmas-santa-hat"
                 className="pointer-events-none select-none absolute -top-2 -left-1.5 w-[26px] h-[26px] sm:w-[30px] sm:h-[30px] -rotate-12 z-10"
               />
-            )}
+            ) : isCafeDoodle ? (
+              <CafeDoodle
+                name="cafe-bear-hat"
+                className="pointer-events-none select-none absolute -top-2 -left-1.5 w-[26px] h-[26px] sm:w-[30px] sm:h-[30px] -rotate-12 z-10"
+              />
+            ) : null}
           </span>
           <span className="bear-h2-bold text-mocha dark:text-[#FFFFFF] text-base sm:text-xl font-black tracking-tight group-hover:text-primary transition-colors whitespace-nowrap">
             {t('layout.navbar.brand')}
@@ -162,7 +169,7 @@ export function CozyNavbar() {
                     onClick={() => navigate('/exam')}
                     className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer"
                   >
-                    <ClipboardCheck className="w-5 h-5 text-primary shrink-0" />
+                    <CafeDoodle name="cafe-exam-clipboard" className="w-6 h-6 shrink-0" />
                     <span className="flex-1">ทำแบบทดสอบ</span>
                   </DropdownMenuItem>
 
@@ -170,7 +177,7 @@ export function CozyNavbar() {
                     onClick={() => navigate('/terms')}
                     className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer"
                   >
-                    <ChristmasDoodle name="xmas-books" className="w-6 h-6 shrink-0" />
+                    <CafeDoodle name="cafe-menu-books" className="w-6 h-6 shrink-0" />
                     <span className="flex-1">{t('layout.navbar.termsLink')}</span>
                   </DropdownMenuItem>
 
@@ -201,14 +208,21 @@ export function CozyNavbar() {
           )}
         </div>
       </div>
-      {isChristmas && (
+      {isChristmas ? (
         <ChristmasTileStrip
           name="xmas-fairy-lights"
           desktopHeight={22}
           mobileHeight={18}
           className="xmas-fairy-lights-strip absolute left-0 right-0 -bottom-[16px] sm:-bottom-[20px] z-10"
         />
-      )}
+      ) : isCafeDoodle ? (
+        <CafeTileStrip
+          name="cafe-bunting-strip"
+          desktopHeight={22}
+          mobileHeight={18}
+          className="cafe-bunting-strip absolute left-0 right-0 -bottom-[16px] sm:-bottom-[20px] z-10"
+        />
+      ) : null}
     </header>
   );
 }

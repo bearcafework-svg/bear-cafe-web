@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth-context';
 import { useSeoMeta } from '@/lib/seo';
-import { useChristmasTheme } from '@/lib/seasonal-theme';
+import { useCafeDoodleTheme, useChristmasTheme } from '@/lib/seasonal-theme';
 import { jazzCafeAudio } from '@/lib/jazz-cafe-audio';
 import { supabase } from '@/integrations/supabase/client';
 import { getEdgeFunctionErrorMessage } from '@/lib/edge-error';
 import { CozyNavbar } from '@/components/bear-cafe/CozyNavbar';
 import { Doodle } from '@/components/ui/Doodle';
 import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
+import { CafeDoodle } from '@/components/cafe/CafeDoodle';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -132,6 +133,8 @@ export default function ExamPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const isChristmas = useChristmasTheme();
+  const isCafeDoodle = useCafeDoodleTheme();
+  const isDoodleMode = isChristmas || isCafeDoodle;
 
   // Pause background cafe BGM immediately upon entering /exam
   useEffect(() => {
@@ -579,7 +582,7 @@ export default function ExamPage() {
         <CozyNavbar />
         <div className="flex-1 flex items-center justify-center p-6">
           <div className={`${doodleCardClass} px-8 py-7 flex flex-col items-center gap-3`}>
-            {isChristmas ? (
+            {isDoodleMode ? (
               <ChristmasDoodle name="xmas-bear-scarf-empty" className="w-16 h-16 animate-bounce" />
             ) : (
               <Doodle name="bear-avatar-fallback" className="w-14 h-14 animate-bounce" />
@@ -600,7 +603,7 @@ export default function ExamPage() {
         <CozyNavbar />
         <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
           <div className="relative w-full max-w-md">
-            {isChristmas && (
+            {isDoodleMode && (
               <ChristmasDoodle
                 name="xmas-santa-hat"
                 className="pointer-events-none select-none absolute -top-6 -left-4 w-14 h-14 sm:w-16 sm:h-16 -rotate-12 z-20"
@@ -608,7 +611,7 @@ export default function ExamPage() {
             )}
 
             <div className={`${doodleCardClass} p-6 sm:p-8 space-y-5 relative`}>
-              {isChristmas && (
+              {isDoodleMode && (
                 <div className="flex justify-center -mt-2">
                   <ChristmasDoodle
                     name="xmas-fairy-lights"
@@ -618,7 +621,7 @@ export default function ExamPage() {
               )}
 
               <div className="flex flex-col items-center text-center space-y-2">
-                {isChristmas ? (
+                {isDoodleMode ? (
                   <ChristmasDoodle name="xmas-bear-scarf-empty" className="w-20 h-20" />
                 ) : (
                   <div className="w-16 h-16 rounded-2xl border-2 border-[#2C211B] dark:border-[#F4EFE6]/80 bg-[#F2C96B]/30 flex items-center justify-center shadow-[3px_3px_0_#D3CEC5] dark:shadow-[3px_3px_0_#0F0D0C]">
@@ -692,7 +695,7 @@ export default function ExamPage() {
         <CozyNavbar />
         <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
           <div className="relative w-full max-w-md">
-            {isChristmas && (
+            {isDoodleMode && (
               <ChristmasDoodle
                 name="xmas-santa-hat"
                 className="pointer-events-none select-none absolute -top-6 -left-4 w-14 h-14 -rotate-12 z-20"
@@ -709,7 +712,7 @@ export default function ExamPage() {
               >
                 {submitReason === 'violation' ? (
                   <ShieldAlert className="w-10 h-10 text-[#E06B6B]" />
-                ) : isChristmas ? (
+                ) : isDoodleMode ? (
                   <ChristmasDoodle name="xmas-bear-scarf-empty" className="w-16 h-16" />
                 ) : (
                   <Doodle name="status-success-circle" className="w-12 h-12" />
@@ -810,8 +813,8 @@ export default function ExamPage() {
       <header className="sticky top-0 z-30 border-b-2 border-[#2C211B] dark:border-[#F4EFE6]/70 bg-[#FFFDF8]/95 dark:bg-[#2A2521]/95 backdrop-blur-md">
         <div className="max-w-3xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            {isChristmas ? (
-              <ChristmasDoodle name="xmas-jingle-bell" className="w-7 h-7 shrink-0" />
+            {isDoodleMode ? (
+              <CafeDoodle name="cafe-exam-clipboard" className="w-7 h-7 shrink-0" />
             ) : (
               <Doodle name="bear-avatar-fallback" className="w-7 h-7 shrink-0" />
             )}

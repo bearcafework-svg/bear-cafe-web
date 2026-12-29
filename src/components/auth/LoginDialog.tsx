@@ -12,7 +12,7 @@ import { BearLogo } from '@/components/bear-cafe/BearLogo';
 import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
 import { TurnstileWidget, TurnstileHandle } from '@/components/security/TurnstileWidget';
 import { useAuth } from '@/lib/auth-context';
-import { useChristmasTheme } from '@/lib/seasonal-theme';
+import { useCafeDoodleTheme, useChristmasTheme } from '@/lib/seasonal-theme';
 import { t } from '@/content';
 import { toast } from 'sonner';
 import { ExternalLink, Loader2, Mic, Sparkles, Star, UserX } from 'lucide-react';
@@ -40,6 +40,8 @@ export function LoginDialog() {
     closeLoginModal,
   } = useAuth();
   const isChristmas = useChristmasTheme();
+  const isCafeDoodle = useCafeDoodleTheme();
+  const isDoodleLogin = isChristmas || isCafeDoodle;
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const turnstileRef = useRef<TurnstileHandle | null>(null);
@@ -107,7 +109,7 @@ export function LoginDialog() {
     }
   };
 
-  if (isChristmas) {
+  if (isDoodleLogin) {
     return (
       <Dialog
         open={isLoginModalOpen}

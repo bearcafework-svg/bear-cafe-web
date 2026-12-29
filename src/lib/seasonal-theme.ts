@@ -1,40 +1,33 @@
 import { useEffect, useState } from 'react';
 
-export type SeasonalThemeMode = 'auto' | 'christmas' | 'off';
+export type SeasonalThemeMode = 'cafe' | 'christmas' | 'off';
 
 const SNOW_STORAGE_KEY = 'bear_cafe_xmas_snow_enabled';
 const snowListeners = new Set<(enabled: boolean) => void>();
 
 /**
- * Determine whether the temporary Christmas theme is active.
- * Controlled by VITE_SEASONAL_THEME ("auto" | "christmas" | "off").
- * Default "auto" enables automatically from Dec 1 through Jan 5 (Asia/Bangkok).
+ * Christmas theme is now OFF by default (switched to permanent Bear Café Doodle theme).
+ * Set VITE_SEASONAL_THEME="christmas" if you ever want to re-enable Christmas mode.
  */
-export function isChristmasThemeActive(now: Date = new Date()): boolean {
-  const rawMode = (import.meta.env.VITE_SEASONAL_THEME || 'auto')
+export function isChristmasThemeActive(): boolean {
+  const rawMode = (import.meta.env.VITE_SEASONAL_THEME || 'cafe')
     .toString()
     .trim()
     .toLowerCase() as SeasonalThemeMode;
 
-  if (rawMode === 'off') return false;
-  if (rawMode === 'christmas') return true;
+  return rawMode === 'christmas';
+}
 
-  try {
-    const bkkParts = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Bangkok',
-      month: 'numeric',
-      day: 'numeric',
-    }).formatToParts(now);
+/**
+ * Permanent Bear Café Doodle theme (active whenever Christmas override is not enabled).
+ */
+export function isCafeDoodleThemeActive(): boolean {
+  const rawMode = (import.meta.env.VITE_SEASONAL_THEME || 'cafe')
+    .toString()
+    .trim()
+    .toLowerCase() as SeasonalThemeMode;
 
-    const month = Number(bkkParts.find((p) => p.type === 'month')?.value || 0);
-    const day = Number(bkkParts.find((p) => p.type === 'day')?.value || 0);
-
-    return (month === 12 && day >= 1) || (month === 1 && day <= 5);
-  } catch {
-    const month = now.getMonth() + 1;
-    const day = now.getDate();
-    return (month === 12 && day >= 1) || (month === 1 && day <= 5);
-  }
+  return rawMode !== 'christmas' && rawMode !== 'off';
 }
 
 export function getSnowEnabled(): boolean {
@@ -58,6 +51,10 @@ export function setSnowEnabled(enabled: boolean): void {
 
 export function useChristmasTheme(): boolean {
   return isChristmasThemeActive();
+}
+
+export function useCafeDoodleTheme(): boolean {
+  return isCafeDoodleThemeActive();
 }
 
 export function useChristmasSnow(): [boolean, (enabled: boolean) => void] {

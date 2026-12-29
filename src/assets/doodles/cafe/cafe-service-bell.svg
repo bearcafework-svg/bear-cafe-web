@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="60" height="60"
+     fill="none" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <g transform="translate(4 4.8)" style="fill:none;stroke:var(--doodle-shadow,#d3cec5)">
+    <path d="M10 40 C10 26 18 20 28 20 C38 20 46 26 46 40Z" style="fill:var(--doodle-shadow,#d3cec5)"/>
+    <path d="M28 14.6 C30.5 14.6 32.5 16.1 32.5 18 C32.5 19.9 30.5 21.4 28 21.4 C25.5 21.4 23.4 19.9 23.4 18 C23.4 16.1 25.5 14.6 28 14.6Z" style="fill:var(--doodle-shadow,#d3cec5)"/>
+    <path d="M7 40 Q28 38.5 49 40 Q51 49 46 49 L10 49 Q5 49 7 40Z" style="fill:var(--doodle-shadow,#d3cec5)"/>
+    <path d="M17 33 Q19 27 24 26" stroke-width="3"/>
+    <path d="M28 10 L28 4 M16 14 L11 9 M40 14 L45 9" />
+  </g>
+  <path d="M10 40 C10 26 18 20 28 20 C38 20 46 26 46 40Z" style="fill:var(--doodle-cafe-honey,#f2c96b);stroke:none"/>
+  <path d="M10 40 C10 26 18 20 28 20 C38 20 46 26 46 40Z" transform="translate(2 2)" style="fill:var(--doodle-cafe-honey,#f2c96b);stroke:none"/>
+  <path d="M10 40 C10 26 18 20 28 20 C38 20 46 26 46 40Z" style="fill:none;stroke:var(--doodle-ink,#2c211b)"/>
+  <path d="M28 14.6 C30.5 14.6 32.5 16.1 32.5 18 C32.5 19.9 30.5 21.4 28 21.4 C25.5 21.4 23.4 19.9 23.4 18 C23.4 16.1 25.5 14.6 28 14.6Z" style="fill:var(--doodle-cafe-cocoa,#8c5a3c);stroke:none"/>
+  <path d="M28 14.6 C30.5 14.6 32.5 16.1 32.5 18 C32.5 19.9 30.5 21.4 28 21.4 C25.5 21.4 23.4 19.9 23.4 18 C23.4 16.1 25.5 14.6 28 14.6Z" transform="translate(2 2)" style="fill:var(--doodle-cafe-cocoa,#8c5a3c);stroke:none"/>
+  <path d="M28 14.6 C30.5 14.6 32.5 16.1 32.5 18 C32.5 19.9 30.5 21.4 28 21.4 C25.5 21.4 23.4 19.9 23.4 18 C23.4 16.1 25.5 14.6 28 14.6Z" style="fill:none;stroke:var(--doodle-ink,#2c211b)"/>
+  <path d="M7 40 Q28 38.5 49 40 Q51 49 46 49 L10 49 Q5 49 7 40Z" style="fill:var(--doodle-cafe-cocoa,#8c5a3c);stroke:none"/>
+  <path d="M7 40 Q28 38.5 49 40 Q51 49 46 49 L10 49 Q5 49 7 40Z" transform="translate(2 2)" style="fill:var(--doodle-cafe-cocoa,#8c5a3c);stroke:none"/>
+  <path d="M7 40 Q28 38.5 49 40 Q51 49 46 49 L10 49 Q5 49 7 40Z" style="fill:none;stroke:var(--doodle-ink,#2c211b)"/>
+  <path d="M17 33 Q19 27 24 26" style="fill:none;stroke:var(--doodle-cafe-cream,#fffdf8)" stroke-width="3"/>
+  <path d="M28 10 L28 4 M16 14 L11 9 M40 14 L45 9" style="fill:none;stroke:var(--doodle-ink,#2c211b)"/>
+</svg>

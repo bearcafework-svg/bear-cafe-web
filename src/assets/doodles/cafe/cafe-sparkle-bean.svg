@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="44" height="44"
+     fill="none" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <g transform="translate(4 4.8)" style="fill:none;stroke:var(--doodle-shadow,#d3cec5)">
+    <path d="M25.5 12 C30.6 15.2 31.6 23 27.3 29.8 C23.1 36.6 15.7 39.4 10.4 36.1 C5.2 32.8 4.2 24.8 8.5 18.1 C12.7 11.3 20.3 8.8 25.5 12Z" style="fill:var(--doodle-shadow,#d3cec5)"/>
+    <path d="M25 13 C13 18 24 28 11 35" />
+    <path d="M33 3 Q34.4 8.6 40 10 Q34.4 11.4 33 17 Q31.6 11.4 26 10 Q31.6 8.6 33 3Z" style="fill:var(--doodle-shadow,#d3cec5)" stroke-width="2.4"/>
+  </g>
+  <path d="M25.5 12 C30.6 15.2 31.6 23 27.3 29.8 C23.1 36.6 15.7 39.4 10.4 36.1 C5.2 32.8 4.2 24.8 8.5 18.1 C12.7 11.3 20.3 8.8 25.5 12Z" style="fill:var(--doodle-cafe-cocoa,#8c5a3c);stroke:none"/>
+  <path d="M25.5 12 C30.6 15.2 31.6 23 27.3 29.8 C23.1 36.6 15.7 39.4 10.4 36.1 C5.2 32.8 4.2 24.8 8.5 18.1 C12.7 11.3 20.3 8.8 25.5 12Z" transform="translate(2 2)" style="fill:var(--doodle-cafe-cocoa,#8c5a3c);stroke:none"/>
+  <path d="M25.5 12 C30.6 15.2 31.6 23 27.3 29.8 C23.1 36.6 15.7 39.4 10.4 36.1 C5.2 32.8 4.2 24.8 8.5 18.1 C12.7 11.3 20.3 8.8 25.5 12Z" style="fill:none;stroke:var(--doodle-ink,#2c211b)"/>
+  <path d="M25 13 C13 18 24 28 11 35" style="fill:none;stroke:var(--doodle-ink,#2c211b)"/>
+  <path d="M33 3 Q34.4 8.6 40 10 Q34.4 11.4 33 17 Q31.6 11.4 26 10 Q31.6 8.6 33 3Z" style="fill:var(--doodle-cafe-honey,#f2c96b);stroke:none"/>
+  <path d="M33 3 Q34.4 8.6 40 10 Q34.4 11.4 33 17 Q31.6 11.4 26 10 Q31.6 8.6 33 3Z" transform="translate(2 2)" style="fill:var(--doodle-cafe-honey,#f2c96b);stroke:none"/>
+  <path d="M33 3 Q34.4 8.6 40 10 Q34.4 11.4 33 17 Q31.6 11.4 26 10 Q31.6 8.6 33 3Z" style="fill:none;stroke:var(--doodle-ink,#2c211b)" stroke-width="2.4"/>
+</svg>

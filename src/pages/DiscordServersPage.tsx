@@ -46,7 +46,7 @@ import { fetchServerEntitlementsMap, type ServerEntitlement } from '@/lib/server
 import { Doodle } from '@/components/ui/Doodle';
 import { ChristmasDoodle } from '@/components/christmas/ChristmasDoodle';
 import { ChristmasSnowfall } from '@/components/christmas/ChristmasSnowfall';
-import { useChristmasTheme } from '@/lib/seasonal-theme';
+import { useCafeDoodleTheme, useChristmasTheme } from '@/lib/seasonal-theme';
 import { CaffeLatteIcon } from '@/icon/outline';
 import { ServerCardSkeletonGrid, SpotlightSkeleton } from '@/components/bear-cafe/PageSkeletons';
 import { SkeletonBlock } from '@/components/bear-cafe/SkeletonBlock';
@@ -406,7 +406,7 @@ function ServerSpotlight({
   const [isInteracting, setIsInteracting] = useState(false);
   const [timerKey, setTimerKey] = useState(0);
   const shouldReduceMotion = useReducedMotion();
-  const isChristmas = useChristmasTheme();
+  const isChristmas = useChristmasTheme() || useCafeDoodleTheme();
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
   const len = servers.length;
@@ -1039,7 +1039,7 @@ const ServerCard = React.memo(function ServerCard({
     server.category_id === '4cf49c38-0cd3-480e-aa16-f4a0d0e6d6bc' ||
     /ร้านค้า|บริการ|รับจ้าง|shop|store|market|commerce/i.test(categoryLabel);
 
-  const isChristmas = useChristmasTheme();
+  const isChristmas = useChristmasTheme() || useCafeDoodleTheme();
 
   const handleCardMouseEnter = () => {
     if (!canAnimate || !bannerRef.current) return;
@@ -2701,7 +2701,7 @@ export default function DiscordServersPage() {
     setIsLgDesktop(mql.matches);
     return () => mql.removeEventListener('change', onChange);
   }, []);
-  const isChristmas = useChristmasTheme();
+  const isChristmas = useChristmasTheme() || useCafeDoodleTheme();
 
   const visibleServers = useMemo(
     () => filteredServers.slice(0, visibleCount),
