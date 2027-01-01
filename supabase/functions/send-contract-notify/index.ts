@@ -13,6 +13,18 @@ const corsHeaders = {
 
 const DEFAULT_AVATAR_URL = "https://cdn.discordapp.com/embed/avatars/0.png";
 
+/**
+ * ดึง Channel ID จาก room_link (ตรงกับ logic ใน bearcafe-bot/src/services/contractNotifier.js)
+ */
+function extractChannelId(roomLink?: string): string | null {
+  if (!roomLink) return null;
+  const trimmed = roomLink.trim();
+  const match = trimmed.match(/channels\/\d+\/(\d+)/);
+  if (match) return match[1];
+  if (/^\d{17,20}$/.test(trimmed)) return trimmed;
+  return null;
+}
+
 async function resolveDiscordAvatarUrl(memberId: string, providedUrl?: string): Promise<string> {
   if (providedUrl && /^https?:\/\//i.test(providedUrl)) {
     return providedUrl;
@@ -62,9 +74,10 @@ Deno.serve(async (req): Promise<Response> => {
     const role_name: string = String(body.role_name ?? "").trim();
     const package_name: string = String(body.package_name ?? "").trim();
     const providedAvatarUrl: string = String(body.avatar_url ?? "").trim();
-    const channelId: string = String(
-      body.channel_id ?? Deno.env.get("DISCORD_CONTRACT_NOTIFY_CHANNEL_ID") ?? ""
-    ).trim();
+    const explicitChannelId: string = String(body.channel_id ?? "").trim();
+    const extractedChannelId: string = extractChannelId(room_link) ?? "";
+    const fallbackChannelId: string = String(Deno.env.get("DISCORD_CONTRACT_NOTIFY_CHANNEL_ID") ?? "").trim();
+    const channelId: string = explicitChannelId || extractedChannelId || fallbackChannelId;
 
     if (!member_id || !end_unix) {
       return new Response(
@@ -189,14 +202,19 @@ Deno.serve(async (req): Promise<Response> => {
         status: result.status ?? null,
         discordErrorCode: result.discordErrorCode ?? null,
       });
+      const friendlyError =
+        result.discordErrorCode === 10003
+          ? `ไม่พบห้องแจ้งเตือนใน Discord (Channel ID: ${channelId}) กรุณาตรวจสอบลิงก์ห้องหรือตั้งค่า DISCORD_CONTRACT_NOTIFY_CHANNEL_ID ใหม่`
+          : "Discord API failed";
       return new Response(
         JSON.stringify({
-          error: "Discord API failed",
+          error: friendlyError,
           details: result.error,
           errorCode: result.errorCode ?? null,
           errorCategory: result.errorCategory ?? null,
           discordErrorCode: result.discordErrorCode ?? null,
           discordStatus: result.status ?? null,
+          channelId,
         }),
         { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
