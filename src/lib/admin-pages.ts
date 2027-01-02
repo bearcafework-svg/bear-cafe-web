@@ -21,6 +21,7 @@ export const ADMIN_PAGES: AdminPageDef[] = [
   // ─── สินค้าและบริการ ───
   { id: 'product-catalog', label: 'คลังสินค้า', group: 'products', groupLabel: 'สินค้าและบริการ' },
   { id: 'contracts', label: 'สัญญาเช่า', group: 'products', groupLabel: 'สินค้าและบริการ' },
+  { id: 'installments', label: 'สัญญาผ่อนชำระ', group: 'products', groupLabel: 'สินค้าและบริการ' },
   { id: 'trading-history', label: 'ประวัติการซื้อขาย', group: 'products', groupLabel: 'สินค้าและบริการ' },
   { id: 'redeem-codes', label: 'โค้ดแลกรางวัล', group: 'products', groupLabel: 'สินค้าและบริการ', ownerOnly: true },
   { id: 'campaigns', label: 'จัดการโฆษณา', group: 'products', groupLabel: 'สินค้าและบริการ', ownerOnly: true },

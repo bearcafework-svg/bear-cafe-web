@@ -40,7 +40,6 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/lib/auth-context';
 import { UserClickMenu } from '@/components/admin/UserClickMenu';
 import imageCompression from 'browser-image-compression';
-import jsQR from 'jsqr';
 import { DatePicker } from '@/components/ui/date-picker';
 import {
   RefreshCw,
@@ -113,7 +112,7 @@ const BILL_TYPE_RICH_OPTIONS: RichSelectItem[] = [
     id: 'bill-bank',
     label: 'ธนาคารทั่วไป',
     value: 'ธนาคารทั่วไป',
-    description: 'โอนผ่านบัญชีธนาคาร (รองรับระบบตรวจสอบ QR Code บนสลิปอัตโนมัติ)',
+    description: 'โอนผ่านบัญชีธนาคาร',
     icon: '🏦',
     badge: 'Mobile Banking',
     badgeColor: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25',
@@ -171,9 +170,18 @@ interface ProductCatalogRow {
   role_id: string | null;
   display_name: string;
   product_type: ProductType;
+  category_id?: string | null;
   current_price: number | null;
   is_purchasable: boolean;
   is_active: boolean;
+  sort_order: number;
+}
+
+interface ProductCategoryOption {
+  id: string;
+  slug: string | null;
+  name: string;
+  selection_mode: 'single' | 'multiple';
   sort_order: number;
 }
 
@@ -190,6 +198,7 @@ interface SelectedItem {
   product_id: string;
   display_name: string;
   product_type: ProductType;
+  category_id?: string | null;
   price_paid: string;          // editable string
   original_price: string;      // editable string (promotion only)
   is_promotion: boolean;
@@ -342,9 +351,10 @@ export function TradingHistoryManagement() {
       return next;
     });
   };
-  // 2 separate item lists: class_role (max 1) and others (multi)
-  const [selectedClassItem, setSelectedClassItem] = useState<SelectedItem | null>(null);
-  const [selectedOtherItems, setSelectedOtherItems] = useState<SelectedItem[]>([]);
+  // Dynamic cart items respecting each category's selection_mode (single / multiple)
+  const [selectedCartItems, setSelectedCartItems] = useState<SelectedItem[]>([]);
+  const [productCategories, setProductCategories] = useState<ProductCategoryOption[]>([]);
+  const [bulkPriceSelectedIds, setBulkPriceSelectedIds] = useState<string[]>([]);
   const [catalogSearch, setCatalogSearch] = useState('');
   useEffect(() => {
     if (!isAddDialogOpen) setCatalogSearch('');
@@ -453,14 +463,22 @@ export function TradingHistoryManagement() {
     else toast({ title: enabled ? 'เปิดการแจ้งเตือน Discord แล้ว' : 'ปิดการแจ้งเตือน Discord แล้ว' });
   };
 
-  // ── Fetch product catalog ──
+  // ── Fetch product catalog & categories ──
   const fetchCatalog = useCallback(async () => {
-    const { data } = await (supabase as any)
-      .from('product_catalog')
-      .select('*')
-      .eq('is_active', true)
-      .order('display_name', { ascending: true });
-    if (data) setCatalog(data as ProductCatalogRow[]);
+    const [prodRes, catRes] = await Promise.all([
+      (supabase as any)
+        .from('product_catalog')
+        .select('*')
+        .eq('is_active', true)
+        .order('display_name', { ascending: true }),
+      (supabase as any)
+        .from('product_categories')
+        .select('id, slug, name, selection_mode, sort_order')
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true }),
+    ]);
+    if (prodRes.data) setCatalog(prodRes.data as ProductCatalogRow[]);
+    if (catRes.data) setProductCategories(catRes.data as ProductCategoryOption[]);
   }, []);
 
   useEffect(() => { fetchCatalog(); }, [fetchCatalog]);
@@ -624,28 +642,6 @@ export function TradingHistoryManagement() {
     return () => clearInterval(t);
   }, [fetchData]);
 
-  // ── QR scan ──
-  const scanQRCode = async (file: File): Promise<string | null> => {
-    return new Promise(resolve => {
-      const reader = new FileReader();
-      reader.onload = e => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return resolve(null);
-          canvas.width = img.width; canvas.height = img.height;
-          ctx.drawImage(img, 0, 0);
-          const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const code = jsQR(data.data, data.width, data.height);
-          resolve(code ? code.data : null);
-        };
-        img.src = e.target?.result as string;
-      };
-      reader.readAsDataURL(file);
-    });
-  };
-
   const handleFilesAdded = async (incomingFiles: File[]) => {
     const validImages = incomingFiles.filter(f => f.type.startsWith('image/'));
     if (validImages.length === 0) return;
@@ -657,17 +653,6 @@ export function TradingHistoryManagement() {
     const toAdd = validImages.slice(0, remaining);
     const newFiles = [...selectedFiles, ...toAdd];
     setSelectedFiles(newFiles);
-
-    if (toAdd.length > 0) {
-      try {
-        const qr = await scanQRCode(toAdd[0]);
-        if (qr) {
-          const isTrueMoney = qr.includes('140') || qr.toLowerCase().includes('truemoney');
-          setNewBill(p => ({ ...p, billType: isTrueMoney ? 'ทรูมันนี่' : 'ธนาคารทั่วไป' }));
-          toast({ title: `ตรวจพบสลิป${isTrueMoney ? ' TrueMoney' : 'ธนาคาร'}`, description: 'เลือกประเภทบิลอัตโนมัติ' });
-        }
-      } catch { /* ignore */ }
-    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -702,65 +687,79 @@ export function TradingHistoryManagement() {
     handleFilesAdded(files);
   };
 
-  // ── Class item select ──
-  const handleSelectClassItem = (productId: string) => {
-    if (productId === 'none' || !productId) {
-      setSelectedClassItem(null);
+  // ── Cart item toggle (respects category selection_mode: single vs multiple) ──
+  const handleToggleCartProduct = (
+    p: ProductCatalogRow,
+    selectionMode: 'single' | 'multiple',
+    categoryId: string | null,
+  ) => {
+    const alreadyInCart = selectedCartItems.some(i => i.product_id === p.id);
+    if (alreadyInCart) {
+      setSelectedCartItems(prev => prev.filter(i => i.product_id !== p.id));
+      setBulkPriceSelectedIds(prev => prev.filter(id => id !== p.id));
       return;
     }
-    const p = catalog.find(c => c.id === productId);
-    if (!p) return;
-    setSelectedClassItem({
+
+    const newItem: SelectedItem = {
       product_id: p.id,
       display_name: p.display_name,
       product_type: p.product_type,
+      category_id: categoryId,
       price_paid: p.current_price != null ? String(p.current_price) : '',
       original_price: '',
       is_promotion: false,
-    });
+    };
+
+    if (selectionMode === 'single') {
+      setSelectedCartItems(prev => [
+        ...prev.filter(i => (i.category_id ?? null) !== categoryId),
+        newItem,
+      ]);
+      setBulkPriceSelectedIds(prev => {
+        const removedIds = new Set(
+          selectedCartItems
+            .filter(i => (i.category_id ?? null) === categoryId)
+            .map(i => i.product_id),
+        );
+        return prev.filter(id => !removedIds.has(id));
+      });
+    } else {
+      setSelectedCartItems(prev => [...prev, newItem]);
+    }
   };
 
-  // ── Other item add ──
-  const handleAddOtherItem = (productId: string) => {
-    const p = catalog.find(c => c.id === productId);
-    if (!p) return;
-    if (selectedOtherItems.find(i => i.product_id === p.id)) return; // already added
-    setSelectedOtherItems(prev => [...prev, {
-      product_id: p.id,
-      display_name: p.display_name,
-      product_type: p.product_type,
-      price_paid: p.current_price != null ? String(p.current_price) : '',
-      original_price: '',
-      is_promotion: false,
-    }]);
+  const handleRemoveCartItem = (productId: string) => {
+    setSelectedCartItems(prev => prev.filter(i => i.product_id !== productId));
+    setBulkPriceSelectedIds(prev => prev.filter(id => id !== productId));
   };
 
-  const handleRemoveOtherItem = (productId: string) => {
-    setSelectedOtherItems(prev => prev.filter(i => i.product_id !== productId));
+  const toggleBulkPriceSelect = (productId: string) => {
+    setBulkPriceSelectedIds(prev =>
+      prev.includes(productId) ? prev.filter(id => id !== productId) : [...prev, productId],
+    );
   };
 
-  const updateItem = (
-    which: 'class' | 'other',
+  const updateCartItem = (
     productId: string,
     field: keyof SelectedItem,
     value: string | boolean,
   ) => {
-    if (which === 'class') {
-      setSelectedClassItem(prev => prev ? { ...prev, [field]: value } : prev);
-    } else {
-      setSelectedOtherItems(prev =>
-        prev.map(i => i.product_id === productId ? { ...i, [field]: value } : i)
+    // หากเลือกหลายรายการไว้และกำลังแก้ "ราคาขายจริง" ให้แก้พร้อมกันทุกตัวที่เลือก
+    if (field === 'price_paid' && bulkPriceSelectedIds.length > 1 && bulkPriceSelectedIds.includes(productId)) {
+      const targetSet = new Set(bulkPriceSelectedIds);
+      setSelectedCartItems(prev =>
+        prev.map(i => targetSet.has(i.product_id) ? { ...i, price_paid: String(value) } : i),
       );
+      return;
     }
+
+    setSelectedCartItems(prev =>
+      prev.map(i => i.product_id === productId ? { ...i, [field]: value } : i),
+    );
   };
 
   // Derived: all selected items
-  const allSelectedItems = useMemo(() => {
-    const items: SelectedItem[] = [];
-    if (selectedClassItem) items.push(selectedClassItem);
-    items.push(...selectedOtherItems);
-    return items;
-  }, [selectedClassItem, selectedOtherItems]);
+  const allSelectedItems = selectedCartItems;
 
   // Derived: total amount from selected items
   const computedTotalAmount = useMemo(() =>
@@ -947,8 +946,8 @@ export function TradingHistoryManagement() {
       toast({ title: 'สร้างบิลสำเร็จ', className: 'bg-success text-success-foreground' });
       setIsAddDialogOpen(false);
       setNewBill({ purchaseType: 'self', memberId: '', recipientId: '', transactionDate: '', billType: 'ธนาคารทั่วไป' });
-      setSelectedClassItem(null);
-      setSelectedOtherItems([]);
+      setSelectedCartItems([]);
+      setBulkPriceSelectedIds([]);
       setSelectedFiles([]);
       fetchData();
     } catch (err: any) {
@@ -1490,15 +1489,49 @@ export function TradingHistoryManagement() {
     );
   };
 
-  // ── Catalog split ──
-  const classItems = useMemo(() => {
+  // ── Dynamic Catalog Sections (ordered by product_categories.sort_order) ──
+  const groupedCatalogSections = useMemo(() => {
     const q = catalogSearch.toLowerCase().trim();
-    return catalog.filter(c => c.product_type === 'class_role' && c.display_name.toLowerCase().includes(q));
-  }, [catalog, catalogSearch]);
-  const otherItems = useMemo(() => {
-    const q = catalogSearch.toLowerCase().trim();
-    return catalog.filter(c => c.product_type !== 'class_role' && c.display_name.toLowerCase().includes(q));
-  }, [catalog, catalogSearch]);
+    const matched = catalog.filter(
+      c => c.is_purchasable && (!q || c.display_name.toLowerCase().includes(q)),
+    );
+
+    const sections: Array<{
+      id: string;
+      categoryId: string | null;
+      name: string;
+      selection_mode: 'single' | 'multiple';
+      items: ProductCatalogRow[];
+    }> = [];
+
+    const matchedCatIds = new Set<string>();
+    for (const cat of productCategories) {
+      const items = matched.filter(c => c.category_id === cat.id);
+      if (items.length > 0) {
+        matchedCatIds.add(cat.id);
+        sections.push({
+          id: cat.id,
+          categoryId: cat.id,
+          name: cat.name,
+          selection_mode: cat.selection_mode,
+          items,
+        });
+      }
+    }
+
+    const uncategorized = matched.filter(c => !c.category_id || !matchedCatIds.has(c.category_id));
+    if (uncategorized.length > 0) {
+      sections.push({
+        id: '__uncategorized__',
+        categoryId: null,
+        name: 'ยังไม่ได้จัดหมวดหมู่',
+        selection_mode: 'multiple',
+        items: uncategorized,
+      });
+    }
+
+    return sections;
+  }, [catalog, productCategories, catalogSearch]);
 
   // ── Loading / Error states ──
   if (loading && records.length === 0) {
@@ -1786,93 +1819,82 @@ export function TradingHistoryManagement() {
                     </div>
                     
                     <div className="flex-1 overflow-y-auto space-y-4 pr-1">
-                      {/* Class Roles Section */}
-                      <div className="space-y-2">
-                        <h4 className="text-xs font-semibold text-[var(--admin-text-muted)]">คลาสเรียน (ยศหลัก — เลือกได้สูงสุด 1 คลาส)</h4>
-                        {classItems.length === 0 ? (
-                          <p className="text-xs text-[var(--admin-text-muted)] italic pl-1">ไม่มีสินค้าประเภทคลาสเรียน</p>
-                        ) : (
-                          <div className="flex flex-col gap-1.5">
-                            {classItems.map(p => {
-                              const role = p.role_id ? discordRolesMap.get(p.role_id) : null;
-                              const isAdded = selectedClassItem?.product_id === p.id;
-                              return (
-                                <button
-                                  key={p.id}
-                                  type="button"
-                                  onClick={() => handleSelectClassItem(p.id)}
-                                  className={cn(
-                                    'w-full flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] border text-left text-xs transition-colors duration-150',
-                                    isAdded
-                                      ? 'bg-[var(--admin-accent-amber-soft)] border-[var(--admin-accent-amber)]/60'
-                                      : 'bg-[var(--admin-surface-card)] border-[var(--admin-border-subtle)] hover:bg-[var(--admin-surface-subtle)]/50'
-                                  )}
-                                >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-6 h-6 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] flex items-center justify-center border border-[var(--admin-border-subtle)] shrink-0">
-                                      {role?.emoji ? (
-                                        <IconDisplay icon={role.emoji} fallback="🎭" size="sm" />
-                                      ) : (
-                                        <Package className="w-3.5 h-3.5 text-[var(--admin-text-muted)]" />
-                                      )}
+                      {groupedCatalogSections.length === 0 ? (
+                        <p className="text-xs text-[var(--admin-text-muted)] italic pl-1">
+                          ไม่พบสินค้าที่เปิดขายอยู่
+                        </p>
+                      ) : (
+                        groupedCatalogSections.map(section => (
+                          <div key={section.id} className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <h4 className="text-xs font-semibold text-[var(--admin-text-muted)] truncate">
+                                {section.name}
+                              </h4>
+                              <span
+                                className={cn(
+                                  'text-[10px] px-1.5 py-0.5 rounded-full border shrink-0',
+                                  section.selection_mode === 'single'
+                                    ? 'bg-amber-500/10 text-amber-500 border-amber-500/25'
+                                    : 'bg-sky-500/10 text-sky-500 border-sky-500/25',
+                                )}
+                              >
+                                {section.selection_mode === 'single' ? 'เลือกได้ 1 รายการ' : 'เลือกได้หลายรายการ'}
+                              </span>
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                              {section.items.map(p => {
+                                const role = p.role_id ? discordRolesMap.get(p.role_id) : null;
+                                const isAdded = selectedCartItems.some(i => i.product_id === p.id);
+                                return (
+                                  <button
+                                    key={p.id}
+                                    type="button"
+                                    onClick={() => handleToggleCartProduct(p, section.selection_mode, section.categoryId)}
+                                    className={cn(
+                                      'w-full flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] border text-left text-xs transition-colors duration-150',
+                                      isAdded
+                                        ? 'bg-[var(--admin-accent-amber-soft)] border-[var(--admin-accent-amber)]/60'
+                                        : 'bg-[var(--admin-surface-card)] border-[var(--admin-border-subtle)] hover:bg-[var(--admin-surface-subtle)]/50',
+                                    )}
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <div className="w-6 h-6 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] flex items-center justify-center border border-[var(--admin-border-subtle)] shrink-0">
+                                        {role?.emoji ? (
+                                          <IconDisplay icon={role.emoji} fallback="🎭" size="sm" />
+                                        ) : (
+                                          <Package className="w-3.5 h-3.5 text-[var(--admin-text-muted)]" />
+                                        )}
+                                      </div>
+                                      <span className="font-medium text-[var(--admin-text-body)] truncate">{p.display_name}</span>
                                     </div>
-                                    <span className="font-medium text-[var(--admin-text-body)] truncate">{p.display_name}</span>
-                                  </div>
-                                  <span className="font-bold text-[var(--admin-text-heading)] shrink-0 ml-2">฿{p.current_price?.toLocaleString() ?? 0}</span>
-                                </button>
-                              );
-                            })}
+                                    <span className="font-bold text-[var(--admin-text-heading)] shrink-0 ml-2">฿{p.current_price?.toLocaleString() ?? 0}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
-                        )}
-                      </div>
-
-                      {/* Other Items Section */}
-                      <div className="space-y-2">
-                        <h4 className="text-xs font-semibold text-[var(--admin-text-muted)]">ยศตกแต่ง / ของแถม / บริการอื่น ๆ</h4>
-                        {otherItems.length === 0 ? (
-                          <p className="text-xs text-[var(--admin-text-muted)] italic pl-1">ไม่มีสินค้าอื่นที่เปิดขายอยู่</p>
-                        ) : (
-                          <div className="flex flex-col gap-1.5">
-                            {otherItems.map(p => {
-                              const role = p.role_id ? discordRolesMap.get(p.role_id) : null;
-                              const isAdded = !!selectedOtherItems.find(i => i.product_id === p.id);
-                              return (
-                                <button
-                                  key={p.id}
-                                  type="button"
-                                  onClick={() => isAdded ? handleRemoveOtherItem(p.id) : handleAddOtherItem(p.id)}
-                                  className={cn(
-                                    'w-full flex items-center justify-between p-2.5 rounded-[var(--admin-radius-control)] border text-left text-xs transition-colors duration-150',
-                                    isAdded
-                                      ? 'bg-[var(--admin-accent-amber-soft)] border-[var(--admin-accent-amber)]/60'
-                                      : 'bg-[var(--admin-surface-card)] border-[var(--admin-border-subtle)] hover:bg-[var(--admin-surface-subtle)]/50'
-                                  )}
-                                >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-6 h-6 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] flex items-center justify-center border border-[var(--admin-border-subtle)] shrink-0">
-                                      {role?.emoji ? (
-                                        <IconDisplay icon={role.emoji} fallback="🎭" size="sm" />
-                                      ) : (
-                                        <Package className="w-3.5 h-3.5 text-[var(--admin-text-muted)]" />
-                                      )}
-                                    </div>
-                                    <span className="font-medium text-[var(--admin-text-body)] truncate">{p.display_name}</span>
-                                  </div>
-                                  <span className="font-bold text-[var(--admin-text-heading)] shrink-0 ml-2">฿{p.current_price?.toLocaleString() ?? 0}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
+                        ))
+                      )}
                     </div>
                   </div>
 
                   {/* Right Column: Shopping Cart & Price Details */}
                   <div className="flex flex-col border border-[var(--admin-border-default)] rounded-[var(--admin-radius-card)] p-4 bg-[var(--admin-surface-subtle)]/40 h-[380px]">
-                    <h3 className="text-xs font-bold mb-3 uppercase tracking-wider text-[var(--admin-text-muted)] flex items-center gap-1.5 shrink-0">
-                      <ShoppingCart className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> ตะกร้าสินค้า ({allSelectedItems.length})
-                    </h3>
+                    <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--admin-text-muted)] flex items-center gap-1.5">
+                        <ShoppingCart className="w-3.5 h-3.5 text-[var(--admin-accent-amber)]" /> ตะกร้าสินค้า ({allSelectedItems.length})
+                      </h3>
+                      {bulkPriceSelectedIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setBulkPriceSelectedIds([])}
+                          className="text-[11px] font-medium text-amber-500 hover:underline"
+                          title="คลิกเพื่อล้างการเลือกทั้งหมด"
+                        >
+                          เลือกอยู่ {bulkPriceSelectedIds.length} รายการ (ล้าง)
+                        </button>
+                      )}
+                    </div>
 
                     <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-0">
                       {allSelectedItems.length === 0 ? (
@@ -1884,9 +1906,18 @@ export function TradingHistoryManagement() {
                         allSelectedItems.map(item => {
                           const catProduct = catalog.find(c => c.id === item.product_id);
                           const role = catProduct?.role_id ? discordRolesMap.get(catProduct.role_id) : null;
-                          const which = item.product_type === 'class_role' ? 'class' : 'other';
+                          const isBulkSelected = bulkPriceSelectedIds.includes(item.product_id);
                           return (
-                            <div key={item.product_id} className="p-3 bg-[var(--admin-surface-card)] border border-[var(--admin-border-subtle)] rounded-[var(--admin-radius-control)] space-y-2 relative shadow-xs">
+                            <div
+                              key={item.product_id}
+                              onClick={() => toggleBulkPriceSelect(item.product_id)}
+                              className={cn(
+                                'p-3 border rounded-[var(--admin-radius-control)] space-y-2 relative shadow-xs cursor-pointer transition-colors',
+                                isBulkSelected
+                                  ? 'bg-amber-500/10 border-amber-500 ring-1 ring-amber-500/40'
+                                  : 'bg-[var(--admin-surface-card)] border-[var(--admin-border-subtle)] hover:border-[var(--admin-border-default)]',
+                              )}
+                            >
                               <div className="flex items-start justify-between gap-2 min-w-0">
                                 <div className="flex items-center gap-2 min-w-0">
                                   <div className="w-5 h-5 rounded-[var(--admin-radius-control)] bg-[var(--admin-surface-subtle)] flex items-center justify-center border border-[var(--admin-border-subtle)] shrink-0">
@@ -1900,21 +1931,26 @@ export function TradingHistoryManagement() {
                                 </div>
                                 <button
                                   type="button"
-                                  onClick={() => which === 'class' ? setSelectedClassItem(null) : handleRemoveOtherItem(item.product_id)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRemoveCartItem(item.product_id);
+                                  }}
                                   className="text-[var(--admin-text-muted)] hover:text-[var(--admin-status-danger)] shrink-0"
                                 >
                                   <X className="h-3.5 w-3.5" />
                                 </button>
                               </div>
 
-                              <div className="grid grid-cols-2 gap-2">
+                              <div className="grid grid-cols-2 gap-2" onClick={e => e.stopPropagation()}>
                                 <div className="space-y-1">
-                                  <Label className="text-xs text-[var(--admin-text-muted)] font-semibold">ราคาขายจริง (บาท) *</Label>
+                                  <Label className="text-xs text-[var(--admin-text-muted)] font-semibold">
+                                    ราคาขายจริง (บาท) *{isBulkSelected && bulkPriceSelectedIds.length > 1 ? ` (แก้พร้อมกัน ${bulkPriceSelectedIds.length} รายการ)` : ''}
+                                  </Label>
                                   <Input
                                     type="number"
                                     min="0"
                                     value={item.price_paid}
-                                    onChange={e => updateItem(which, item.product_id, 'price_paid', e.target.value)}
+                                    onChange={e => updateCartItem(item.product_id, 'price_paid', e.target.value)}
                                     className="h-8 text-xs px-2.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]"
                                   />
                                 </div>
@@ -1923,7 +1959,7 @@ export function TradingHistoryManagement() {
                                     type="checkbox"
                                     id={`promo-${item.product_id}`}
                                     checked={item.is_promotion}
-                                    onChange={e => updateItem(which, item.product_id, 'is_promotion', e.target.checked)}
+                                    onChange={e => updateCartItem(item.product_id, 'is_promotion', e.target.checked)}
                                     className="w-3.5 h-3.5 rounded"
                                   />
                                   <Label htmlFor={`promo-${item.product_id}`} className="text-xs cursor-pointer select-none text-[var(--admin-text-body)]">โปรโมชัน</Label>
@@ -1931,13 +1967,13 @@ export function TradingHistoryManagement() {
                               </div>
 
                               {item.is_promotion && (
-                                <div className="space-y-1 pt-0.5">
+                                <div className="space-y-1 pt-0.5" onClick={e => e.stopPropagation()}>
                                   <Label className="text-xs text-[var(--admin-text-muted)] font-semibold">ราคาเต็มก่อนลด *</Label>
                                   <Input
                                     type="number"
                                     min="0"
                                     value={item.original_price}
-                                    onChange={e => updateItem(which, item.product_id, 'original_price', e.target.value)}
+                                    onChange={e => updateCartItem(item.product_id, 'original_price', e.target.value)}
                                     className="h-8 text-xs px-2.5 rounded-[var(--admin-radius-control)] border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]"
                                     placeholder="ราคาปกติ"
                                   />
@@ -2009,7 +2045,7 @@ export function TradingHistoryManagement() {
                           คลิกเพื่อเลือกรูปสลิป หรือลากไฟล์สลิปมาวางที่นี่
                         </p>
                         <p className="text-xs text-[var(--admin-text-muted)]">
-                          รองรับ JPG, PNG, WEBP (ไม่บังคับ สามารถเพิ่มภาพทีหลังได้, สูงสุด 2 รูป พร้อมสแกน QR อัตโนมัติ)
+                          รองรับ JPG, PNG, WEBP (ไม่บังคับ สามารถเพิ่มภาพทีหลังได้, สูงสุด 2 รูป)
                         </p>
                       </div>
                     </div>

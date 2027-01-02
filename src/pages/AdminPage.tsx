@@ -44,7 +44,7 @@ import {
   ClipboardList, ClipboardCheck, AlertTriangle, ChevronRight, ChevronDown, Settings, LayoutDashboard, RefreshCw, ShoppingCart,
   Key, ArrowLeftRight, ShieldBan, Coffee, Send, CalendarCheck, Layers, Pin, Wrench, Menu,
   Copy, Target, Sparkles, Trash2, Bot, Gift,
-  MessageSquareHeart,
+  MessageSquareHeart, CalendarClock,
 } from 'lucide-react';
 import { SearchBar } from '@/components/admin/SearchBar';
 import {
@@ -75,6 +75,7 @@ import { MaintenanceToggle } from '@/components/admin/MaintenanceToggle';
 import { HealingMessagesManagement } from '@/components/admin/HealingMessagesManagement';
 import { HealingBatchFloatingWidget } from '@/components/admin/HealingBatchFloatingWidget';
 import { ContractsManagement } from '@/components/admin/ContractsManagement';
+import { InstallmentsManagement } from '@/components/admin/InstallmentsManagement';
 import { StaffNoteModal } from '@/components/admin/StaffNoteModal';
 import { StickyMessagesManagement } from '@/components/admin/StickyMessagesManagement';
 import { DiscordRolesHub } from '@/components/admin/DiscordRolesHub';
@@ -137,6 +138,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
   'banned-name': AlertTriangle,
   'tag-warn': ClipboardList,
   'contracts': Home,
+  'installments': CalendarClock,
   'healing-messages': Heart,
   'trading-history': ShoppingCart,
   'role-transfer': ArrowLeftRight,
@@ -349,6 +351,7 @@ function AdminPageContent() {
         case 'banned-name': return canAccessPage('banned-name') ? <BannedWordsManagement /> : null;
         case 'tag-warn': return canAccessPage('tag-warn') ? <TagWarnLogsManagement /> : null;
         case 'contracts': return canAccessPage('contracts') ? <ContractsManagement /> : null;
+        case 'installments': return canAccessPage('installments') ? <InstallmentsManagement /> : null;
         case 'healing-messages': return canAccessPage('healing-messages') ? <HealingMessagesManagement /> : null;
         case 'trading-history': return canAccessPage('trading-history') ? <TradingHistoryManagement /> : null;
         case 'role-transfer': return canAccessPage('role-transfer') ? <DiscordRolesHub defaultTab="transfer" /> : null;
@@ -525,7 +528,7 @@ function AdminPageContent() {
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                className="w-56 p-1.5 rounded-[var(--admin-radius-card)] shadow-xl border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)]/95 backdrop-blur-2xl z-50"
+                className="w-56 p-1.5 rounded-[var(--admin-radius-card)] shadow-xl border border-[var(--admin-border-default)] bg-[var(--admin-surface-section)] text-[var(--admin-text-body)] z-50"
               >
                 <DropdownMenuLabel className="px-3 py-2 text-xs font-semibold text-[var(--admin-text-muted)] flex items-center justify-between gap-2">
                   <span className="truncate text-[var(--admin-text-body)]">{user?.discord_username || user?.username || 'ทีมงาน'}</span>
@@ -562,7 +565,7 @@ function AdminPageContent() {
                   <ChevronDown className={cn('w-3.5 h-3.5 transition-transform text-[var(--admin-text-muted)]', sidebarOpen && 'rotate-180')} />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-[85vw] sm:max-w-md p-0 flex flex-col bg-[var(--admin-surface-section)]/95 text-[var(--admin-text-body)] backdrop-blur-2xl border-r border-[var(--admin-border-default)]">
+              <SheetContent side="left" className="w-[85vw] sm:max-w-md p-0 flex flex-col bg-[var(--admin-surface-section)] text-[var(--admin-text-body)] border-r border-[var(--admin-border-default)]">
                 <SheetHeader className="p-4 pb-3 border-b border-[var(--admin-border-subtle)] text-left">
                   <SheetTitle className="flex items-center gap-2">
                     <BearLogoText />
@@ -597,7 +600,7 @@ function AdminPageContent() {
                                     "w-full flex items-center gap-3 p-2.5 rounded-[var(--admin-radius-card)] text-left transition-colors duration-150",
                                     isActive
                                       ? "bg-[var(--admin-accent-amber-soft)] border border-[var(--admin-status-warning-border)] text-[var(--admin-text-heading)] font-semibold"
-                                      : "hover:bg-[var(--admin-surface-subtle)]/60 text-[var(--admin-text-body)]"
+                                      : "hover:bg-[var(--admin-surface-subtle)] text-[var(--admin-text-body)]"
                                   )}
                                 >
                                   <div className={cn(
@@ -624,7 +627,7 @@ function AdminPageContent() {
                 </div>
 
                 {/* Mobile Sheet Footer: Theme Switcher */}
-                <div className="p-3.5 border-t border-[var(--admin-border-subtle)] flex items-center justify-between bg-[var(--admin-surface-subtle)]/40 shrink-0">
+                <div className="p-3.5 border-t border-[var(--admin-border-subtle)] flex items-center justify-between bg-[var(--admin-surface-subtle)] shrink-0">
                   <div className="flex flex-col">
                     <span className="text-xs font-semibold text-[var(--admin-text-body)]">สลับธีม</span>
                     <span className="text-xs text-[var(--admin-text-muted)]">โหมดมืด / สว่าง</span>
@@ -1021,7 +1024,7 @@ function UsersManagement({ currentUser, isOwner }: UsersManagementProps) {
           ) : (
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {customPermissions.map(perm => (
-                <label key={perm.id} className="flex items-center gap-3 p-2.5 rounded-[var(--admin-radius-control)] hover:bg-[var(--admin-surface-subtle)]/60 cursor-pointer transition-colors duration-150">
+                <label key={perm.id} className="flex items-center gap-3 p-2.5 rounded-[var(--admin-radius-control)] hover:bg-[var(--admin-surface-subtle)] cursor-pointer transition-colors duration-150">
                   <Checkbox
                     checked={userCustomPerms.includes(perm.id)}
                     onCheckedChange={() => toggleCustomPerm(perm.id)}

@@ -15,13 +15,13 @@
   --admin-border-subtle: #F0E8DC;
 
   /* Typography colors */
-  --admin-text-heading: #8C6239;
-  --admin-text-body: #4E3F30;
-  --admin-text-muted: #827160;
+  --admin-text-heading: #3B2718;
+  --admin-text-body: #2E2118;
+  --admin-text-muted: #5F4E40;
 
   /* Brand / Status Accents */
-  --admin-accent-amber: #D97706;
-  --admin-accent-amber-soft: rgba(217, 119, 6, 0.12);
+  --admin-accent-amber: #B45309;
+  --admin-accent-amber-soft: rgba(180, 83, 9, 0.12);
 
   --admin-status-success: #059669;
   --admin-status-success-bg: rgba(16, 185, 129, 0.12);

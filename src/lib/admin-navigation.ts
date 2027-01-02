@@ -21,6 +21,7 @@ import {
   Crown,
   CheckCircle2,
   ClipboardCheck,
+  CalendarClock,
 } from 'lucide-react';
 import { NavItem } from '@/components/ui/dropdown-navigation';
 
@@ -51,6 +52,12 @@ export function getAdminNavTree(
               label: 'สัญญาเช่า',
               description: 'ตรวจและจัดการสัญญาเช่าห้องหรือพื้นที่',
               icon: Home,
+            },
+            {
+              id: 'installments',
+              label: 'สัญญาผ่อนชำระ',
+              description: 'จัดการสัญญาผ่อนสินค้า ผูกบิลชำระ และแจ้งเตือนค่างวด',
+              icon: CalendarClock,
             },
             {
               id: 'trading-history',
